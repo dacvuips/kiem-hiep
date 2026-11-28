@@ -34,7 +34,8 @@ func _ready() -> void:
 		if target_lang == "zh":
 			assert(market.title_label.text == "交易", "Expected '交易', got %s" % market.title_label.text)
 			assert(market._tab_buttons[0].text == "交易行", "Expected '交易行', got %s" % market._tab_buttons[0].text)
-			assert(market._tab_buttons[1].text == "我的摊位", "Expected '我的摊位', got %s" % market._tab_buttons[1].text)
+			assert(market._tab_buttons[1].text == "拍卖", "Expected '拍卖', got %s" % market._tab_buttons[1].text)
+			assert(market._tab_buttons[2].text == "我的摊位", "Expected '我的摊位', got %s" % market._tab_buttons[2].text)
 			assert(market._f_cat.get_item_text(0) == "类型", "Expected '类型', got %s" % market._f_cat.get_item_text(0))
 			assert(banner_label.text == "未连接至游戏服务器（或正在重连）...", "Expected zh disconnect msg, got %s" % banner_label.text)
 		market.queue_free()

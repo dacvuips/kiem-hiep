@@ -26,6 +26,8 @@ signal trade_invite(from_eid: int, from_name: String)
 signal trade_state(partner_eid: int, partner_name: String, mine: Dictionary, theirs: Dictionary)
 signal trade_end(success: bool, message: String)
 signal market_received(data: Dictionary)
+## Đấu Giá: tin S_AUCTION {op: list | mine | hint | done | event, ...} — xem AuctionServer.
+signal auction_received(data: Dictionary)
 signal stall_items(seller_eid: int, title: String, items: Array)
 signal stall_sign(eid: int, title: String)
 signal team_state(state: Dictionary)
@@ -338,6 +340,22 @@ func send_market(op: String, args := {}) -> void:
 	var b := NetProto.writer(NetProto.C_MARKET)
 	NetProto.put_str(b, JSON.stringify(a))
 	_send(b)
+
+## Đấu Giá: op + tham số (xem NetProto.C_AUCTION). Server trả S_AUCTION. Trả về req_id (thao tác đổi tiền / đồ gửi lại
+## cùng req_id khi mạng chậm -> server không làm 2 lần).
+func send_auction(op: String, args := {}, req_id := "") -> String:
+	if status != Status.IN_WORLD:
+		return ""
+	var a: Dictionary = args.duplicate()
+	a["op"] = op
+	if req_id == "" and op in ["sell", "note", "cancel", "bid", "claim"]:
+		req_id = "%x%x" % [Time.get_ticks_usec(), randi()]
+	if req_id != "":
+		a["req_id"] = req_id
+	var b := NetProto.writer(NetProto.C_AUCTION)
+	NetProto.put_str(b, JSON.stringify(a))
+	_send(b)
+	return req_id
 
 func send_trade_answer(from_eid: int, accept: bool) -> void:
 	var b := NetProto.writer(NetProto.C_TRADE_ANSWER)
@@ -815,6 +833,10 @@ func _on_packet(pkt: PackedByteArray) -> void:
 			var pmsg := NetProto.get_json(b)
 			if not pmsg.is_empty():
 				pubg_message.emit(pmsg)
+		NetProto.S_AUCTION:
+			var amsg := NetProto.get_json(b)
+			if not amsg.is_empty():
+				auction_received.emit(amsg)
 		NetProto.S_RPS:
 			var rmsg: Variant = JSON.parse_string(NetProto.get_str(b, 1 << 14))
 			if rmsg is Dictionary:

@@ -1,8 +1,9 @@
 extends SocialWindow
 class_name MarketWindow
 
-## CHỢ GIAO THƯƠNG — 3 tab:
+## CHỢ GIAO THƯƠNG — 4 tab:
 ##   [Giao Thương] hàng mọi người đang treo, lọc theo Loại / Hệ / Cấp / Thuộc Tính / Tiền / tên; bấm món xem chi tiết + Mua.
+##   [Đấu Giá]     chỉ online, thao tác từ Hub — AuctionPanel (docs/plans/dau-gia.md).
 ##   [Của Tôi]     món mình đang treo (Hủy treo / Nhận lại khi hết hạn) + hành trang: chạm món để định giá bán (lượng hoặc KNB).
 ##   [Giao Dịch]   nhập ID nhân vật để mời giao dịch (bên kia nhận hộp hỏi đồng ý, đồng ý thì mở cửa sổ giao dịch như thường)
 ##                 + danh sách người chơi quanh đây.
@@ -14,7 +15,7 @@ const ELEMENT_NAMES := ["Kim", "Mộc", "Thủy", "Hỏa", "Thổ"]
 const CARD_SIZE := Vector2(0, 66)
 const NOTE_ROW_HEIGHT := 34.0    ## hàng nội dung rao dưới mỗi thẻ món (có chừa lề dưới)
 
-enum Tab { MARKET, MINE, TRADE }
+enum Tab { MARKET, AUCTION, MINE, TRADE }
 
 var _hub: SocialHub
 var _profile: PlayerProfile
@@ -48,6 +49,7 @@ var _id_edit: LineEdit
 var _near_box: VBoxContainer
 var _items: Dictionary = {}      ## id listing -> ItemInstance (đọc từ listing.item)
 var _is_busy: bool = false       ## Chống spam click / debounce cho các thao tác Mua, Treo, Hủy
+var _auction: AuctionPanel
 
 static func open(host: Node, profile: PlayerProfile) -> MarketWindow:
 	return SocialWindow.present(host, MarketWindow.new(SocialHub.of(profile)), &"market") as MarketWindow
@@ -61,14 +63,15 @@ func _init(hub: SocialHub = null) -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 6)
 	body.add_child(tabs)
-	for t in [["Giao Thương", Tab.MARKET], ["Của Tôi", Tab.MINE], ["Giao Dịch", Tab.TRADE]]:
+	for t in [["Giao Thương", Tab.MARKET], ["Đấu Giá", Tab.AUCTION], ["Của Tôi", Tab.MINE], ["Giao Dịch", Tab.TRADE]]:
 		var b := GameUi.button(tr(str(t[0])), GameUi.TAB)
 		b.custom_minimum_size = Vector2(0, 36)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(_show_tab.bind(int(t[1])))
 		tabs.add_child(b)
 		_tab_buttons.append(b)
-	_pages = [_build_market(), _build_mine(), _build_trade()]
+	_auction = AuctionPanel.new(_profile, _say)
+	_pages = [_build_market(), _auction, _build_mine(), _build_trade()]
 	for p in _pages:
 		body.add_child(p)
 	_msg = SocialUi.banner("", true)
@@ -120,6 +123,8 @@ func _show_tab(t: int) -> void:
 	match t:
 		Tab.MARKET:
 			_search()
+		Tab.AUCTION:
+			_auction.refresh()
 		Tab.MINE:
 			_request("mine")
 			_refresh_bag()

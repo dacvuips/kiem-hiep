@@ -77,7 +77,7 @@ run_suite() {
 
 cd "$project"
 echo "== Bài test không cần server"
-for s in social_tests social_ui_tests auto_tests sect_join_tests skill_display_tests net_smooth_tests ride_look_tests target_tests save_security_tests cast_timing_tests lon_xon_rules_tests lon_xon_server_logic_tests lon_xon_client_tests bot_body_tests bot_brain_tests map_texture_cache_tests uy_thac_tests monster_state_sync_tests team_list_hud_tests item_durability_tests ally_buff_tests skill_hit_tests stealth_tests stealth_player_tests rps_tests; do
+for s in social_tests social_ui_tests auto_tests sect_join_tests skill_display_tests net_smooth_tests ride_look_tests target_tests save_security_tests cast_timing_tests lon_xon_rules_tests lon_xon_server_logic_tests lon_xon_client_tests bot_body_tests bot_brain_tests map_texture_cache_tests uy_thac_tests monster_state_sync_tests team_list_hud_tests item_durability_tests ally_buff_tests skill_hit_tests stealth_tests stealth_player_tests rps_tests auction_tests; do
 	run_suite "$s" "$s.tscn"
 done
 
@@ -102,6 +102,7 @@ run_suite "net_tests" net_tests.tscn GAME_ENET_PORT=7917 DEV_TRUST_CLIENT_SAVES=
 start_server world GAME_TEST_MODE=1 GAME_ENET_PORT=7917 GAME_WS_PORT=7918
 ## Bot người chơi phía server (GAME_TEST_MODE: lệnh "/testbot" sinh bot cạnh mình).
 run_suite "net_status_sync_tests" net_status_sync_tests.tscn GAME_ENET_PORT=7917
+run_suite "auction_online_tests" auction_online_tests.tscn GAME_ENET_PORT=7917
 run_suite "net_client_status_tests" net_client_status_tests.tscn GAME_ENET_PORT=7917
 run_suite "bot_online_tests" bot_online_tests.tscn GAME_ENET_PORT=7917
 ## Đo bot qua mạng: độ trễ, độ mượt, tải server, hành vi (20 rồi 60 bot hỗn chiến; BOT_BENCH_SEC giây mỗi mức).

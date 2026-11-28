@@ -49,7 +49,7 @@ enum ConnState { WAIT_HELLO, AUTH, IN_WORLD, CLOSING }
 const HUB_ALLOWED := [NetProto.C_PROFILE, NetProto.C_MARKET, NetProto.C_TRADE_REQ_ID, NetProto.C_TRADE_ANSWER, NetProto.C_TRADE_OP,
 	NetProto.C_CHAT, NetProto.C_TEAM, NetProto.C_GUILD, NetProto.C_FRIEND, NetProto.C_SECURITY, NetProto.C_PING,
 	NetProto.C_SHOP_BUY, NetProto.C_CRAFT, NetProto.C_DA_TAU, NetProto.C_PUBG, NetProto.C_LONXON, NetProto.C_UY_THAC,
-	NetProto.C_REPAIR, NetProto.C_EVENT, NetProto.C_ITEM_OP]
+	NetProto.C_REPAIR, NetProto.C_EVENT, NetProto.C_ITEM_OP, NetProto.C_AUCTION]
 
 class Conn:
 	var key := ""
@@ -137,6 +137,8 @@ class Conn:
 	## bản chuẩn — VD vừa giao dịch xong) -> bỏ qua, không thì mất đồ / tiền vừa nhận.
 	var min_ack := 0
 	var is_gm := false
+	## Đăng nhập từ thiết bị (IP) đã quen > 24 giờ (server tài khoản tính lúc join) — Đấu Giá giới hạn thiết bị mới.
+	var trusted_device := true
 
 var grid: MapGrid
 var aoi := AoiGrid.new()
@@ -166,6 +168,9 @@ var chat: ChatServer
 var guild: GuildServer
 ## Chợ Giao Thương — chỉ máy chủ thế giới (null ở tiến trình chiến trường).
 var market: MarketServer
+var auction: AuctionServer
+## Phát mỗi khi 1 lần lưu nhân vật kết thúc (thành công hay lỗi) — flush_save chờ tín hiệu này.
+signal char_saved(c: Conn)
 var relation: RelationServer
 var rps: RpsServer
 ## Chiến trường Tống Kim (chỉ tiến trình GAME_BATTLE=1), null = server thế giới thường.
@@ -271,6 +276,8 @@ func _ready() -> void:
 	if battle == null and arena == null and field == null:
 		market = MarketServer.new(self)
 		market.load_all()
+		auction = AuctionServer.new(self)
+		auction.load_all()
 		pubg = PubgServer.new(self)
 		lonxon = LonXonServer.new(self)
 	STATUS_POLL_SECONDS = float(_env("GAME_STATUS_POLL", "30"))
@@ -352,6 +359,8 @@ func _process(delta: float) -> void:
 		guild.tick(step)
 		if market:
 			market.tick(step)
+		if auction:
+			auction.tick(step)
 		if battle:
 			battle.tick(step)
 		if arena:
@@ -529,6 +538,8 @@ func _drop(c: Conn) -> void:
 			field.on_leave(c)
 		if market:
 			market.on_leave(c)
+		if auction:
+			auction.on_leave(c)
 		if pubg:
 			pubg.on_leave(c)
 		if lonxon:
@@ -643,6 +654,9 @@ func _on_packet(c: Conn, pkt: PackedByteArray) -> void:
 		NetProto.C_MARKET:
 			if c.state == ConnState.IN_WORLD and b.get_available_bytes() >= 2 and market:
 				market.on_market(c, b)
+		NetProto.C_AUCTION:
+			if c.state == ConnState.IN_WORLD and b.get_available_bytes() >= 2 and auction:
+				auction.on_auction(c, b)
 		NetProto.C_TRADE_ANSWER:
 			if c.state == ConnState.IN_WORLD and b.get_available_bytes() >= 5:
 				var from := b.get_u32()
@@ -827,6 +841,7 @@ func _on_hello(c: Conn, b: StreamPeerBuffer) -> void:
 	c.muted_until = _unix_of(acc.get("muted_until"))
 	c.username = str(acc.username)
 	c.is_gm = bool(acc.get("is_gm", false))
+	c.trusted_device = bool(acc.get("trusted_device", true))
 	if not c.is_gm:
 		var gm_list := _env("GM_ACCOUNTS", "").split(",")
 		for gm_name in gm_list:
@@ -919,6 +934,8 @@ func _on_hello(c: Conn, b: StreamPeerBuffer) -> void:
 	guild.on_join(c)
 	if market:
 		market.on_join(c)
+	if auction:
+		auction.on_join(c)
 	send_profile(c)
 	_send_event_times(c)
 	if admin_items > 0 and not take_over:
@@ -1981,6 +1998,8 @@ func _poll_status() -> void:
 			continue
 		c.muted_until = _unix_of(s.get("muted_until"))
 		if bool(s.get("banned", false)):
+			if auction:
+				auction.on_account_banned(c.account_id)
 			_kick(c, "banned", str(s.get("ban_message", "Tài khoản đã bị khoá")))
 	## Web Admin vừa sửa dữ liệu nhân vật: đá ra KHÔNG lưu (bản trong RAM đã cũ — lưu sẽ bị từ chối), vào lại là nạp bản mới.
 	var reload: Variant = r.get("reload", [])
@@ -2075,6 +2094,9 @@ func _save(c: Conn) -> void:
 		c.save_queued = false
 		if r.ok:
 			c.char_version = int(r.version)
+		else:
+			c.dirty = true
+		char_saved.emit(c)   ## (người chờ có thể khoá lưu ngay lúc này — lần lưu xếp hàng dưới đây sẽ tự xếp hàng tiếp)
 		_save(c)
 		return
 	if r.ok:
@@ -2086,6 +2108,53 @@ func _save(c: Conn) -> void:
 	else:
 		c.dirty = true
 		push_warning("Lưu nhân vật %d lỗi: %s" % [c.character_id, r.get("message", "")])
+	char_saved.emit(c)
+
+## Lưu ngay nếu hồ sơ đang có thay đổi chưa lưu, chờ tới khi DB khớp RAM (không đang lưu, không bẩn). true = đã khớp.
+## Đấu Giá dùng trước mỗi thao tác đổi tiền / đồ: DB phải đúng bằng RAM thì mới đối chiếu "tiền đang lưu + khoản đổi" được.
+func flush_save(c: Conn) -> bool:
+	var deadline := Time.get_ticks_msec() + 15000
+	while true:
+		if not _conns.has(c.key) or c.state != ConnState.IN_WORLD:
+			return false
+		if not c.saving and not c.dirty:
+			return true
+		if Time.get_ticks_msec() > deadline:
+			return false
+		if not c.saving:
+			_save(c)
+		if c.saving:
+			await char_saved   ## tín hiệu chung mọi nhân vật — vòng lặp kiểm tra lại đúng nhân vật này
+	return false
+
+## Đấu Giá ghi hồ sơ qua lệnh riêng (cùng transaction với phiên / Hòm): giữ "đang lưu" để lần lưu định kỳ xếp hàng chờ
+## (không có 2 lần ghi chồng nhau cùng version) và người vào lại phải chờ lệnh này xong.
+func lock_save(c: Conn) -> void:
+	c.saving = true
+	_saving_chars[c.character_id] = int(_saving_chars.get(c.character_id, 0)) + 1
+
+## Lệnh Đấu Giá xong: version > 0 = đã ghi (cập nhật version, báo game); 0 = không ghi. Chạy lần lưu đã xếp hàng nếu có.
+func unlock_save(c: Conn, char_id: int, version: int) -> void:
+	_saving_chars[char_id] = int(_saving_chars.get(char_id, 1)) - 1
+	if int(_saving_chars[char_id]) <= 0:
+		_saving_chars.erase(char_id)
+	c.saving = false
+	if version > 0:
+		c.char_version = version
+		if c.handoff:
+			c.handoff.char_version = version
+		if _conns.has(c.key) and c.state == ConnState.IN_WORLD:
+			var b := NetProto.writer(NetProto.S_SAVED)
+			b.put_u32(c.char_version)
+			_send(c, b)
+	if c.save_queued:
+		c.save_queued = false
+		_save(c)
+	char_saved.emit(c)
+
+## Đá người chơi ra để vào lại nạp bản DB (dùng khi bản trong RAM có thể đã lệch).
+func kick_reload(c: Conn, message: String) -> void:
+	_kick(c, "reload", message)
 
 func _on_look(c: Conn, b: StreamPeerBuffer) -> void:
 	## B1: ngoại hình do game báo (đổi trang bị / lên ngựa). Bước B3 server tự tính từ dữ liệu nhân vật.

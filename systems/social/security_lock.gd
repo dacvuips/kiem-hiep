@@ -45,7 +45,12 @@ const A_DROP_ITEM := &"drop_item"
 ## Mở rộng của game này: khoá bảo vệ cũng KHOÁ RƯƠNG CHỨA ĐỒ — đang khoá thì không mở được rương, không cất/lấy đồ, không mở thêm rương.
 const A_STORAGE := &"storage"
 const A_STORE_ITEM := &"storage"
-const BLOCKED_WHEN_LOCKED := [A_OPEN_STALL, A_TRADE_START, A_STALL_BUY, A_NPC_BUY, A_NPC_SELL, A_STORE_MONEY, A_DROP_ITEM, A_STORAGE]
+## Đấu Giá: rao, trả giá, rút đồ / tiền từ Hòm Nhận ra túi. (Tiền hoàn VÀO Hòm thì không cần mở khoá.)
+const A_AUCTION_LIST := &"auction_list"
+const A_AUCTION_BID := &"auction_bid"
+const A_AUCTION_CLAIM := &"auction_claim"
+const BLOCKED_WHEN_LOCKED := [A_OPEN_STALL, A_TRADE_START, A_STALL_BUY, A_NPC_BUY, A_NPC_SELL, A_STORE_MONEY, A_DROP_ITEM, A_STORAGE,
+	A_AUCTION_LIST, A_AUCTION_BID, A_AUCTION_CLAIM]
 
 const MSG_LOCKED := "Chức năng này đang bị khoá bảo vệ, hãy mở khoá bằng mật khẩu trước!"
 const MSG_STORAGE_LOCKED := "Rương đang bị khoá bảo vệ, hãy nhập mật khẩu để mở khoá rương!"

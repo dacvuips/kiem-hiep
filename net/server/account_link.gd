@@ -37,6 +37,17 @@ func save_market(id: String, data: Dictionary) -> Dictionary:
 func delete_market(id: String) -> Dictionary:
 	return await _call(HTTPClient.METHOD_DELETE, "/internal/game/market?server_id=%d&id=%s" % [server_id, id.uri_encode()], {})
 
+## Đấu Giá: nạp toàn bộ phiên + Hòm Nhận của máy chủ.
+func load_auction() -> Dictionary:
+	return await _call(HTTPClient.METHOD_GET, "/internal/game/auction?server_id=%d" % server_id, {})
+
+## Đấu Giá: ghi 1 thao tác trong CÙNG 1 transaction (hồ sơ theo version + đối chiếu tiền, phiên, Hòm Nhận, sổ cái).
+## body: {req_id, chars, auctions, auctions_delete, inbox_add, inbox_delete, ledger} -> {ok, versions: {id: version}}.
+func auction_commit(body: Dictionary) -> Dictionary:
+	var b := body.duplicate()
+	b["server_id"] = server_id
+	return await _call(HTTPClient.METHOD_POST, "/internal/game/auction/commit", b)
+
 func save_character(character_id: int, version: int, data: Dictionary, grant_ids: Array = []) -> Dictionary:
 	return await _call(HTTPClient.METHOD_PUT, "/internal/game/characters/%d" % character_id,
 		{"version": version, "data": data, "grant_ids": grant_ids})

@@ -6,10 +6,11 @@ class_name NetProto
 ## 1 = không tin cậy (vị trí server gửi xuống, gói sau ghi đè gói trước).
 ## WebSocket luôn tin cậy — vẫn chạy đúng, chỉ tốn hơn chút.
 
-const VERSION := 7                ## 4: C_MOVE kèm dấu giờ, S_STATE kèm tuổi mẫu; 5: ngoại hình kèm skill + cấp hào quang (buff đồng đội);
+const VERSION := 8                ## 4: C_MOVE kèm dấu giờ, S_STATE kèm tuổi mẫu; 5: ngoại hình kèm skill + cấp hào quang (buff đồng đội);
                                   ## 6: cờ trạng thái u16 trong S_SPAWN / S_STATE (thêm FLAG_HIDE)
                                   ## 7: C_DAMAGE_BATCH flags thêm bit1 = rút độc (server không chặn trần max_hit), số đòn từ bit2;
                                   ##    C_MSTATE_BATCH (bùa áp lên quái gom theo nhịp)
+                                  ## 8: Đấu Giá (C_AUCTION / S_AUCTION)
 const TICK_RATE := 18             ## mô phỏng server (khớp GAME_FPS VLTK gốc)
 const SNAPSHOT_EVERY := 1         ## gửi vị trí MỖI tick = 18 lần/giây (9 lần/giây cách 111ms -> bộ đệm nội suy hay rỗng, khựng)
 const SNAPSHOT_MS := 1000.0 * SNAPSHOT_EVERY / TICK_RATE   ## khoảng cách 2 lượt gửi vị trí (~55.6ms)
@@ -83,6 +84,7 @@ const C_DAMAGE_BATCH := 37
 const DAMAGE_POISON := 2          ## bit1: nhịp rút độc — chồng độc không trần (StatusEffectController.merge_poison) nên server không chặn max_hit
 const DAMAGE_HITS_SHIFT := 2
 const DAMAGE_MAX_HITS := 63
+const C_AUCTION := 42    ## str json {op, req_id, ...} — Đấu Giá (AuctionServer, chỉ từ Hub): list | mine | hint | sell | note | cancel | bid | claim
 const C_RPS := 41        ## str json {op: "invite" {eid} | "answer" {eid, accept} | "pick" {choice 0 Búa/1 Kéo/2 Bao} | "next" | "leave"} — Oẳn tù xì (RpsServer)
 const C_STALL := 13       ## u8 op (SocialServer.STALL_* / TRADE_OPEN / TRADE_CLOSE), rồi: OPEN str title | BROWSE u32 seller | BUY u32 seller, str uid
 
@@ -146,6 +148,7 @@ const S_CHAT := 26        ## u8 channel, u32 from_eid, str from_name, str to_nam
 const S_TEAM_INVITE := 25 ## u32 captain_eid, str captain_name — được mời vào đội
 const S_TEAM_APPLY := 48  ## u32 applicant_eid, str applicant_name, u16 applicant_level — có người xin vào đội
 const S_EVENT_TIMES := 49 ## str json {event_id: {start, end}} — lịch sự kiện năm GM đặt (gửi lúc vào + khi đổi); máy chơi chỉ nhận
+const S_AUCTION := 51     ## json nén {op: "list" | "mine" | "hint" | "done" | "event", ...} — Đấu Giá
 const S_RPS := 50         ## str json {op: "invite" {from, name} | "state" {...RpsServer.state_for} | "end" {msg}} — Oẳn tù xì
 const S_STALL_ITEMS := 23 ## u32 seller_eid, str title ("" = quầy đóng), u16 n, n x str json đồ (có giá)
 const MAX_PROFILE_BYTES := 512 * 1024

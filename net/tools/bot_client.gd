@@ -48,6 +48,7 @@ var battle_msgs: Array = []       ## gói S_BATTLE nhận được (chiến trư
 var battle_state: Dictionary = {} ## gói "state" mới nhất
 var field_msgs: Array = []        ## gói S_FIELD nhận được (phòng train chung)
 var market_msgs: Array = []       ## gói S_MARKET nhận được (Chợ Giao Thương)
+var auction_msgs: Array = []      ## gói S_AUCTION nhận được (Đấu Giá)
 var pubg_msgs: Array = []         ## gói S_PUBG nhận được (Chiến Trường Sinh Tồn)
 var lonxon_msgs: Array = []       ## gói S_LONXON nhận được (Lộn Xộn)
 var pongs: Array = []             ## thời gian khứ hồi (ms) của các lần ping()
@@ -89,6 +90,16 @@ func market(op: String, args := {}) -> void:
 	var a: Dictionary = args.duplicate()
 	a["op"] = op
 	var b := NetProto.writer(NetProto.C_MARKET)
+	NetProto.put_str(b, JSON.stringify(a))
+	_send(b, NetProto.CH_RELIABLE)
+
+## Đấu Giá: op + tham số (như NetClient.send_auction). req_id "" = không gửi. Trả lời vào auction_msgs.
+func auction(op: String, args := {}, req_id := "") -> void:
+	var a: Dictionary = args.duplicate()
+	a["op"] = op
+	if req_id != "":
+		a["req_id"] = req_id
+	var b := NetProto.writer(NetProto.C_AUCTION)
 	NetProto.put_str(b, JSON.stringify(a))
 	_send(b, NetProto.CH_RELIABLE)
 
@@ -529,6 +540,10 @@ func _on_packet(pkt: PackedByteArray) -> void:
 			var mk: Variant = NetProto.get_json(b)
 			if mk is Dictionary:
 				market_msgs.append(mk)
+		NetProto.S_AUCTION:
+			var am := NetProto.get_json(b)
+			if not am.is_empty():
+				auction_msgs.append(am)
 		NetProto.S_PUBG:
 			var pmsg := NetProto.get_json(b)
 			if not pmsg.is_empty():
