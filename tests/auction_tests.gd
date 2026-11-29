@@ -209,7 +209,7 @@ func test_claim_full_bag() -> void:
 	book.inbox["x1"] = {"id": "x1", "sid": 7, "kind": "item", "item": big.to_dict(), "reason": "thử", "auction_id": "a", "at": _now}
 	## lấp kín túi bằng bản sao đúng cỡ món cần nhận -> món đó chắc chắn không còn chỗ
 	var guard := 0
-	while guard < 500:
+	while guard < 20000:
 		var m := ItemInstance.from_dict(big.to_dict())
 		m.uid = ItemInstance.new_uid()
 		if not p.add_item(m):
@@ -217,7 +217,7 @@ func test_claim_full_bag() -> void:
 		guard += 1
 	var n0 := p.inventory.size()
 	var c := book.plan_claim(p, actor(7, 70), "x1", _now)
-	check("Hòm: túi đầy thì không nhận được", c.err.contains("không đủ chỗ"), c.err)
+	check("Hòm: túi đầy thì không nhận được", c.err.contains("không đủ chỗ"), str([c.err, n0, guard, big.get_size(), p.find_free_spot_any(big.get_size())]))
 	check("Hòm: món vẫn nằm trong Hòm", book.inbox.has("x1") and p.inventory.size() == n0)
 	p.inventory.clear()
 	var c2 := book.plan_claim(p, actor(7, 70), "x1", _now)
