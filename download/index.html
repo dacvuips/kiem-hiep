@@ -592,5 +592,20 @@
     </p>
   </footer>
 
+  <script>
+    (function() {
+      try {
+        var host = window.location.origin;
+        var apkUrl = host + '/download/kiem-hiep-launcher.apk';
+        var qrImg = document.querySelector('.qr-box img');
+        if (qrImg) {
+          var qrApi = 'https://api.qrserver.com/v1/create-qr-code/?size=250x250&format=svg&data=' + encodeURIComponent(apkUrl);
+          var tester = new Image();
+          tester.onload = function() { qrImg.src = qrApi; };
+          tester.src = qrApi;
+        }
+      } catch (e) {}
+    })();
+  </script>
 </body>
 </html>
