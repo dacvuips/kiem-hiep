@@ -52,10 +52,6 @@ window/size/window_height_override=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
-[editor]
-
-run/main_run_args="--web-hud"
-
 [editor_plugins]
 
 enabled=PackedStringArray("res://addons/godot_mcp/plugin.cfg")
@@ -195,7 +191,7 @@ pointing/emulate_touch_from_mouse=true
 
 [kiem_hiep]
 
-network/account_url="https://kiem-hiep-api.viettheo.site"
+network/account_url="https://api.jx1lite.site"
 
 [layer_names]
 

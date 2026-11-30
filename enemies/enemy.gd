@@ -467,7 +467,7 @@ func take_damage_from(attacker_stats: CombatantStats, min_damage: int, max_damag
 		die()
 
 func spawn_miss_number() -> void:
-	var spawn_position := global_position + Vector2(0, -20)
+	var spawn_position := global_position + Vector2(randf_range(-12.0, 12.0), -20.0 + randf_range(-6.0, 6.0))
 	ObjectPool.acquire_deferred(DamageNumberScene, get_parent(), spawn_position, func(number): number.set_miss())
 
 ## Gọi bởi StatusEffectController khi 1 DOT effect (burn/poison/bleed) tick — tách riêng khỏi
@@ -631,7 +631,7 @@ func _flush_damage_number() -> void:
 		_damage_batch_timer = 0.0
 
 func spawn_damage_number(amount: float) -> void:
-	var spawn_position := global_position + Vector2(0, -20)
+	var spawn_position := global_position + Vector2(randf_range(-12.0, 12.0), -20.0 + randf_range(-6.0, 6.0))
 	ObjectPool.acquire_deferred(DamageNumberScene, get_parent(), spawn_position, func(number): number.set_damage(amount))
 
 func _on_hit_area_body_entered(body: Node) -> void:

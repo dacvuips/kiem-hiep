@@ -4,7 +4,7 @@ Server HTTP cục bộ chuyên dụng cho Godot 4 Web.
 1. Tự động thêm 2 headers bảo mật bắt buộc cho Godot 4 đa luồng:
    - Cross-Origin-Opener-Policy: same-origin
    - Cross-Origin-Embedder-Policy: require-corp
-2. Proxy các request /v1/* về thẳng backend server (https://kiem-hiep-api.viettheo.site)
+2. Proxy các request /v1/* về thẳng backend server (https://api.jx1lite.site)
    để trình duyệt không bị lỗi CORS khi test cục bộ.
 """
 import http.server
@@ -17,7 +17,7 @@ import urllib.error
 import webbrowser
 
 PORT = 8088
-BACKEND_HOST = "https://kiem-hiep-api.viettheo.site"
+BACKEND_HOST = "https://api.jx1lite.site"
 DEFAULT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "build", "web"))
 
 # Nếu build/web chưa có index.html nhưng build/test_web có sẵn thì dùng test_web
@@ -50,7 +50,7 @@ class GodotWebHandler(http.server.SimpleHTTPRequestHandler):
         for k, v in self.headers.items():
             if k.lower() not in ["host", "origin", "referer", "content-length"]:
                 req_headers[k] = v
-        req_headers["Host"] = "kiem-hiep-api.viettheo.site"
+        req_headers["Host"] = "api.jx1lite.site"
         req_headers["Accept-Encoding"] = "identity"
         if not any(k.lower() == "user-agent" for k in req_headers):
             req_headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"

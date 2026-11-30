@@ -184,7 +184,7 @@ func _flush_damage_number() -> void:
 
 func _flush_now() -> void:
 	if _accumulated_damage > 0.0:
-		var at := global_position + Vector2(0, -50.0)
+		var at := global_position + Vector2(randf_range(-12.0, 12.0), -50.0 + randf_range(-6.0, 6.0))
 		var dmg_to_show := _accumulated_damage
 		_accumulated_damage = 0.0
 		ObjectPool.acquire_deferred(DamageNumberScene, get_parent(), at, func(number):

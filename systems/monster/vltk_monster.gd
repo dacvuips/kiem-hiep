@@ -1768,7 +1768,7 @@ func _spawn_number(amount: float, miss: bool) -> void:
 	var player := get_tree().get_first_node_in_group("player") as Node2D if get_tree() else null
 	if player != null and global_position.distance_to(player.global_position) > 1200.0:
 		return
-	var at := global_position + Vector2(0, -_sprite.get_height() * 0.6)
+	var at := global_position + Vector2(randf_range(-12.0, 12.0), -_sprite.get_height() * 0.6 + randf_range(-6.0, 6.0))
 	ObjectPool.acquire_deferred(DamageNumberScene, get_parent(), at, func(number):
 		if miss:
 			number.set_miss()

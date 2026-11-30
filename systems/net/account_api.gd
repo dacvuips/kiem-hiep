@@ -15,7 +15,7 @@ signal logged_in
 
 ## Địa chỉ server tài khoản. Đổi bằng tham số dòng lệnh `--account-url=https://...` hoặc Project Settings
 ## "kiem_hiep/network/account_url" (dùng khi xuất bản game).
-const DEFAULT_URL := "https://kiem-hiep-api.viettheo.site"
+const DEFAULT_URL := "https://api.jx1lite.site"
 const SETTING_URL := "kiem_hiep/network/account_url"
 const SESSION_PATH := "user://session.dat"
 ## Cửa sổ game nào đang GIỮ file phiên (mã tiến trình). Mở 2 cửa sổ game trên 1 máy: cửa sổ thứ 2 không được tự đăng nhập bằng phiên

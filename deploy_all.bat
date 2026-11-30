@@ -10,13 +10,15 @@ echo  Quy trình tự động thực hiện từ A đến Z:
 echo   [1/5] Đồng bộ mã nguồn Git (Commit ^& Push GitHub: Game + Server)
 echo   [2/5] Đóng gói bản cập nhật Android / Launcher (.pck + manifest)
 echo   [3/5] Xuất bản Web (HTML5 / Wasm + Tối ưu OPFS SSD Cache)
-echo   [4/5] Đẩy bản cập nhật Android lên VPS (kiem-hiep-api.viettheo.site)
-echo   [5/5] Đẩy bản Web lên VPS Caddy (play.viettheo.site)
+echo   [4/5] Đẩy bản cập nhật Android lên VPS (api.jx1lite.site)
+echo   [5/5] Đẩy bản Web lên VPS Caddy (play.jx1lite.site)
 echo ======================================================================
 echo.
 
 :: --- 1. TÌM KIẾM ĐƯỜNG DẪN GODOT ---
 set "GODOT_EXE=C:\Users\Hieu Tran\Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe"
+if not exist "%GODOT_EXE%" set "GODOT_EXE=E:\game\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe"
+if not exist "%GODOT_EXE%" set "GODOT_EXE=E:\Backup_C\Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe"
 if not exist "%GODOT_EXE%" (
     where godot >nul 2>&1
     if %errorlevel% equ 0 (
@@ -209,10 +211,10 @@ echo ======================================================================
 echo              [OK] TẤT CẢ ĐÃ DEPLOY THÀNH CÔNG RỰC RỠ!
 echo ======================================================================
 echo  1. Android App: Người chơi mở app sẽ tự tải bản cập nhật mới nhất!
-echo     - Kiểm tra API: https://kiem-hiep-api.viettheo.site/v1/client/manifest
+echo     - Kiểm tra API: https://api.jx1lite.site/v1/client/manifest
 echo.
 echo  2. Bản Web: Đã được cập nhật trực tiếp trên VPS.
-echo     - Địa chỉ: https://play.viettheo.site
+echo     - Địa chỉ: https://play.jx1lite.site (hoặc https://play.viettheo.site)
 echo.
 echo  3. GitHub: Mã nguồn đã được đồng bộ lên remote repository.
 echo ======================================================================

@@ -6,6 +6,8 @@ echo       BUILD BAN WEB (HTML5 / WebAssembly) - JX1
 echo ========================================================
 
 set "GODOT_EXE=C:\Users\Hieu Tran\Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe"
+if not exist "%GODOT_EXE%" set "GODOT_EXE=E:\game\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe"
+if not exist "%GODOT_EXE%" set "GODOT_EXE=E:\Backup_C\Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe"
 
 if not exist "%GODOT_EXE%" (
     where godot >nul 2>&1

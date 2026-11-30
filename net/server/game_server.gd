@@ -62,6 +62,7 @@ class Conn:
 	var username := ""
 	var character_id := 0
 	var known: Dictionary = {}          ## eid đang thấy (đã gửi gói xuất hiện)
+	var known_drops: Dictionary = {}    ## drop_id đang thấy (đã gửi gói xuất hiện)
 	var view_cell := Vector2i(1 << 30, 1 << 30)   ## ô AOI tâm lúc gửi trước
 	var move_budget := 0.0              ## quãng đường (px) còn được phép đi
 	var last_move_at := 0.0
@@ -152,8 +153,9 @@ var _saving_chars: Dictionary = {}     ## character_id -> số lần lưu đang 
 var _entities: Dictionary = {}         ## eid -> ServerEntity
 var _monsters: Array[ServerMonster] = []
 var _players_by_eid: Dictionary = {}   ## eid -> Conn
-## Đồ rơi trên đất: drop_id -> {pos, owner, free_at, until, amount, item (Dictionary)}
+## Đồ rơi trên đất: drop_id -> {pos, owner, free_at, until, amount, item (Dictionary), room, base, cell}
 var _drops: Dictionary = {}
+var _drops_by_cell: Dictionary = {} ## cell (Vector2i) -> Dictionary(drop_id -> true)
 var _next_drop := 1
 var _next_eid := 1
 var _tick := 0
@@ -567,6 +569,8 @@ func _send(c: Conn, b: StreamPeerBuffer, channel := NetProto.CH_RELIABLE) -> voi
 	_m_bytes += b.data_array.size()
 	_m_packets += 1
 	var p := c.peer
+	if p == null:
+		return
 	p.set_target_peer(c.peer_id)
 	p.transfer_channel = channel
 	p.transfer_mode = MultiplayerPeer.TRANSFER_MODE_RELIABLE if channel == NetProto.CH_RELIABLE \
@@ -1680,17 +1684,55 @@ func _on_da_tau(c: Conn, raw: String) -> void:
 func _add_drop(pos: Vector2, owner_eid: int, amount: int, item: Dictionary, where: ServerEntity) -> int:
 	var id := _next_drop
 	_next_drop += 1
+	var cell: Vector2i = aoi.cell_of(pos, where.cell_base)
 	_drops[id] = {"pos": pos, "owner": owner_eid, "free_at": _now + DROP_OWNER_SECONDS, "until": _now + DROP_LIFETIME,
-		"amount": amount, "item": item, "room": where.room_id, "base": where.cell_base}
+		"amount": amount, "item": item, "room": where.room_id, "base": where.cell_base, "cell": cell}
+	if not _drops_by_cell.has(cell):
+		_drops_by_cell[cell] = {}
+	_drops_by_cell[cell][id] = true
 	return id
+
+## Gửi danh sách đồ rơi cụ thể cho 1 kết nối (dùng khi bước vào ô AOI có đồ rơi từ trước).
+func _send_drops_to_conn(c: Conn, ids: Array) -> void:
+	if ids.is_empty():
+		return
+	var valid: Array = []
+	for id in ids:
+		var d: Dictionary = _drops.get(id, {})
+		if not d.is_empty():
+			valid.append(id)
+	if valid.is_empty():
+		return
+	var b := NetProto.writer(NetProto.S_DROPS)
+	b.put_u16(valid.size())
+	for id in valid:
+		var d: Dictionary = _drops[id]
+		b.put_u32(id)
+		b.put_float(d.pos.x)
+		b.put_float(d.pos.y)
+		b.put_u32(int(d.owner))
+		if int(d.amount) > 0:
+			b.put_u8(0)
+			b.put_u32(int(d.amount))
+		else:
+			b.put_u8(1)
+			NetProto.put_str(b, JSON.stringify(d.item))
+	_send(c, b)
 
 ## Báo đồ rơi cho mọi người đang ở gần (3x3 ô AOI quanh chỗ rơi, trong vùng ô `base` của phòng).
 func _broadcast_drops(at: Vector2, ids: Array, base := Vector2i.ZERO) -> void:
 	if ids.is_empty():
 		return
-	var b := NetProto.writer(NetProto.S_DROPS)
-	b.put_u16(ids.size())
+	var valid: Array = []
 	for id in ids:
+		var d: Dictionary = _drops.get(id, {})
+		if not d.is_empty():
+			valid.append(id)
+	if valid.is_empty():
+		return
+	var b := NetProto.writer(NetProto.S_DROPS)
+	b.put_u16(valid.size())
+	for id in valid:
 		var d: Dictionary = _drops[id]
 		b.put_u32(id)
 		b.put_float(d.pos.x)
@@ -1705,6 +1747,8 @@ func _broadcast_drops(at: Vector2, ids: Array, base := Vector2i.ZERO) -> void:
 	for e in aoi.around(at, base):
 		var c: Conn = _players_by_eid.get(e.eid)
 		if c:
+			for id in valid:
+				c.known_drops[id] = true
 			_send(c, b)
 
 ## Rải `list` ([{item: dict, ...trường thêm của đồ rơi (lifetime = giây nằm đất)}]) quanh `where` thành đồ rơi không chủ (ai cũng
@@ -1740,11 +1784,16 @@ func _drop_gone(id: int) -> void:
 	_drops.erase(id)
 	if d.is_empty():
 		return
+	var cell: Vector2i = d.get("cell", Vector2i(1 << 30, 1 << 30))
+	if _drops_by_cell.has(cell):
+		_drops_by_cell[cell].erase(id)
+		if _drops_by_cell[cell].is_empty():
+			_drops_by_cell.erase(cell)
 	var b := NetProto.writer(NetProto.S_DROP_GONE)
 	b.put_u32(id)
-	for e in aoi.around(d.pos, d.get("base", Vector2i.ZERO)):
-		var c: Conn = _players_by_eid.get(e.eid)
-		if c:
+	for c: Conn in _conns.values():
+		if c.known_drops.has(id):
+			c.known_drops.erase(id)
 			_send(c, b)
 
 func _prune_drops() -> void:
@@ -1763,7 +1812,7 @@ func _on_pickup(c: Conn, id: int) -> void:
 	if int(d.owner) != 0 and _now < float(d.free_at):
 		var owner: Conn = conn_of_eid(int(d.owner))
 		if owner and owner.team and owner.team == c.team:
-			if not social.team_can_pick(c, int(d.owner)):
+			if social and not social.team_can_pick(c, int(d.owner)):
 				notice(c, "Theo luật nhặt đồ của tổ đội, chưa tới lượt bạn nhặt.")
 				return
 		elif int(d.owner) != c.entity.eid:
@@ -1815,19 +1864,13 @@ func _on_pickup(c: Conn, id: int) -> void:
 				c.grants.append({"seq": c.grant_seq, "amount": 0, "item": item.to_dict()})
 			b.put_u8(1)
 			NetProto.put_str(b, JSON.stringify(item.to_dict() if not merged else picked_dict))
-			if merged:
-				c.data = c.profile.to_dict()
-				c.dirty = true
-				_send(c, b)
-				_drop_gone(id)
-				social.team_picked(c)
-				send_profile(c)
-				return
 	c.data = c.profile.to_dict()
 	c.dirty = true
 	_send(c, b)
 	_drop_gone(id)
-	social.team_picked(c)
+	if social:
+		social.team_picked(c)
+	send_profile(c)
 
 ## Vứt món trong túi xuống đất: server bỏ khỏi hồ sơ rồi đặt thành đồ rơi ai cũng nhặt được.
 func _on_discard(c: Conn, uid: String) -> void:
@@ -2393,6 +2436,28 @@ func _send_snapshots() -> void:
 					for eid: int in aoi.left_from(cell):
 						if known.has(eid) and not _in_view(c, eid, center):
 							gone.append(eid)
+		## Đồng bộ đồ rơi theo AOI: gửi đồ trong 3x3 ô quanh tâm cho mọi kết nối, dọn đồ đã ngoài tầm
+		var new_drops: Array = []
+		for dx in range(-1, 2):
+			for dy in range(-1, 2):
+				var cell: Vector2i = center + Vector2i(dx, dy)
+				var cell_drops: Dictionary = _drops_by_cell.get(cell, {})
+				for did: int in cell_drops:
+					if not c.known_drops.has(did):
+						var d: Dictionary = _drops.get(did, {})
+						if not d.is_empty() and int(d.get("room", 0)) == me.room_id:
+							c.known_drops[did] = true
+							new_drops.append(did)
+		if not new_drops.is_empty():
+			_send_drops_to_conn(c, new_drops)
+		for did: int in c.known_drops.keys():
+			var d: Dictionary = _drops.get(did, {})
+			var d_cell: Vector2i = d.get("cell", Vector2i(1 << 30, 1 << 30))
+			if d.is_empty() or int(d.get("room", 0)) != me.room_id or abs(d_cell.x - center.x) > 1 or abs(d_cell.y - center.y) > 1:
+				c.known_drops.erase(did)
+				var bg := NetProto.writer(NetProto.S_DROP_GONE)
+				bg.put_u32(did)
+				_send(c, bg)
 		if not gone.is_empty():
 			var d := NetProto.writer(NetProto.S_DESPAWNS)
 			d.put_u16(gone.size())
@@ -2523,6 +2588,11 @@ static func near(a: ServerEntity, b: ServerEntity, dist: float) -> bool:
 func clear_room_drops(room_id: int) -> void:
 	for id in _drops.keys():
 		if int(_drops[id].get("room", 0)) == room_id:
+			var cell: Vector2i = _drops[id].get("cell", Vector2i(1 << 30, 1 << 30))
+			if _drops_by_cell.has(cell):
+				_drops_by_cell[cell].erase(id)
+				if _drops_by_cell[cell].is_empty():
+					_drops_by_cell.erase(cell)
 			_drops.erase(id)
 
 func online_count() -> int:

@@ -36,8 +36,8 @@ if %errorlevel% neq 0 (
 echo.
 echo ========================================================
 echo [OK] DEPLOY THANH CONG!
-echo Truy cap game tai: https://play.viettheo.site
-echo (Hoac: https://kiem-hiep-api.viettheo.site/web/)
+echo Truy cap game tai: https://play.jx1lite.site (hoac https://play.viettheo.site)
+echo (Hoac: https://api.jx1lite.site/web/)
 echo ========================================================
 echo.
 pause

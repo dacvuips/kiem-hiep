@@ -1,5 +1,6 @@
 import os
 import sys
+import hashlib
 
 tools_dir = os.path.dirname(os.path.abspath(__file__))
 project_dir = os.path.abspath(os.path.join(tools_dir, ".."))
@@ -12,18 +13,31 @@ if not os.path.exists(index_path):
 
 pck_path = os.path.join(web_dir, "index.pck")
 wasm_path = os.path.join(web_dir, "index.wasm")
-
-pck_size = os.path.getsize(pck_path) if os.path.exists(pck_path) else 1174742592
-wasm_size = os.path.getsize(wasm_path) if os.path.exists(wasm_path) else 38820072
-pck_mtime = int(os.path.getmtime(pck_path)) if os.path.exists(pck_path) else 1
-wasm_mtime = int(os.path.getmtime(wasm_path)) if os.path.exists(wasm_path) else 1
-build_version = f"{pck_size}_{pck_mtime}"
 content_path = os.path.join(web_dir, "content.pck")
-content_size = os.path.getsize(content_path) if os.path.exists(content_path) else 1200000000
-content_mtime = int(os.path.getmtime(content_path)) if os.path.exists(content_path) else 1
-build_version = f"{pck_size}_{pck_mtime}"
-wasm_version = f"{wasm_size}_{wasm_mtime}"
-content_version = f"{content_size}_{content_mtime}"
+
+def get_fast_hash(file_path, default_size=0):
+    if not os.path.exists(file_path):
+        return default_size, "1"
+    size = os.path.getsize(file_path)
+    h = hashlib.md5()
+    h.update(str(size).encode('utf-8'))
+    try:
+        with open(file_path, 'rb') as f:
+            if size <= 3 * 1024 * 1024:
+                h.update(f.read())
+            else:
+                h.update(f.read(1024 * 1024))
+                f.seek(size // 2)
+                h.update(f.read(1024 * 1024))
+                f.seek(max(0, size - 1024 * 1024))
+                h.update(f.read(1024 * 1024))
+    except Exception:
+        h.update(str(int(os.path.getmtime(file_path))).encode('utf-8'))
+    return size, f"{size}_{h.hexdigest()[:12]}"
+
+pck_size, build_version = get_fast_hash(pck_path, 231136220)
+wasm_size, wasm_version = get_fast_hash(wasm_path, 38820072)
+content_size, content_version = get_fast_hash(content_path, 1631979420)
 
 TEMPLATE = """<!DOCTYPE html>
 <html lang="vi">
@@ -828,7 +842,7 @@ html.mobile-blocked #canvas {
 						Bổn môn đã phát hành bản cài đặt <strong>Android (APK)</strong> chính thức, mượt mà và tối ưu thao tác cảm ứng:
 					</div>
 					
-					<a href="https://kiem-hiep-api.viettheo.site/download/kiem-hiep-launcher.apk" class="btn-download-apk" download="kiem-hiep-launcher.apk">
+					<a href="https://api.jx1lite.site/download/kiem-hiep-launcher.apk" class="btn-download-apk" download="kiem-hiep-launcher.apk">
 						<span class="btn-apk-icon">📥</span>
 						<span class="btn-apk-content">
 							<span class="btn-apk-main">TẢI BẢN CÀI ĐẶT ANDROID (APK)</span>
@@ -837,7 +851,7 @@ html.mobile-blocked #canvas {
 					</a>
 
 					<div style="margin-top: 10px;">
-						<a href="https://kiem-hiep-api.viettheo.site/download/" target="_blank" class="mb-guide-link">
+						<a href="https://api.jx1lite.site/download/" target="_blank" class="mb-guide-link">
 							📖 Xem trang hướng dẫn tải &amp; cài đặt chi tiết
 						</a>
 					</div>
@@ -969,24 +983,93 @@ window.copyGameWebLink = function () {
 	}
 };
 
-// Tự động dọn dẹp các cache bị hỏng/dở dang từ các phiên bản cũ
-(async function cleanupStaleCaches() {
-	try {
-		if ('serviceWorker' in navigator) {
-			const regs = await navigator.serviceWorker.getRegistrations();
-			for (const r of regs) {
-				r.unregister().catch(() => {});
+// Yêu cầu quyền lưu trữ vĩnh viễn (Persisted Storage) để trình duyệt không tự xóa cache khi thiếu ổ cứng
+if (navigator.storage && navigator.storage.persist) {
+	navigator.storage.persist().catch(function () {});
+}
+
+const GAME_CACHE_NAME = 'jx1-game-cache-v1';
+const WASM_CACHE_URL = 'index.wasm?v=__WASM_VERSION__';
+const PCK_CACHE_URL = 'index.pck?v=__BUILD_VERSION__';
+const CONTENT_CACHE_URL = 'content.pck?v=__CONTENT_VERSION__';
+
+// Cơ chế CacheStorage W3C siêu tốc: F5 nạp thẳng từ SSD máy, chỉ tải file nào có phiên bản mới
+(function () {
+	const origFetch = window.fetch;
+	window.fetch = async function (resource, init) {
+		const url = typeof resource === 'string' ? resource : (resource && resource.url ? resource.url : '');
+
+		// 1. Nạp và lưu index.wasm vào CacheStorage
+		if (url.includes('index.wasm')) {
+			if ('caches' in window) {
+				try {
+					const cache = await caches.open(GAME_CACHE_NAME);
+					const match = await cache.match(WASM_CACHE_URL);
+					if (match) {
+						window.__IS_FROM_SSD = true;
+						return match;
+					}
+					const targetUrl = url.includes('?v=') ? url : WASM_CACHE_URL;
+					const resp = await origFetch(targetUrl, init);
+					if (resp && resp.ok) {
+						cache.put(WASM_CACHE_URL, resp.clone()).catch(function () {});
+						// Dọn dẹp bản wasm cũ
+						cache.keys().then(function (keys) {
+							keys.forEach(function (k) {
+								if (k.url.includes('index.wasm') && !k.url.includes('__WASM_VERSION__')) {
+									cache.delete(k);
+								}
+							});
+						});
+					}
+					return resp;
+				} catch (e) {}
 			}
+			return origFetch(url, init);
 		}
-		if (navigator.storage && navigator.storage.getDirectory) {
-			const root = await navigator.storage.getDirectory();
-			for await (const name of root.keys()) {
-				if (name.startsWith('index_') || name.endsWith('.pck') || name.endsWith('.wasm')) {
-					root.removeEntry(name, { recursive: true }).catch(() => {});
-				}
+
+		// 2. Nạp và lưu index.pck vào CacheStorage
+		if (url.includes('index.pck')) {
+			if ('caches' in window) {
+				try {
+					const cache = await caches.open(GAME_CACHE_NAME);
+					const match = await cache.match(PCK_CACHE_URL);
+					if (match) {
+						window.__IS_FROM_SSD = true;
+						const speedBadge = document.getElementById('progress-speed');
+						if (speedBadge) speedBadge.textContent = '⚡ SSD Cực nhanh';
+						const stateText = document.getElementById('progress-state');
+						if (stateText) stateText.textContent = '⚡ Đang nạp từ bộ nhớ SSD máy...';
+						const cacheTitle = document.getElementById('cache-title');
+						if (cacheTitle) cacheTitle.textContent = '⚡ ĐANG NẠP TỪ BỘ NHỚ SSD MÁY';
+						const cacheDesc = document.getElementById('cache-desc');
+						if (cacheDesc) cacheDesc.innerHTML = 'Dữ liệu đã được lưu trên máy của bạn. Khởi động tức thì, <strong>không tốn lưu lượng mạng!</strong>';
+						return match;
+					}
+					// Chưa có trong cache: tải bản mới từ mạng
+					const speedBadge = document.getElementById('progress-speed');
+					if (speedBadge) speedBadge.textContent = '🌐 Đang tải bản mới';
+					const targetUrl = url.includes('?v=') ? url : PCK_CACHE_URL;
+					const resp = await origFetch(targetUrl, init);
+					if (resp && resp.ok) {
+						cache.put(PCK_CACHE_URL, resp.clone()).catch(function () {});
+						// Dọn dẹp bản pck cũ
+						cache.keys().then(function (keys) {
+							keys.forEach(function (k) {
+								if (k.url.includes('index.pck') && !k.url.includes('__BUILD_VERSION__')) {
+									cache.delete(k);
+								}
+							});
+						});
+					}
+					return resp;
+				} catch (e) {}
 			}
+			return origFetch(url, init);
 		}
-	} catch (e) {}
+
+		return origFetch(resource, init);
+	};
 })();
 
 // Nút xóa sạch toàn bộ cache và tải lại game từ đầu
@@ -1301,46 +1384,106 @@ window.__CONTENT_PCK_STATUS = {
 };
 
 async function startBackgroundContentDownload(engineInstance) {
-	const CACHE_NAME = 'jx1-content-cache-v1';
-	const CONTENT_URL = 'content.pck?v=__CONTENT_VERSION__';
-	
+	const EXPECTED_SIZE = __CONTENT_SIZE__;
+	const OPFS_CONTENT_NAME = 'content___CONTENT_VERSION__.pck';
+
+	// 1. Kiểm tra nếu file đã có sẵn đầy đủ 100% trên SSD máy (OPFS)
+	if (navigator.storage && navigator.storage.getDirectory) {
+		try {
+			const root = await navigator.storage.getDirectory();
+			let handle = null;
+			try {
+				handle = await root.getFileHandle(OPFS_CONTENT_NAME, { create: false });
+			} catch (e) {}
+
+			if (handle) {
+				const file = await handle.getFile();
+				if (file.size === EXPECTED_SIZE) {
+					window.__CONTENT_PCK_STATUS.speed = '⚡ SSD Cực nhanh';
+					window.__CONTENT_PCK_STATUS.loaded = file.size;
+					window.__CONTENT_PCK_STATUS.total = file.size;
+					window.__CONTENT_PCK_STATUS.percent = 100;
+					const buf = await file.arrayBuffer();
+					_injectContentPack(engineInstance, buf);
+					// Tự động dọn dẹp các bản content cũ trong OPFS để giải phóng ổ cứng
+					for await (const name of root.keys()) {
+						if (name.startsWith('content_') && name !== OPFS_CONTENT_NAME) {
+							root.removeEntry(name).catch(function () {});
+						}
+					}
+					return;
+				}
+			}
+		} catch (e) {}
+	}
+
+	// 2. Tải trực tiếp ghi vào SSD qua OPFS, có hỗ trợ HTTP Range (Tải tiếp nếu F5 hoặc rớt mạng)
 	try {
-		if ('caches' in window) {
-			const cache = await caches.open(CACHE_NAME);
-			const cachedResp = await cache.match(CONTENT_URL);
-			if (cachedResp) {
-				window.__CONTENT_PCK_STATUS.speed = '⚡ SSD';
-				window.__CONTENT_PCK_STATUS.percent = 80;
-				const buf = await cachedResp.arrayBuffer();
-				window.__CONTENT_PCK_STATUS.loaded = buf.byteLength;
-				window.__CONTENT_PCK_STATUS.total = buf.byteLength;
-				window.__CONTENT_PCK_STATUS.percent = 100;
-				_injectContentPack(engineInstance, buf);
-				return;
+		let have = 0;
+		let opfsWritable = null;
+		let root = null;
+		let handle = null;
+
+		if (navigator.storage && navigator.storage.getDirectory) {
+			try {
+				root = await navigator.storage.getDirectory();
+				handle = await root.getFileHandle(OPFS_CONTENT_NAME, { create: true });
+				const existingFile = await handle.getFile();
+				have = existingFile.size;
+				if (have > EXPECTED_SIZE) {
+					await root.removeEntry(OPFS_CONTENT_NAME);
+					handle = await root.getFileHandle(OPFS_CONTENT_NAME, { create: true });
+					have = 0;
+				}
+				opfsWritable = await handle.createWritable({ keepExistingData: (have > 0) });
+				if (have > 0) {
+					await opfsWritable.seek(have);
+					window.__CONTENT_PCK_STATUS.speed = '⚡ Tiếp tục từ ' + (have / 1048576).toFixed(1) + ' MB';
+				}
+			} catch (e) {
+				opfsWritable = null;
+				have = 0;
 			}
 		}
-	} catch (e) {}
 
-	try {
-		window.__CONTENT_PCK_STATUS.speed = 'Đang kết nối...';
-		const resp = await fetch(CONTENT_URL);
-		if (!resp.ok) throw new Error('HTTP ' + resp.status);
-		
-		const clen = parseInt(resp.headers.get('content-length') || '__CONTENT_SIZE__', 10);
-		window.__CONTENT_PCK_STATUS.total = clen;
-		
+		window.__CONTENT_PCK_STATUS.total = EXPECTED_SIZE;
+		window.__CONTENT_PCK_STATUS.loaded = have;
+		window.__CONTENT_PCK_STATUS.percent = Math.floor((have / EXPECTED_SIZE) * 100);
+
+		const fetchHeaders = {};
+		if (have > 0) {
+			fetchHeaders['Range'] = 'bytes=' + have + '-';
+		}
+
+		const resp = await fetch(CONTENT_CACHE_URL, { headers: fetchHeaders });
+		if (!resp.ok && resp.status !== 206) throw new Error('HTTP ' + resp.status);
+
+		// Nếu server trả về 200 (không hỗ trợ Range) trong khi client yêu cầu resume
+		if (resp.status === 200 && have > 0) {
+			have = 0;
+			if (opfsWritable) {
+				await opfsWritable.seek(0);
+			}
+		}
+
 		const reader = resp.body.getReader();
-		const chunks = [];
-		let loaded = 0;
+		let loaded = have;
 		let lastT = performance.now();
-		let lastL = 0;
+		let lastL = have;
+
+		const fallbackChunks = opfsWritable ? null : [];
 
 		while (true) {
 			const { done, value } = await reader.read();
 			if (done) break;
-			chunks.push(value);
+
+			if (opfsWritable) {
+				await opfsWritable.write(value);
+			} else if (fallbackChunks) {
+				fallbackChunks.push(value);
+			}
+
 			loaded += value.length;
-			
 			const now = performance.now();
 			if (now - lastT >= 400) {
 				const spd = ((loaded - lastL) / (now - lastT)) * 1000;
@@ -1348,38 +1491,25 @@ async function startBackgroundContentDownload(engineInstance) {
 				lastT = now;
 				lastL = loaded;
 			}
-			
+
 			window.__CONTENT_PCK_STATUS.loaded = loaded;
-			if (clen > 0) {
-				window.__CONTENT_PCK_STATUS.percent = Math.min(99, Math.floor((loaded / clen) * 100));
-			}
+			window.__CONTENT_PCK_STATUS.percent = Math.min(99, Math.floor((loaded / EXPECTED_SIZE) * 100));
 		}
 
-		const full = new Uint8Array(loaded);
-		let off = 0;
-		for (const ch of chunks) {
-			full.set(ch, off);
-			off += ch.length;
-		}
-		const finalBuf = full.buffer;
-
-		try {
-			if ('caches' in window) {
-				const cache = await caches.open(CACHE_NAME);
-				const keys = await cache.keys();
-				for (const k of keys) {
-					if (k.url.includes('content.pck')) await cache.delete(k);
-				}
-				await cache.put(CONTENT_URL, new Response(full, {
-					headers: {
-						'content-type': 'application/octet-stream',
-						'content-length': String(loaded)
-					}
-				}));
+		if (opfsWritable) {
+			await opfsWritable.close();
+			const finalFile = await handle.getFile();
+			const finalBuf = await finalFile.arrayBuffer();
+			_injectContentPack(engineInstance, finalBuf);
+		} else if (fallbackChunks) {
+			const full = new Uint8Array(loaded);
+			let off = 0;
+			for (const ch of fallbackChunks) {
+				full.set(ch, off);
+				off += ch.length;
 			}
-		} catch (e) {}
-
-		_injectContentPack(engineInstance, finalBuf);
+			_injectContentPack(engineInstance, full.buffer);
+		}
 	} catch (err) {
 		window.__CONTENT_PCK_STATUS.error = err.message;
 		window.__CONTENT_PCK_STATUS.speed = 'Lỗi nạp';

@@ -11,7 +11,7 @@ class_name OnlineModeController
 signal connection_lost(reason: String)
 signal internet_checked(is_available: bool)
 
-const MANIFEST_URL := "https://kiem-hiep-api.viettheo.site/v1/client/manifest"
+const MANIFEST_URL := "https://api.jx1lite.site/v1/client/manifest"
 
 var is_connected: bool = false
 var last_check_time: float = 0.0

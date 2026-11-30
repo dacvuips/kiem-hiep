@@ -263,7 +263,7 @@ func _check_internet_connection() -> void:
 	_checking_network = true
 	_update_network_ui(false, "Đang kiểm tra kết nối mạng...")
 
-	var url := "https://kiem-hiep-api.viettheo.site/v1/client/manifest"
+	var url := "https://api.jx1lite.site/v1/client/manifest"
 	if AccountApi and AccountApi.base_url != "":
 		url = AccountApi.base_url + "/v1/client/manifest"
 

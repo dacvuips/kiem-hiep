@@ -1,41 +1,132 @@
 extends Node2D
 
-const FLOAT_DISTANCE = 1.0
-const FLOAT_DURATION = 0.1
-
 @onready var text: Label = $Text
+
+var _tween: Tween = null
 
 func _ready() -> void:
 	## Số sát thương luôn nằm TRÊN quái/người (bản đồ y-sort nên quái đứng thấp hơn sẽ vẽ đè lên số).
 	z_as_relative = false
 	z_index = 100
-	text.add_theme_color_override("font_color", Color.RED)
-	text.add_theme_font_size_override("font_size", 20)
-	text.add_theme_constant_override("outline_size", 6)
-	text.add_theme_color_override("font_outline_color", Color.BLACK)
+	_setup_label()
 
-func _start_float() -> void:
+func _setup_label() -> void:
+	if not text:
+		return
+	# Căn giữa label quanh gốc tọa độ (0, 0) để khi giật scale không bị lệch góc
+	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	text.custom_minimum_size = Vector2(160, 32)
+	text.size = Vector2(160, 32)
+	text.position = Vector2(-80, -16)
+
+func _on_pool_acquire() -> void:
+	_reset_state()
+
+func _on_pool_release() -> void:
+	if _tween and _tween.is_valid():
+		_tween.kill()
+		_tween = null
+
+func _reset_state() -> void:
+	if _tween and _tween.is_valid():
+		_tween.kill()
+		_tween = null
 	modulate.a = 1.0
-	var target_y := position.y - FLOAT_DISTANCE
-	var tween := create_tween()
-	tween.set_parallel(true)
-	tween.tween_property(self, "position:y", target_y, FLOAT_DURATION).set_trans(Tween.TRANS_SINE)
-	tween.tween_property(self, "modulate:a", 0.0, FLOAT_DURATION).set_delay(0.4)
-	tween.chain().tween_callback(func(): ObjectPool.release(self))
+	scale = Vector2.ONE
+	_setup_label()
 
-func set_damage(amount: float) -> void:
-	text.add_theme_color_override("font_color", Color.RED)
-	text.text = str(int(amount))
-	_start_float()
+## Hiệu ứng bay bổng dạng cánh cung êm dịu (Gentle Arc Float) chuẩn phong cách Võ Lâm:
+## - Bay lên chậm rãi, giảm tốc dần đều (Decelerate với EASE_OUT) trong 0.8s giúp người chơi dễ nhìn rõ số.
+## - Giữ nguyên độ rõ nét trong 0.4s đầu, sau đó mờ dần nhẹ nhàng trong 0.4s còn lại.
+func _start_float(initial_scale: float = 1.0, jump_height: float = 24.0) -> void:
+	_reset_state()
 
-## Hiện "Miss" khi đòn tấn công bị né (CombatFormulas.roll_hit trả false) — VLTK gốc luôn có khả
-## năng né đòn (AttackRating vs Defense), khác hẳn damage cố định-luôn-trúng của bản cũ.
+	# Hướng dạt ngang nhẹ (-16 đến +16px) tránh các số đè khít lên nhau
+	var drift_x := randf_range(-16.0, 16.0)
+	jump_height += randf_range(-3.0, 3.0)
+
+	var start_y := position.y
+	var start_x := position.x
+
+	# Giật nhẹ khi xuất hiện (Scale Punch)
+	scale = Vector2(initial_scale * 1.25, initial_scale * 1.25)
+
+	_tween = create_tween()
+
+	# Bay lên chậm rãi, êm dịu (EASE_OUT) trong 0.8s
+	_tween.parallel().tween_property(self, "position:y", start_y - jump_height, 0.8)\
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_tween.parallel().tween_property(self, "position:x", start_x + drift_x, 0.8)\
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_tween.parallel().tween_property(self, "scale", Vector2(initial_scale, initial_scale), 0.2)\
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	# Giữ rõ nét trong 0.4s đầu rồi mờ dần êm ái trong 0.4s còn lại
+	_tween.parallel().tween_property(self, "modulate:a", 0.0, 0.4)\
+		.set_delay(0.4)
+
+	_tween.chain().tween_callback(func(): ObjectPool.release(self))
+
+func set_damage(amount: float, is_crit: bool = false) -> void:
+	var val := int(amount)
+	# Tự động nhận diện bạo kích nếu sát thương đột biến hoặc có cờ is_crit
+	if is_crit:
+		text.text = str(val) + "!"
+		text.add_theme_color_override("font_color", Color(1.0, 0.88, 0.15)) # Vàng kim rực
+		text.add_theme_color_override("font_outline_color", Color(0.5, 0.05, 0.05)) # Viền đỏ đậm
+		text.add_theme_constant_override("outline_size", 7)
+		text.add_theme_font_size_override("font_size", 24)
+		_start_float(1.25, 32.0)
+	else:
+		text.text = str(val)
+		text.add_theme_color_override("font_color", Color(1.0, 0.2, 0.2)) # Đỏ chuẩn VLTK
+		text.add_theme_color_override("font_outline_color", Color.BLACK)
+		text.add_theme_constant_override("outline_size", 5)
+		text.add_theme_font_size_override("font_size", 20)
+		_start_float(1.0, 24.0)
+
+## Hiện "Miss" khi đòn tấn công bị né (CombatFormulas.roll_hit trả false)
 func set_miss() -> void:
-	text.add_theme_color_override("font_color", Color.WHITE)
 	text.text = "Miss"
-	_start_float()
+	text.add_theme_color_override("font_color", Color(0.9, 0.9, 0.9))
+	text.add_theme_color_override("font_outline_color", Color(0.2, 0.2, 0.2))
+	text.add_theme_constant_override("outline_size", 4)
+	text.add_theme_font_size_override("font_size", 18)
+	_start_float(0.9, 20.0)
+
+## Hỗ trợ sát thương độc sát (xanh lá cây ngọc đặc trưng Ngũ Độc / Đường Môn)
+func set_poison(amount: float) -> void:
+	text.text = str(int(amount))
+	text.add_theme_color_override("font_color", Color(0.2, 0.95, 0.3))
+	text.add_theme_color_override("font_outline_color", Color(0.0, 0.25, 0.05))
+	text.add_theme_constant_override("outline_size", 5)
+	text.add_theme_font_size_override("font_size", 18)
+	_start_float(0.9, 18.0)
 
 func set_text(msg: String, color: Color = Color.GOLD) -> void:
-	text.add_theme_color_override("font_color", color)
 	text.text = msg
-	_start_float()
+	text.add_theme_color_override("font_color", color)
+	text.add_theme_color_override("font_outline_color", Color.BLACK)
+	text.add_theme_constant_override("outline_size", 5)
+	text.add_theme_font_size_override("font_size", 20)
+	_start_float(1.0, 24.0)
+
+## Tương thích các hệ thống gọi theo dạng setup(amount, is_crit) hoặc setup(amount, pos, color)
+func setup(amount: Variant, arg2: Variant = false, arg3: Variant = null) -> void:
+	if arg2 is Vector2:
+		global_position = arg2
+	elif arg2 is bool and bool(arg2):
+		set_damage(float(amount), true)
+		return
+
+	if arg3 is Color:
+		text.text = str(int(amount))
+		text.add_theme_color_override("font_color", arg3)
+		text.add_theme_color_override("font_outline_color", Color.BLACK)
+		text.add_theme_constant_override("outline_size", 5)
+		text.add_theme_font_size_override("font_size", 20)
+		_start_float(1.0, 24.0)
+		return
+
+	set_damage(float(amount), bool(arg2) if arg2 is bool else false)

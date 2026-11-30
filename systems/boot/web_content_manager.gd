@@ -320,7 +320,7 @@ func _start_native_streaming() -> void:
 func _get_pack_url(file_name: String) -> String:
 	var base_url := str(_manifest.get("files_base", ""))
 	if not (base_url.begins_with("https://") or base_url.begins_with("http://")):
-		var acc_url := "https://kiem-hiep-api.viettheo.site"
+		var acc_url := "https://api.jx1lite.site"
 		var api = get_node_or_null("/root/AccountApi")
 		if api != null and api.has_method("get_base_url"):
 			var u: String = api.get_base_url()

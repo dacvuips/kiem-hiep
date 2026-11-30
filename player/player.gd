@@ -653,6 +653,7 @@ func _is_valid_target(node: Variant) -> bool:
 	if "health" in n and float(n.get("health")) <= 0.0:
 		return false
 	if "current_health" in n and float(n.get("current_health")) <= 0.0:
+		return false
 	## Người đang ẩn thân không chọn được (KPlayer::FindSelectNpc gốc bỏ m_HideState.nTime > 0).
 	if n != self and PlayerStealth.is_hidden(n):
 		return false

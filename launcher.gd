@@ -19,7 +19,7 @@ const LAUNCHER_VERSION := 2
 const SETTING_URL := "kiem_hiep/network/account_url"
 ## Chỉ APK launcher mỏng có (tools/build_launcher_apk.py ghi vào project.godot của APK).
 const SETTING_SETTINGS_HASH := "kiem_hiep/launcher/settings_hash"
-const DEFAULT_URL := "https://kiem-hiep-api.viettheo.site"
+const DEFAULT_URL := "https://api.jx1lite.site"
 const CONTENT_DIR := "user://content"
 const INSTALLED_PATH := "user://content/installed.json"
 const FIRST_SCENE := "res://ui/mode_select/ModeSelect.tscn"

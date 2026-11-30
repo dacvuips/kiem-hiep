@@ -5,7 +5,7 @@ extends Node
 ## 3. Không bị văng toạ độ ra ngoài map (grey void).
 ## 4. Thấy Boss Hoàng Kim xuất hiện trong map.
 
-var API := OS.get_environment("FIELD_API") if OS.has_environment("FIELD_API") else "https://kiem-hiep-api.viettheo.site"
+var API := OS.get_environment("FIELD_API") if OS.has_environment("FIELD_API") else "https://api.jx1lite.site"
 var HOST := OS.get_environment("GAME_HOST") if OS.has_environment("GAME_HOST") else "161.248.147.33"
 var PORT := int(OS.get_environment("GAME_ENET_PORT")) if OS.has_environment("GAME_ENET_PORT") else 7807
 
@@ -52,7 +52,7 @@ func make_bot(tag: String) -> BotClient:
 	print("User: %s | Token: %s | Char: %s" % [user, token.substr(0, 10), c])
 	var b := BotClient.new()
 	b.set_meta("token", token)
-	var ws_url: String = "wss://kiem-hiep-api.viettheo.site/ws/field/0"
+	var ws_url: String = "wss://api.jx1lite.site/ws/field/0"
 	b.start(HOST, PORT, token, int(c.get("id", 0)), false, ws_url)
 	_bots.append(b)
 	await wait_until(func() -> bool: return b.in_world or b.error_code != "", 10.0)
