@@ -75,6 +75,8 @@ func _ready() -> void:
 		check("Tab Rương 4 bị khóa", tab3.disabled and "🔒" in tab3.text)
 	st.queue_free()
 
+	_test_npc_buy_and_server_guard()
+
 	print("--- KẾT THÚC TEST: RESULT %d/%d (Thất bại: %d) ---\n" % [_passes, _passes + _fails, _fails])
 	get_tree().quit(0 if _fails == 0 else 1)
 
@@ -85,3 +87,68 @@ func check(desc: String, cond: bool) -> void:
 	else:
 		_fails += 1
 		print("FAIL: %s" % desc)
+
+## Khoá bảo vệ chặn mua NPC (Hiệu thuốc / Ủy thác / Kỳ Trân Các) + server (ProfileGuard.merge) tự kiểm khoá khi lưu hồ sơ.
+func _test_npc_buy_and_server_guard() -> void:
+	var p := PlayerProfile.new()
+	p.gold = 10_000_000
+	p.jade = 1000
+	p.xu = 100_000
+	SecurityLock.reset_lockout_for_test()
+	SecurityLock.set_password(p, "4321")
+	var mid: String = PotionShop.items()[0]
+	var inv_before := p.inventory.size()
+	var r := PotionShop.buy(p, mid, 1)
+	check("Đang khoá: Hiệu thuốc không bán", not r["ok"] and p.inventory.size() == inv_before and p.gold == 10_000_000)
+	check("Đang khoá: Ủy thác không bán", not UyThac.buy(p, "6_1_74", 1)["ok"] and p.gold == 10_000_000)
+	check("Đang khoá: Kỳ Trân Các không bán", not KyTranCacShop.buy_item(p, "6_1_74", 1, 10)["ok"] and p.xu == 100_000)
+	SecurityLock.unlock(p, "4321")
+	check("Mở khoá: Hiệu thuốc bán bình thường", PotionShop.buy(p, mid, 1)["ok"])
+
+	## --- server: bản chuẩn có 1 món trong túi + 1 món trong rương
+	var srv := PlayerProfile.new()
+	srv.gold = 1000
+	srv.storage_gold = 500
+	var a := ItemGenerator.generate_misc(mid)
+	var b := ItemGenerator.generate_misc(mid)
+	srv.add_item(a)
+	StorageService.store_item(srv, srv.inventory[0], 0)
+	srv.add_item(b)
+	SecurityLock.set_password(srv, "4321")   ## đặt xong là khoá
+	var server_data := srv.to_dict()
+	var storage_uids := func(d: Dictionary) -> Array:
+		return (d.get("storage", []) as Array).map(func(x: Dictionary) -> String: return str(x["uid"]))
+
+	## Lấy đồ ra khỏi rương + rút tiền khi server đang khoá -> bác, giữ bản server
+	var cl := server_data.duplicate(true)
+	var moved: Dictionary = (cl["storage"] as Array).pop_back()
+	(cl["inventory"] as Array).append(moved)
+	cl["storage_gold"] = 0
+	cl["gold"] = 1500
+	var m := ProfileGuard.merge(server_data, cl, 0, false)
+	check("Server khoá: lấy đồ khỏi rương bị bác", storage_uids.call(m) == storage_uids.call(server_data) and m.get("_locked_reverted", false))
+	check("Server khoá: rút tiền rương bị bác", int(m["storage_gold"]) == 500 and int(m["gold"]) == 1000)
+	check("Server khoá: không nhân bản món (túi + rương)", ProfileGuard.items_by_uid(m).size() == 2 and (m["inventory"] as Array).size() == 1)
+
+	## Bán NPC khi khoá: món biến mất nhưng không được cộng tiền
+	var cl2 := server_data.duplicate(true)
+	(cl2["inventory"] as Array).clear()
+	cl2["gold"] = 1000 + 999_999
+	var m2 := ProfileGuard.merge(server_data, cl2, 0, false)
+	check("Server khoá: bán NPC không ra tiền", int(m2["gold"]) == 1000 and m2["_money_from_server"])
+
+	## Đồ Hiệu thuốc mới (uid lạ) khi khoá: không nhận
+	var cl3 := server_data.duplicate(true)
+	var fresh := ItemGenerator.generate_misc(mid).to_dict()
+	(cl3["inventory"] as Array).append(fresh)
+	var m3 := ProfileGuard.merge(server_data, cl3, 0, false)
+	check("Server khoá: không nhận đồ mua mới", not ProfileGuard.items_by_uid(m3).has(str(fresh["uid"])))
+
+	## Đã mở khoá trên server: lấy đồ khỏi rương được nhận
+	var server_open := server_data.duplicate(true)
+	server_open["security_locked"] = false
+	var cl4 := server_open.duplicate(true)
+	var mv: Dictionary = (cl4["storage"] as Array).pop_back()
+	(cl4["inventory"] as Array).append(mv)
+	var m4 := ProfileGuard.merge(server_open, cl4, 0, false)
+	check("Server mở khoá: lấy đồ khỏi rương được nhận", (m4["storage"] as Array).is_empty() and not m4["_locked_reverted"])

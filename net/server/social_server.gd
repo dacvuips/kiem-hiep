@@ -628,6 +628,9 @@ func on_security(c, b: StreamPeerBuffer) -> void:
 	var op := b.get_u8()
 	var h1 := NetProto.get_str(b, 128)
 	var h2 := NetProto.get_str(b, 128)
+	## Bản lưu đang chờ (bị giãn nhịp) gửi TRƯỚC lệnh khoá -> áp trước, kẻo bị coi là đổi rương lúc đang khoá.
+	if not c.pending_profile.is_empty() and c.trade == null:
+		gs._apply_profile(c, c.pending_profile, c.pending_ack)
 	var p: PlayerProfile = c.profile
 	var err := ""
 	match op:

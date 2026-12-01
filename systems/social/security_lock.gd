@@ -112,6 +112,9 @@ static func set_password(p: PlayerProfile, new_password: String, old_password :=
 ## Online: trạng thái khoá nằm ở game server — gửi cùng thao tác (mã băm) để server kiểm tra lại; sai thì server gửi bản chuẩn về.
 static func _tell_server(op: int, hash1 := "", hash2 := "") -> void:
 	if NetClient.is_in_world():
+		## Thay đổi rương/hành trang chưa gửi phải tới server TRƯỚC lệnh khoá (server chặn đổi rương khi đang khoá).
+		if op in [SocialServer.SEC_LOCK, SocialServer.SEC_SET] and SaveManager != null:
+			SaveManager.flush_online()
 		NetClient.send_security(op, hash1, hash2)
 
 ## Xoá mật khẩu (phải nhập đúng) — hết khoá bảo vệ.

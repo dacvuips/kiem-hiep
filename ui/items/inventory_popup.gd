@@ -24,6 +24,7 @@ var _quick_sell_mode: bool = false
 ## Chế độ Sửa (nút "Sửa" cạnh "Bán"): bấm trang bị nào thì thợ rèn sửa món đó (RepairActions).
 var _repair_mode: bool = false
 var _repair_btn: Button
+var _storage_btn: Button
 
 ## Phát sau mỗi thay đổi hành trang (để cửa sổ đi kèm như Rương vẽ lại).
 signal profile_changed
@@ -128,6 +129,14 @@ func _ready() -> void:
 		## Kéo 1 món thả lên tab = chuyển món sang túi đó.
 		tab.set_drag_forwarding(Callable(), _can_drop_on_tab.bind(i), _drop_on_tab.bind(i))
 
+	## Nút "Rương" ngay dưới Túi 5: mở/đóng Rương chứa đồ (StorageWindow — có khoá bảo vệ, mật mã, mở rộng, kho tiền)
+	## ghép với chính khung Hành trang này để kéo thả qua lại.
+	_storage_btn = GameUi.button(tr("Rương"))
+	_storage_btn.custom_minimum_size = (%SortButton as Control).custom_minimum_size
+	_storage_btn.tooltip_text = tr("Mở rương chứa đồ")
+	_storage_btn.pressed.connect(_toggle_storage)
+	%BagTabs.add_sibling(_storage_btn)
+
 	if has_node("%Grid"):
 		(%Grid as Control).visible = false
 
@@ -189,6 +198,8 @@ func _notification(what: int) -> void:
 			%ShopButton.text = tr("Hiệu Thuốc")
 		if is_instance_valid(_tt_btn):
 			_tt_btn.text = tr("Tiền Trang")
+		if is_instance_valid(_storage_btn):
+			_storage_btn.text = tr("Rương")
 		if has_node("%BagTabs"):
 			var bags := %BagTabs.get_children()
 			for i in bags.size():
@@ -200,6 +211,24 @@ func _notification(what: int) -> void:
 func _get_host() -> Node:
 	var tree := get_tree() if is_inside_tree() else Engine.get_main_loop() as SceneTree
 	return tree.current_scene if tree != null else null
+
+## Bấm "Rương": đang mở thì đóng, chưa mở thì mở và ghép với khung Hành trang này (rương trái, hành trang phải).
+func _toggle_storage() -> void:
+	if _profile == null:
+		return
+	for w in get_tree().get_nodes_in_group("social_windows"):
+		if w is StorageWindow and is_instance_valid(w):
+			(w as StorageWindow).close_requested.emit()
+			return
+	var win := StorageWindow.open(_get_host(), _profile)
+	if win == null:
+		return
+	## Nền tối của khung modal (Hub) sẽ chặn bấm vào rương -> tắt khi đang mở rương.
+	(%Dim as Control).visible = false
+	win.close_requested.connect(func() -> void:
+		if is_instance_valid(self):
+			(%Dim as Control).visible = _modal)
+	win.open_inventory()
 
 func _open_crafting() -> void:
 	_crafting_win = CompoundWindow.open(_get_host(), _profile, func() -> void:

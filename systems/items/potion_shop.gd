@@ -136,6 +136,9 @@ static func price_of(mid: String) -> int:
 static func buy(profile: PlayerProfile, mid: String, n: int) -> Dictionary:
 	if profile == null or not all_items().has(mid):
 		return {"ok": false, "bought": 0, "message": "Món này không bán ở Hiệu thuốc."}
+	var blocked := SecurityLock.check(profile, SecurityLock.A_NPC_BUY)
+	if blocked != "":
+		return {"ok": false, "bought": 0, "message": blocked}
 	n = clampi(n, 1, MAX_COUNT)
 	var price := cost_of(mid)
 	var points := uses_points(mid)

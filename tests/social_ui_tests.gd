@@ -233,6 +233,26 @@ rẻ	 lắm  "))
 	SecurityLock.unlock(p, "1234")
 	SecurityLock.clear_password(p, "1234")
 
+	## Nút "Rương" trong Hành trang: mở rương ghép với chính khung đó, bấm lại thì đóng (hành trang vẫn còn)
+	var inv_r := InventoryPopup.open(self, p, func() -> void: pass, false)
+	await frames()
+	check("ui: Hành trang có nút Rương", press(inv_r, "Rương"))
+	await frames()
+	var st_r: StorageWindow = null
+	for w in get_tree().get_nodes_in_group("social_windows"):
+		if w is StorageWindow and is_instance_valid(w):
+			st_r = w
+	check("ui: nút Rương mở rương ghép đúng khung Hành trang", st_r != null and st_r._inventory == inv_r and not st_r._own_inventory and inv_r._room.transfer_handler.is_valid())
+	press(inv_r, "Rương")
+	await frames()
+	var still_open := false
+	for w in get_tree().get_nodes_in_group("social_windows"):
+		if w is StorageWindow and is_instance_valid(w) and not w.is_queued_for_deletion():
+			still_open = true
+	check("ui: bấm Rương lần nữa thì đóng rương, giữ hành trang", not still_open and is_instance_valid(inv_r) and not inv_r._room.transfer_handler.is_valid())
+	inv_r.queue_free()
+	await frames()
+
 	## Bày bán (tính năng đã đóng chuyển sang Chợ)
 	var stall_item := p.inventory[1]
 	StallService.set_price(p, stall_item, 777)

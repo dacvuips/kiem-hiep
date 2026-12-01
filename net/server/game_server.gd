@@ -1546,6 +1546,8 @@ func _apply_profile(c: Conn, client: Dictionary, ack: int) -> void:
 	var merged := ProfileGuard.merge(c.data, client, pending_gold, trust)
 	var money_from_server: bool = merged.get("_money_from_server", false)
 	merged.erase("_money_from_server")
+	var locked_reverted: bool = merged.get("_locked_reverted", false)
+	merged.erase("_locked_reverted")
 	var p := PlayerProfile.from_dict(merged)
 	## Vừa gia nhập phái (server nhận ở ProfileGuard._guard_sect): phát vũ khí tân thủ đúng loại phái rồi gửi bản chuẩn xuống game.
 	var weapon: ItemInstance = null
@@ -1576,6 +1578,9 @@ func _apply_profile(c: Conn, client: Dictionary, ack: int) -> void:
 			if not _look_dirty.has(c.entity):
 				_look_dirty.append(c.entity)
 	refresh_camp(c)
+	if locked_reverted:
+		send_profile(c)
+		notice(c, SecurityLock.MSG_STORAGE_LOCKED)
 	if weapon != null:
 		send_profile(c)
 		notice(c, "Môn phái tặng vũ khí tân thủ: %s (xem hành trang)." % weapon.get_base().get("name", "?"))
@@ -1874,6 +1879,11 @@ func _on_pickup(c: Conn, id: int) -> void:
 
 ## Vứt món trong túi xuống đất: server bỏ khỏi hồ sơ rồi đặt thành đồ rơi ai cũng nhặt được.
 func _on_discard(c: Conn, uid: String) -> void:
+	var blocked := SecurityLock.check(c.profile, SecurityLock.A_DROP_ITEM)
+	if blocked != "":
+		notice(c, blocked)
+		send_profile(c)   ## máy đã bỏ món khỏi túi trước -> trả lại bản chuẩn
+		return
 	for i in c.profile.inventory.size():
 		var it: ItemInstance = c.profile.inventory[i]
 		if it.uid == uid:

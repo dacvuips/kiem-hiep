@@ -116,6 +116,9 @@ static func buy_item(profile: PlayerProfile, item_id: String, count: int, unit_p
 		return {"ok": false, "message": "Không tìm thấy thông tin nhân vật."}
 	if count <= 0:
 		return {"ok": false, "message": "Số lượng mua không hợp lệ."}
+	var blocked := SecurityLock.check(profile, SecurityLock.A_NPC_BUY)
+	if blocked != "":
+		return {"ok": false, "message": blocked}
 	
 	var total_price: int = unit_price * count
 	if profile.xu < total_price:
@@ -210,6 +213,9 @@ static func buy_cart(profile: PlayerProfile) -> Dictionary:
 		return {"ok": false, "message": "Không tìm thấy thông tin nhân vật."}
 	if _cart.is_empty():
 		return {"ok": false, "message": "Giỏ hàng đang trống."}
+	var blocked := SecurityLock.check(profile, SecurityLock.A_NPC_BUY)
+	if blocked != "":
+		return {"ok": false, "message": blocked}
 	
 	var total_xu: int = get_cart_total()
 	if profile.xu < total_xu:

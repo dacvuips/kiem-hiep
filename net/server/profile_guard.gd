@@ -18,6 +18,8 @@ const TOLERANCE := 1.2
 const MIN_CAP := 300.0
 
 ## Gộp dữ liệu game gửi lên vào bản của server.
+## Khoá bảo vệ (server_data đang khoá): đổi rương thì bác cả phần đồ + tiền (khoá "_locked_reverted" = true, server gửi bản chuẩn
+## xuống); món bán cho NPC không được cộng tiền; không nhận đồ Hiệu thuốc mua mới.
 ## pending_gold = tiền server đã cho (nhặt...) mà game CHƯA xác nhận: game được phép có ít hơn server đúng phần đó.
 ## Kết quả có khoá "_money_from_server" = true nếu tiền của game bị bác (đã dùng tiền server — server đã gồm mọi khoản cho).
 ## trust = chế độ phát triển (GAME_DEV_TRUST_CLIENT=1): nhận cấp / đồ / tiền / điểm / phái game gửi (nút TEST lên cấp, tạo đồ) —
@@ -79,10 +81,42 @@ static func merge(server_data: Dictionary, client_data: Dictionary, pending_gold
 		for k in ["skill_levels", "skill_points"]:
 			if server_data.has(k):
 				merged[k] = server_data[k]
-	var sold_gold := _guard_items(server_data, merged)
+	## Khoá bảo vệ đang bật (theo bản server): rương đóng băng, bán NPC không ra tiền, không nhận đồ mua mới.
+	var locked := _security_locked(server_data)
+	merged["_locked_reverted"] = false
+	if locked and _storage_changed(server_data, merged):
+		for k in ["inventory", "equipment", "storage", "gold", "storage_gold", "storage_extra"]:
+			if server_data.has(k):
+				merged[k] = server_data[k].duplicate(true) if (server_data[k] is Array or server_data[k] is Dictionary) else server_data[k]
+		merged["_locked_reverted"] = true
+	var sold_gold := _guard_items(server_data, merged, locked)
+	if locked:
+		sold_gold = 0
 	merged["active_states"] = _guard_active_states(server_data, client_data, merged)
 	merged["_money_from_server"] = _guard_money(server_data, merged, pending_gold, sold_gold)
 	return merged
+
+## Khoá bảo vệ của bản server: có mật khẩu và đang khoá (SecurityLock.is_locked trên dữ liệu thô).
+static func _security_locked(data: Dictionary) -> bool:
+	return bool(data.get("security_locked", false)) and str(data.get("security_hash", "")) != ""
+
+static func _uid_set(list: Variant) -> Dictionary:
+	var out := {}
+	if list is Array:
+		for it in list:
+			if it is Dictionary:
+				out[str(it.get("uid", ""))] = true
+	return out
+
+## Game gửi lên có đổi rương (đồ cất/lấy, tiền rương, số rương mở rộng) so với bản server không.
+static func _storage_changed(server_data: Dictionary, client_data: Dictionary) -> bool:
+	if int(client_data.get("storage_gold", 0)) != int(server_data.get("storage_gold", 0)):
+		return true
+	if int(client_data.get("storage_extra", 0)) != int(server_data.get("storage_extra", 0)):
+		return true
+	var s := _uid_set(server_data.get("storage", []))
+	var c := _uid_set(client_data.get("storage", []))
+	return s.size() != c.size() or not s.keys().all(func(u: String) -> bool: return c.has(u))
 
 static func _count_misc_in_inv(data: Dictionary) -> Dictionary:
 	var counts := {}
@@ -181,7 +215,7 @@ static func items_by_uid(data: Dictionary) -> Dictionary:
 
 ## Giữ lại món server biết (lấy chỉ số từ bản server, chỉ nhận vị trí / khoá / giá từ game), bỏ món lạ / trùng uid.
 ## Trả về tổng giá trị tiền Lượng bán được (sold_gold) từ những món hợp lệ đã bị người chơi bán/xóa khỏi túi.
-static func _guard_items(server_data: Dictionary, merged: Dictionary) -> int:
+static func _guard_items(server_data: Dictionary, merged: Dictionary, locked := false) -> int:
 	var known := items_by_uid(server_data)
 	var seen := {}
 	var fix := func(it: Variant) -> Variant:
@@ -196,7 +230,7 @@ static func _guard_items(server_data: Dictionary, merged: Dictionary) -> int:
 		seen[uid] = true
 		if not known.has(uid):
 			var mid := str(it.get("mid", it.get("misc_id", "")))
-			if mid != "" and PotionShop.all_items().has(mid):
+			if not locked and mid != "" and PotionShop.all_items().has(mid):   ## khoá bảo vệ: không nhận đồ mua mới
 				var gen := ItemGenerator.generate_misc(mid)
 				if gen != null:
 					var out: Dictionary = gen.to_dict()

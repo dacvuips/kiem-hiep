@@ -51,6 +51,9 @@ static func price_text(mid: String, n: int = 1) -> String:
 static func buy(profile: PlayerProfile, mid: String, n: int) -> Dictionary:
 	if profile == null or not is_item(mid):
 		return {"ok": false, "message": "Vật phẩm này không bán."}
+	var blocked := SecurityLock.check(profile, SecurityLock.A_NPC_BUY)
+	if blocked != "":
+		return {"ok": false, "message": blocked}
 	n = clampi(n, 1, MAX_BUY)
 	var def: Dictionary = ITEMS[mid]
 	var gold := int(def["gold"]) * n
