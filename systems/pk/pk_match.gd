@@ -568,15 +568,15 @@ func _update_info() -> void:
 			player_hp_pct = roundi(clampf(float(_player.stats.current_health) / float(_player.stats.max_health), 0.0, 1.0) * 100.0)
 		if _vs_bar:
 			if mode == PkRules.Mode.THACH_DAU:
-				_vs_bar.set_scores("%d%%" % player_hp_pct, "%d%%" % bot_hp_pct)
+				_vs_bar.set_scores("%d%%" % player_hp_pct, "???")
 			else:
 				_vs_bar.set_left(GameManager.local_profile.display_name if GameManager.local_profile else "Bạn", "%d%%" % player_hp_pct)
-				_vs_bar.set_right(_bot.profile.display_name, "%d%%" % bot_hp_pct)
+				_vs_bar.set_right(_bot.profile.display_name, "???")
 		if mode == PkRules.Mode.THACH_DAU:
-			_info.text = "Phe Xanh: %d%% máu   vs   Phe Đỏ: %d%% máu   ·   Thuốc đối thủ: %d" % [player_hp_pct, bot_hp_pct, _bot.potions_left]
+			_info.text = "Phe Xanh: %d%% máu   vs   Phe Đỏ: ???   ·   Thuốc đối thủ: %d" % [player_hp_pct, _bot.potions_left]
 		else:
-			_info.text = "Đối thủ: %s · Cấp %d · %s   ·   Sinh lực %d%%   ·   Thuốc %d" % [_bot.profile.display_name, _bot.profile.level,
-					sect.sect_name if sect else "?", bot_hp_pct, _bot.potions_left]
+			_info.text = "Đối thủ: %s · Cấp %d · %s   ·   Sinh lực: ???   ·   Thuốc %d" % [_bot.profile.display_name, _bot.profile.level,
+					sect.sect_name if sect else "?", _bot.potions_left]
 
 func _say(text: String) -> void:
 	if _player and _player.has_method("notify"):

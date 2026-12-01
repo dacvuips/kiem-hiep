@@ -352,6 +352,12 @@ static func play_support(caster: Node2D, target: Node2D, skill: SkillDefinition,
 	ctx.world = caster.get_parent()
 	ctx.stats = stats
 	ctx.attacker_stats = caster.combat_stats if "combat_stats" in caster else null
+	ctx.is_support = true
+	if skill != null:
+		if skill.is_aura:
+			ctx.is_aura = true
+		elif SectSkillController.is_instant_curse(skill) or (skill.target_enemy and skill.is_state_skill()):
+			ctx.is_curse = true
 	var aim_id: int = aim.get_instance_id()  ## không bắt node trong lambda (có thể bị giải phóng lúc chờ)
 	var fire := func() -> void:
 		if not ctx.is_valid():

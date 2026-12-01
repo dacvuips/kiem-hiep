@@ -4,7 +4,7 @@
  "boxes": {
   "ev_box_tet_nguyen_dan": {
    "id": "ev_box_tet_nguyen_dan",
-   "name": "Hộp Tết Nguyên Đán",
+   "name": "Hộp sự kiện",
    "icon": "baise_lipinhe",
    "event": "tet_nguyen_dan",
    "intro": "Rơi từ quái trong thời gian Tết Nguyên Đán. Mở ra 1 nguyên liệu ngẫu nhiên của sự kiện.",
@@ -16,7 +16,7 @@
   },
   "ev_box_valentine": {
    "id": "ev_box_valentine",
-   "name": "Hộp Lễ Tình Nhân 14/2",
+   "name": "Hộp sự kiện",
    "icon": "baise_lipinhe",
    "event": "valentine",
    "intro": "Rơi từ quái trong thời gian Lễ Tình Nhân 14/2. Mở ra 1 nguyên liệu ngẫu nhiên của sự kiện.",
@@ -28,7 +28,7 @@
   },
   "ev_box_quoc_te_phu_nu": {
    "id": "ev_box_quoc_te_phu_nu",
-   "name": "Hộp Quốc tế Phụ nữ 8/3",
+   "name": "Hộp sự kiện",
    "icon": "baise_lipinhe",
    "event": "quoc_te_phu_nu",
    "intro": "Rơi từ quái trong thời gian Quốc tế Phụ nữ 8/3. Mở ra 1 nguyên liệu ngẫu nhiên của sự kiện.",
@@ -40,7 +40,7 @@
   },
   "ev_box_giai_phong_30_4": {
    "id": "ev_box_giai_phong_30_4",
-   "name": "Hộp Mừng Giải phóng 30/4",
+   "name": "Hộp sự kiện",
    "icon": "baise_lipinhe",
    "event": "giai_phong_30_4",
    "intro": "Rơi từ quái trong thời gian Mừng Giải phóng 30/4. Mở ra 1 nguyên liệu ngẫu nhiên của sự kiện.",
@@ -52,7 +52,7 @@
   },
   "ev_box_doan_ngo": {
    "id": "ev_box_doan_ngo",
-   "name": "Hộp Tết Đoan Ngọ",
+   "name": "Hộp sự kiện",
    "icon": "baise_lipinhe",
    "event": "doan_ngo",
    "intro": "Rơi từ quái trong thời gian Tết Đoan Ngọ. Mở ra 1 nguyên liệu ngẫu nhiên của sự kiện.",
@@ -64,7 +64,7 @@
   },
   "ev_box_sinh_nhat_vltk": {
    "id": "ev_box_sinh_nhat_vltk",
-   "name": "Hộp Sinh Nhật Võ Lâm Truyền Kỳ",
+   "name": "Hộp sự kiện",
    "icon": "baise_lipinhe",
    "event": "sinh_nhat_vltk",
    "intro": "Rơi từ quái trong thời gian Sinh Nhật Võ Lâm Truyền Kỳ. Mở ra 1 nguyên liệu ngẫu nhiên của sự kiện.",
@@ -76,7 +76,7 @@
   },
   "ev_box_trung_thu": {
    "id": "ev_box_trung_thu",
-   "name": "Hộp Tết Trung Thu",
+   "name": "Hộp sự kiện",
    "icon": "baise_lipinhe",
    "event": "trung_thu",
    "intro": "Rơi từ quái trong thời gian Tết Trung Thu. Mở ra 1 nguyên liệu ngẫu nhiên của sự kiện.",
@@ -88,7 +88,7 @@
   },
   "ev_box_quoc_khanh": {
    "id": "ev_box_quoc_khanh",
-   "name": "Hộp Mừng Quốc khánh 2/9",
+   "name": "Hộp sự kiện",
    "icon": "baise_lipinhe",
    "event": "quoc_khanh",
    "intro": "Rơi từ quái trong thời gian Mừng Quốc khánh 2/9. Mở ra 1 nguyên liệu ngẫu nhiên của sự kiện.",
@@ -100,7 +100,7 @@
   },
   "ev_box_phu_nu_viet_nam": {
    "id": "ev_box_phu_nu_viet_nam",
-   "name": "Hộp Phụ nữ Việt Nam 20/10",
+   "name": "Hộp sự kiện",
    "icon": "baise_lipinhe",
    "event": "phu_nu_viet_nam",
    "intro": "Rơi từ quái trong thời gian Phụ nữ Việt Nam 20/10. Mở ra 1 nguyên liệu ngẫu nhiên của sự kiện.",
@@ -112,7 +112,7 @@
   },
   "ev_box_nha_giao": {
    "id": "ev_box_nha_giao",
-   "name": "Hộp Nhà Giáo Việt Nam 20/11",
+   "name": "Hộp sự kiện",
    "icon": "baise_lipinhe",
    "event": "nha_giao",
    "intro": "Rơi từ quái trong thời gian Nhà Giáo Việt Nam 20/11. Mở ra 1 nguyên liệu ngẫu nhiên của sự kiện.",
@@ -124,7 +124,7 @@
   },
   "ev_box_giang_sinh": {
    "id": "ev_box_giang_sinh",
-   "name": "Hộp Lễ Giáng Sinh",
+   "name": "Hộp sự kiện",
    "icon": "baise_lipinhe",
    "event": "giang_sinh",
    "intro": "Rơi từ quái trong thời gian Lễ Giáng Sinh. Mở ra 1 nguyên liệu ngẫu nhiên của sự kiện.",
@@ -1236,47 +1236,74 @@
        {
         "item": "6_1_1653",
         "count": 1,
-        "rate": 37.3
+        "rate": 37.3,
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_1654",
         "count": 1,
-        "rate": 29.1
+        "rate": 29.1,
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_1655",
         "count": 1,
-        "rate": 19.4
+        "rate": 19.4,
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_1656",
         "count": 1,
-        "rate": 9.7
+        "rate": 9.7,
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_1657",
         "count": 1,
-        "rate": 1.0
+        "rate": 1.0,
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_1658",
         "count": 1,
-        "rate": 1.0
+        "rate": 1.0,
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_1659",
         "count": 1,
-        "rate": 1.0
+        "rate": 1.0,
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_1660",
         "count": 1,
-        "rate": 0.5
+        "rate": 0.5,
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_1661",
         "count": 1,
-        "rate": 1.0
+        "rate": 1.0,
+        "expire": {
+         "event_end": true
+        }
        }
       ]
      }
@@ -1288,127 +1315,190 @@
         "item": "6_1_1653",
         "count": 1,
         "rate": 19.02,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_1654",
         "count": 1,
         "rate": 14.27,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_1655",
         "count": 1,
         "rate": 9.51,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_1656",
         "count": 1,
         "rate": 4.76,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_3098",
         "count": 1,
         "rate": 4.76,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_3095",
         "count": 1,
         "rate": 4.76,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_3097",
         "count": 1,
         "rate": 4.76,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_3099",
         "count": 1,
         "rate": 4.76,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_3096",
         "count": 1,
         "rate": 4.76,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_3093",
         "count": 1,
         "rate": 4.76,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_3100",
         "count": 1,
         "rate": 4.76,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_3101",
         "count": 1,
         "rate": 4.76,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_3094",
         "count": 1,
         "rate": 4.76,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_3102",
         "count": 1,
         "rate": 4.76,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_3103",
         "count": 1,
         "rate": 1.9,
-        "tier": "Hơi hiếm"
+        "tier": "Hơi hiếm",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_1661",
         "count": 1,
         "rate": 0.57,
-        "tier": "Hiếm"
+        "tier": "Hiếm",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_1657",
         "count": 1,
         "rate": 0.57,
-        "tier": "Hiếm"
+        "tier": "Hiếm",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_1658",
         "count": 1,
         "rate": 0.57,
-        "tier": "Hiếm"
+        "tier": "Hiếm",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_1659",
         "count": 1,
         "rate": 0.57,
-        "tier": "Hiếm"
+        "tier": "Hiếm",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_3104",
         "count": 1,
         "rate": 0.57,
-        "tier": "Hiếm"
+        "tier": "Hiếm",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_1660",
         "count": 1,
         "rate": 0.12,
-        "tier": "Rất hiếm"
+        "tier": "Rất hiếm",
+        "expire": {
+         "event_end": true
+        }
        }
       ]
      }
@@ -1843,19 +1933,28 @@
         "item": "6_1_30173",
         "count": 1,
         "rate": 58.82,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_30177",
         "count": 1,
         "rate": 29.41,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_30176",
         "count": 1,
         "rate": 11.76,
-        "tier": "Hơi hiếm"
+        "tier": "Hơi hiếm",
+        "expire": {
+         "event_end": true
+        }
        }
       ]
      }
@@ -2604,37 +2703,55 @@
         "item": "6_1_3117",
         "count": 1,
         "rate": 22.6,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_3119",
         "count": 1,
         "rate": 22.6,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_3118",
         "count": 1,
         "rate": 22.6,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_3120",
         "count": 1,
         "rate": 22.6,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_3124",
         "count": 1,
         "rate": 9.04,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_3126",
         "count": 1,
         "rate": 0.54,
-        "tier": "Hiếm"
+        "tier": "Hiếm",
+        "expire": {
+         "event_end": true
+        }
        }
       ]
      }
@@ -3261,13 +3378,19 @@
         "item": "6_1_30195",
         "count": 1,
         "rate": 92.59,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_30200",
         "count": 1,
         "rate": 7.41,
-        "tier": "Hơi hiếm"
+        "tier": "Hơi hiếm",
+        "expire": {
+         "event_end": true
+        }
        }
       ]
      }
@@ -3827,49 +3950,73 @@
         "item": "4_395_1",
         "count": 1,
         "rate": 16.47,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "4_396_1",
         "count": 1,
         "rate": 16.47,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "4_397_1",
         "count": 1,
         "rate": 16.47,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "4_398_1",
         "count": 1,
         "rate": 16.47,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "4_394_1",
         "count": 1,
         "rate": 16.47,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "4_399_1",
         "count": 1,
         "rate": 16.47,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "4_405_1",
         "count": 1,
         "rate": 0.99,
-        "tier": "Hiếm"
+        "tier": "Hiếm",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "4_404_1",
         "count": 1,
         "rate": 0.21,
-        "tier": "Rất hiếm"
+        "tier": "Rất hiếm",
+        "expire": {
+         "event_end": true
+        }
        }
       ]
      }
@@ -4189,55 +4336,82 @@
         "item": "6_1_2865",
         "count": 1,
         "rate": 35.61,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_2851",
         "count": 1,
         "rate": 14.25,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_2852",
         "count": 1,
         "rate": 14.25,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_2853",
         "count": 1,
         "rate": 14.25,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_2855",
         "count": 1,
         "rate": 14.25,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_2856",
         "count": 1,
         "rate": 2.85,
-        "tier": "Hơi hiếm"
+        "tier": "Hơi hiếm",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_2854",
         "count": 1,
         "rate": 2.85,
-        "tier": "Hơi hiếm"
+        "tier": "Hơi hiếm",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_2857",
         "count": 1,
         "rate": 0.85,
-        "tier": "Hiếm"
+        "tier": "Hiếm",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_2858",
         "count": 1,
         "rate": 0.85,
-        "tier": "Hiếm"
+        "tier": "Hiếm",
+        "expire": {
+         "event_end": true
+        }
        }
       ]
      }
@@ -4630,49 +4804,73 @@
         "item": "6_1_1221",
         "count": 1,
         "rate": 31.72,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_1226",
         "count": 1,
         "rate": 15.86,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_1227",
         "count": 1,
         "rate": 15.86,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_1228",
         "count": 1,
         "rate": 15.86,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_1222",
         "count": 1,
         "rate": 12.69,
-        "tier": "Hơi hiếm"
+        "tier": "Hơi hiếm",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_1223",
         "count": 1,
         "rate": 3.81,
-        "tier": "Hiếm"
+        "tier": "Hiếm",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_1224",
         "count": 1,
         "rate": 3.81,
-        "tier": "Hiếm"
+        "tier": "Hiếm",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_1225",
         "count": 1,
         "rate": 0.4,
-        "tier": "Rất hiếm"
+        "tier": "Rất hiếm",
+        "expire": {
+         "event_end": true
+        }
        }
       ]
      }
@@ -5465,25 +5663,37 @@
         "item": "6_1_2976",
         "count": 1,
         "rate": 35.71,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_2981",
         "count": 1,
         "rate": 35.71,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_2977",
         "count": 1,
         "rate": 14.29,
-        "tier": "Hơi hiếm"
+        "tier": "Hơi hiếm",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_2978",
         "count": 1,
         "rate": 14.29,
-        "tier": "Hơi hiếm"
+        "tier": "Hơi hiếm",
+        "expire": {
+         "event_end": true
+        }
        }
       ]
      }
@@ -5805,13 +6015,19 @@
         "item": "6_1_30153",
         "count": 1,
         "rate": 71.43,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_30154",
         "count": 1,
         "rate": 28.57,
-        "tier": "Hơi hiếm"
+        "tier": "Hơi hiếm",
+        "expire": {
+         "event_end": true
+        }
        }
       ]
      }
@@ -6263,19 +6479,28 @@
         "item": "6_1_3039",
         "count": 1,
         "rate": 78.12,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_3040",
         "count": 1,
         "rate": 15.62,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_3041",
         "count": 1,
         "rate": 6.25,
-        "tier": "Hơi hiếm"
+        "tier": "Hơi hiếm",
+        "expire": {
+         "event_end": true
+        }
        }
       ]
      }
@@ -7113,31 +7338,46 @@
         "item": "6_1_3074",
         "count": 1,
         "rate": 36.23,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_3072",
         "count": 1,
         "rate": 36.23,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_3075",
         "count": 1,
         "rate": 18.12,
-        "tier": "Thường"
+        "tier": "Thường",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_3076",
         "count": 1,
         "rate": 7.25,
-        "tier": "Hơi hiếm"
+        "tier": "Hơi hiếm",
+        "expire": {
+         "event_end": true
+        }
        },
        {
         "item": "6_1_30166",
         "count": 1,
         "rate": 2.17,
-        "tier": "Hiếm"
+        "tier": "Hiếm",
+        "expire": {
+         "event_end": true
+        }
        }
       ]
      }

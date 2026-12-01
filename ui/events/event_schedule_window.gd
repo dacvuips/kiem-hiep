@@ -41,7 +41,7 @@ const EVENTS_DATA := [
 		"type": "pve",
 		"category_name": "Khiêu Chiến",
 		"icon_emoji": "⏱️",
-		"level_req": "Cấp 50+",
+		"level_req": "Cấp 80+",
 		"times": ["10:00", "14:00", "18:00", "22:00"],
 		"duration_mins": 30,
 		"location": "NPC Nhiếp Thí Trần",
@@ -86,7 +86,7 @@ const EVENTS_DATA := [
 		"type": "pvp",
 		"category_name": "Võ Đài",
 		"icon_emoji": "🏆",
-		"level_req": "Cấp 60+",
+		"level_req": "Cấp 80+",
 		"times": ["20:00"],
 		"duration_mins": 60,
 		"location": "Đỉnh Hoa Sơn",
@@ -521,6 +521,10 @@ func _build_event_card(event: Dictionary, timing: Dictionary) -> Control:
 
 	var lvl_lbl := SocialUi.label("[%s]" % str(event.get("level_req", "")), Color(0.9, 0.6, 0.3), 12)
 	title_row.add_child(lvl_lbl)
+	var title_gap := Control.new()
+	title_gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_row.add_child(title_gap)
+	title_row.add_child(EventGuide.help_button(func() -> void: EventGuide.open(_popup_host(), event)))
 
 	# Hàng 2: Khung giờ & Địa điểm
 	var meta_row := HBoxContainer.new()
@@ -779,7 +783,13 @@ func _build_year_card(ev: Dictionary, per: Dictionary, now: int) -> Control:
 	var title := str(ev.get("name", ""))
 	if per.get("gm", false):
 		title += "   [GM đặt lịch]"
-	mid_col.add_child(SocialUi.label(title, GameUi.TITLE, 16))
+	var title_row := HBoxContainer.new()
+	title_row.add_theme_constant_override("separation", 10)
+	mid_col.add_child(title_row)
+	var title_lbl := SocialUi.label(title, GameUi.TITLE, 16)
+	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_row.add_child(title_lbl)
+	title_row.add_child(EventGuide.help_button(func() -> void: SeasonalEventUi.open_guide(_popup_host(), ev)))
 	var when := "📅 %s %s     ⏳ %s %s" % [tr("Bắt đầu:"), SeasonalEvents.format_date(per["start"]), tr("Kết thúc:"), SeasonalEvents.format_date(per["end"])]
 	mid_col.add_child(SocialUi.label(when, GameUi.GOLD, 12))
 	var desc := SocialUi.label(str(ev.get("desc", "")), SocialUi.TEXT, 12)

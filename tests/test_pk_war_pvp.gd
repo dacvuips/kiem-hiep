@@ -84,7 +84,11 @@ func _ready() -> void:
 
 	rp.set_pk_enemy(enemy_when_war)
 	check("Khi là kẻ thù, RemotePlayer được thêm vào nhóm 'enemies'", rp.is_in_group("enemies"))
-	check("Khi là kẻ thù, cây máu _hp_bar VẪN HIỆN", rp._hp_bar.visible == true)
+	check("Khi là kẻ thù (chiến đấu / đánh nhau được), cây máu _hp_bar phải ẨN ĐI (_hp_bar.visible == false)", rp._hp_bar.visible == false)
+
+	# Khi trở lại hòa bình (không đánh nhau được), cây máu hiện lại
+	rp.set_pk_enemy(false)
+	check("Khi hòa bình (không đánh nhau được), cây máu _hp_bar HIỆN LẠI (_hp_bar.visible == true)", rp._hp_bar.visible == true)
 
 	rp.queue_free()
 

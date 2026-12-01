@@ -1118,7 +1118,8 @@ func _create_member_card(m: Dictionary, card_w: float, i_am_leader: bool) -> Con
 	avatar.set_gender(str(m.get("gender", "male")))
 	var look: Dictionary = m.get("look", {})
 	if not look.is_empty():
-		avatar.set_appearance(int(look.get("helm", -1)), int(look.get("armor", -1)), int(look.get("weapon", -1)), int(look.get("horse", -1)))
+		avatar.set_appearance(int(look.get("helm", -1)), int(look.get("armor", -1)), int(look.get("weapon", -1)), int(look.get("horse", -1)),
+				int(look.get("mantle", -1)))
 		avatar.modulate = look.get("modulate", Color.WHITE)
 	avatar.scale = Vector2(1.35, 1.35)
 	portrait.add_child(avatar)

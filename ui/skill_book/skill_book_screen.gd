@@ -536,6 +536,14 @@ func _make_wheel_slot(parent: Control, slot: int, center: Vector2, diameter: flo
 	if slot >= LOOP_BASE:
 		plus.text = "∞"  ## ô thi triển liên tục còn trống
 	holder.add_child(plus)
+	var empty_overlay := Control.new()
+	empty_overlay.name = "EmptyOverlay"
+	empty_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	empty_overlay.size = holder.size
+	empty_overlay.draw.connect(func() -> void:
+		SkillButton.draw_empty_slot_overlay(empty_overlay, diameter, slot < LOOP_BASE)
+	)
+	holder.add_child(empty_overlay)
 	var key_label := Label.new()
 	key_label.text = key
 	key_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -585,14 +593,18 @@ func _refresh_wheel() -> void:
 			icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 			icon.texture = frames[0] if not frames.is_empty() else null
 			(holder.get_node("Plus") as Label).visible = false
+			(holder.get_node("EmptyOverlay") as Control).visible = false
 			holder.tooltip_text = "%s — bật \"Sắp xếp\" để dời / ẩn / đổi cỡ" % str(tool[4])
 			continue
 		var skill := _wheel_skill(slot)
-		var bg: Color = ElementTypes.ELEMENT_COLOR.get(skill.element, Color.GRAY).darkened(0.5) if skill \
-				else Color(0.12, 0.13, 0.12)
-		holder.add_theme_stylebox_override("panel", SkillButton.make_round_style(holder.size.x, bg))
+		if skill:
+			var bg: Color = ElementTypes.ELEMENT_COLOR.get(skill.element, Color.GRAY).darkened(0.5)
+			holder.add_theme_stylebox_override("panel", SkillButton.make_round_style(holder.size.x, bg))
+		else:
+			holder.add_theme_stylebox_override("panel", SkillButton.make_empty_round_style(holder.size.x))
 		(holder.get_node("Icon") as TextureRect).texture = skill.icon if skill else null
-		(holder.get_node("Plus") as Label).visible = skill == null
+		(holder.get_node("EmptyOverlay") as Control).visible = skill == null
+		(holder.get_node("Plus") as Label).visible = skill == null and slot >= LOOP_BASE
 		holder.tooltip_text = skill.skill_name if skill else \
 				("Ô thi triển liên tục — kỹ năng gắn vào đây tự ra chiêu mỗi khi hồi xong" if slot >= LOOP_BASE \
 				else "Ô trống — kéo kỹ năng vào đây")

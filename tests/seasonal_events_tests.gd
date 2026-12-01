@@ -414,13 +414,29 @@ func test_event_box() -> void:
 	var mats := SeasonalEvents.material_ids(SeasonalEvents.get_event("nha_giao"))
 	var ok := true
 	for i in 3:
-		var before := p.inventory.size()
 		ok = ok and SeasonalEvents.open_item(p, box_it.uid, rng, _at(2026, 11, 26))["ok"]
 	var got := 0
+	var mats_expire_ok := true
+	var nha_giao_end := int(SeasonalEvents.current_period(SeasonalEvents.get_event("nha_giao"), _at(2026, 11, 26))["end"])
 	for it in p.inventory:
 		if mats.has(it.misc_id):
 			got += it.count
+			mats_expire_ok = mats_expire_ok and it.expire_at == nha_giao_end
 	check("mở 3 hộp 20/11 -> 3 nguyên liệu 20/11", ok and got == 3 and _count(p, "ev_box_nha_giao") == 0)
+	check("nguyên liệu mở từ hộp hết hạn cuối đợt", mats_expire_ok)
+	var box_drop := _give(p, "ev_box_nha_giao", 1)
+	box_drop.expire_at = nha_giao_end
+	check("hộp sự kiện hết đợt -> không mở được", not SeasonalEvents.open_item(p, box_drop.uid, rng, nha_giao_end + 10)["ok"])
+	var ng_notes := SeasonalEvents.item_event_notes(box_drop, _at(2026, 11, 26))
+	check("ghi chú hộp ghi rõ sự kiện + thời gian", ng_notes.size() == 2 and ng_notes[0].contains("Nhà Giáo Việt Nam") and ng_notes[1].contains("–"))
+	## Kiểm tra hộp rơi từ roll_monster_drops có expire_at == cuối đợt
+	var drop_has_exp := false
+	for i in 100:
+		var dd := SeasonalEvents.roll_monster_drops(_at(2026, 11, 26), rng)
+		if not dd.is_empty():
+			drop_has_exp = (dd[0]["item"] as ItemInstance).expire_at == nha_giao_end
+			break
+	check("hộp rơi từ quái có hạn cuối đợt", drop_has_exp)
 
 ## Nguyên liệu sự kiện + hộp chồng 100; nhặt tự gộp; tách chồng (>= 2 cái) thành chồng mới.
 func test_stack_and_split() -> void:

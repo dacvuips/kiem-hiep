@@ -551,7 +551,7 @@ func _process(delta: float) -> void:
 		return
 	var av: CharacterAvatar = player.avatar
 	var look: Dictionary = player.get_current_look() if player.has_method("get_current_look") else {
-		"helm": av.helm_res, "armor": av.armor_res, "weapon": av.weapon_res, "horse": av.horse_res
+		"helm": av.helm_res, "armor": av.armor_res, "weapon": av.weapon_res, "horse": av.horse_res, "mantle": av.mantle_res
 	}
 	if look != _last_look:
 		_last_look = look

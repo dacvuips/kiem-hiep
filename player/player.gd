@@ -363,8 +363,8 @@ func refresh_appearance() -> void:
 		avatar.voice_gender = final_gender
 		avatar.set_gender(final_gender)
 		if look["helm"] != avatar.helm_res or look["armor"] != avatar.armor_res or look["weapon"] != avatar.weapon_res \
-				or look["horse"] != avatar.horse_res:
-			avatar.set_appearance(look["helm"], look["armor"], look["weapon"], look["horse"])
+				or look["horse"] != avatar.horse_res or int(look.get("mantle", -1)) != avatar.mantle_res:
+			avatar.set_appearance(look["helm"], look["armor"], look["weapon"], look["horse"], int(look.get("mantle", -1)))
 		if look.has("modulate"):
 			avatar.modulate = look["modulate"]
 		else:
@@ -880,7 +880,7 @@ func _get_move_target_vector(delta: float) -> Vector2:
 			_clear_move_target()
 		return Vector2.ZERO
 	## Kẹt: vận tốc thực sau move_and_slide gần 0 dù đang muốn chạy.
-	if not is_attacking and get_real_velocity().length() < 5.0 and not (GmManager and GmManager.is_noclip):
+	if not is_attacking and not _is_cast_move_locked() and get_real_velocity().length() < 5.0 and not (GmManager and GmManager.is_noclip):
 		_move_stuck_time += delta
 		if _move_stuck_time >= MOVE_STUCK_TIMEOUT and not _move_follow_held:
 			## Kẹt giữa đường (cạ góc tường, bị đẩy lệch): tìm lại đường từ chỗ đang đứng vài lần rồi mới bỏ.
@@ -943,7 +943,7 @@ func _physics_process(delta: float) -> void:
 	if _is_jumping:
 		_tick_jump(delta)
 		input_vector = Vector2.ZERO  ## đang bay: không đổi hướng/không chạy
-	if input_vector != Vector2.ZERO and not is_attacking:
+	if input_vector != Vector2.ZERO and not is_attacking and not _is_cast_move_locked():
 		last_direction = input_vector
 		update_facing(input_vector)
 
@@ -956,7 +956,7 @@ func _physics_process(delta: float) -> void:
 	elif _rush_time_left > 0.0 and input_vector != Vector2.ZERO:
 		velocity = input_vector * SPEED * RUSH_SPEED_MULT
 	else:
-		velocity = Vector2.ZERO if is_attacking else input_vector * speed
+		velocity = Vector2.ZERO if (is_attacking or _is_cast_move_locked()) else input_vector * speed
 		## Chạy rất nhanh (buff / chỉ số TEST): 1 khung có thể đi xa hơn quãng còn lại tới đích -> vượt qua rồi quay lại (giật).
 		## Bước cuối dừng đúng tại đích.
 		if _has_move_target and _path.is_empty() and not _move_follow_held and delta > 0.0:
@@ -1114,6 +1114,8 @@ func play_cast() -> void:
 	if is_attacking or is_casting or _is_jumping:
 		return
 	_is_sitting = false
+	if _has_move_target and not _move_follow_held and (skill_controller == null or skill_controller.use_action_lock):
+		_clear_move_target()
 	is_casting = true
 	_face_nearest_enemy()
 	avatar.play("cast")
@@ -1444,6 +1446,11 @@ func _face_nearest_enemy() -> void:
 		last_direction = (target.global_position - global_position).normalized()
 	avatar.face(last_direction)
 
+## Khoá di chuyển khi đang ra chiêu (giống KNpc::DoOrdinSkill / OnSkill gốc: dừng chạy để xuất chiêu,
+## trừ lúc đang lao tới mục tiêu Melee_RunAndAttack hoặc chế độ Survivor không khoá động tác).
+func _is_cast_move_locked() -> bool:
+	return is_casting and _rush_time_left <= 0.0 and (skill_controller == null or skill_controller.use_action_lock)
+
 ## Động tác ra chiêu của bộ máy chiêu VLTK (VltkSkillRunner): quay về điểm nhắm, ngoại công diễn "đánh", nội công
 ## diễn "thi triển". Trả về thời lượng động tác (giây) — đạn bắn ở 60% thời lượng này.
 ## `duration` > 0: co giãn động tác cho vừa đúng thời gian đó (đòn đánh liên tiếp của skill cận chiến ngắn hơn động tác thường).
@@ -1453,6 +1460,8 @@ func begin_skill_action(physical: bool, aim_position: Vector2, duration: float =
 		last_direction = to_aim.normalized()
 	avatar.face(last_direction)
 	_is_sitting = false
+	if _has_move_target and not _move_follow_held and (skill_controller == null or skill_controller.use_action_lock):
+		_clear_move_target()
 	is_casting = true
 	var speed_mult: float = maxf(0.5, PlayerStats.attack_speed_multiplier)
 	## Độ dài động tác như gốc (ảnh SPR được kéo giãn cho vừa): 18 frame ngoại công / 20 frame nội công theo tốc độ đánh —

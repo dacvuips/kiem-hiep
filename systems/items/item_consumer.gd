@@ -917,7 +917,7 @@ static func use_item(profile: PlayerProfile, item: ItemInstance, player: Node = 
 		if player == null:
 			return {
 				"ok": false,
-				"message": "Bạn đang ở Character Hub rồi!"
+				"message": "Bạn đang ở Trang chính rồi!"
 			}
 		_consume_one(profile, item, index)
 		_exit_to_hub_now(profile)

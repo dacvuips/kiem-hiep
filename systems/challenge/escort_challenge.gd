@@ -994,7 +994,7 @@ func _show_victory_banner(title_text: String, sub_text: String, gold: int, exp_p
 	vb.add_child(rew)
 
 	var btn := Button.new()
-	btn.text = "Về Character Hub (6s)"
+	btn.text = "Về Trang chính (6s)"
 	btn.custom_minimum_size = Vector2(200, 40)
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	btn.pressed.connect(_return_to_hub)
@@ -1035,7 +1035,7 @@ func _show_defeat_banner(title_text: String = "💀 TIÊU XA ĐÃ BỊ PHÁ HỦ
 	vb.add_child(sub)
 
 	var btn := Button.new()
-	btn.text = "Về Character Hub (5s)"
+	btn.text = "Về Trang chính (5s)"
 	btn.custom_minimum_size = Vector2(180, 40)
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	btn.pressed.connect(_return_to_hub)

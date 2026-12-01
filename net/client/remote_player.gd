@@ -109,9 +109,12 @@ func setup(info: Dictionary) -> void:
 	position = info.pos - Vector2(0, FEET_OFFSET)
 	_push(NetClient.server_now_ms() - NetClient.interp_delay_ms(NetClient.Interp.PLAYER), info)
 	_apply(info)
+	update_pk_relation()
+	_update_hp_bar_visibility()
 
 func set_pk_enemy(on: bool) -> void:
 	if on == pk_enemy:
+		_update_hp_bar_visibility()
 		return
 	pk_enemy = on
 	if on:
@@ -119,6 +122,12 @@ func set_pk_enemy(on: bool) -> void:
 	else:
 		remove_from_group("enemies")
 	refresh_name_color()
+	_update_hp_bar_visibility()
+
+func _update_hp_bar_visibility() -> void:
+	if _hp_bar != null and is_instance_valid(_hp_bar):
+		# Khi ở trạng thái chiến đấu / đánh nhau được (pk_enemy), không được thấy máu đối phương
+		_hp_bar.visible = not pk_enemy
 
 func update_pk_relation() -> void:
 	var main_scene = get_tree().current_scene
@@ -137,6 +146,15 @@ func update_pk_relation() -> void:
 	if is_dead():
 		set_pk_enemy(false)
 		return
+
+	# Tân thủ không bao giờ tham gia chiến đấu (ngoài PUBG), và đồng đội không bao giờ đánh nhau
+	if not PubgManager.is_active:
+		if eff_camp == Camp.Type.BEGIN or my_camp == Camp.Type.BEGIN:
+			set_pk_enemy(false)
+			return
+		if team_captain_camp() != NO_TEAM_CAMP:
+			set_pk_enemy(false)
+			return
 
 	if my_pk_mode == 2:  ## Mình đang Đồ sát: đánh mọi người ngoài tân thủ
 		set_pk_enemy(eff_camp != Camp.Type.BEGIN)
@@ -322,6 +340,7 @@ func _refresh_nameplate() -> void:
 		_sign.place_above(top_y)
 	if _hp_bar:
 		_hp_bar.position = Vector2(0.0, _label.position.y + _label.size.y + HP_BAR_TOP_OFFSET)
+		_update_hp_bar_visibility()
 
 ## Lớp hào quang KHÁC (GM gán / hộ thể tân thủ) = look.aura_state — chồng lên hào quang skill.
 func _refresh_aura_sprite(state_id: int) -> void:
@@ -406,7 +425,8 @@ func set_look(look: Dictionary) -> void:
 	if avatar != null:
 		avatar.voice_gender = final_gender
 		avatar.set_gender(final_gender)
-		avatar.set_appearance(int(look.get("helm", -1)), int(look.get("armor", -1)), int(look.get("weapon", -1)), int(look.get("horse", -1)))
+		avatar.set_appearance(int(look.get("helm", -1)), int(look.get("armor", -1)), int(look.get("weapon", -1)), int(look.get("horse", -1)),
+				int(look.get("mantle", -1)))
 		if is_masked:
 			var m_mod: Color = look.get("modulate", mask_info["modulate"])
 			avatar.modulate = m_mod
@@ -571,6 +591,7 @@ func _apply(st: Dictionary) -> void:
 
 func _set_hp(v: int) -> void:
 	hp = clampi(v, 0, 100)
+	_update_hp_bar_visibility()
 	if hp != _hp_shown and _hp_bar and _hp_bar.is_node_ready():
 		_hp_shown = hp
 		_hp_bar.set_health(float(hp), 100.0)

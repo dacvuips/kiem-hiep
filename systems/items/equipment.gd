@@ -304,6 +304,7 @@ static func get_appearance(equipped: Dictionary, gender: String = "male", riding
 		"armor": data.default_res("armor"),
 		"weapon": data.default_res("weapon"),
 		"horse": data.default_res("horse"),
+		"mantle": -1,
 		"gender": target_gender,
 		"is_masked": is_masked,
 		"disguise_title": disguise_title,
@@ -343,6 +344,10 @@ static func get_appearance(equipped: Dictionary, gender: String = "male", riding
 				result["weapon"] = data.res_for_item("range", particular, level)
 			ItemDatabase.Detail.HORSE:
 				result["horse"] = data.res_for_item("horse", particular, level)
+	## Phi phong: lớp riêng khoác ngoài áo (KNpcRes::SetArmor gốc vẽ lớp 16 theo m_MantleType).
+	var mantle_item: ItemInstance = equipped.get(Part.MANTLE)
+	if mantle_item != null:
+		result["mantle"] = data.res_for_mantle(int(mantle_item.get_base().get("level", 1)))
 
 	# Nếu có mặt nạ dịch dung đặc thù, định hình ngoại hình đại diện theo nhân vật dịch dung:
 	if is_masked:

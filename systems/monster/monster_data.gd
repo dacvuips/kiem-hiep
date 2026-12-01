@@ -52,9 +52,9 @@ static func _ensure() -> void:
 
 static func _load_json(file: String) -> Dictionary:
 	var path := DATA_DIR + file
-	if not FileAccess.file_exists(path):
+	if not JsonFile.exists(path):
 		return {}
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var parsed: Variant = JSON.parse_string(JsonFile.read_text(path))
 	return parsed if parsed is Dictionary else {}
 
 ## Danh sách mọi quái [{id, name, res}] theo STT gốc trong Npcs.txt.

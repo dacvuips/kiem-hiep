@@ -620,7 +620,7 @@ func send_look(look: Dictionary) -> void:
 	if status != Status.IN_WORLD:
 		return
 	var b := NetProto.writer(NetProto.C_LOOK)
-	for k in ["helm", "armor", "weapon", "horse"]:
+	for k in NetProto.LOOK_RES_KEYS:
 		b.put_16(int(look.get(k, -1)))
 	b.put_u8(int(look.get("gender", 0)))
 	b.put_16(int(look.get("mask_particular", -1)))

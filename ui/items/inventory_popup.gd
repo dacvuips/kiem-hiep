@@ -136,6 +136,7 @@ func _ready() -> void:
 	_storage_btn.tooltip_text = tr("Mở rương chứa đồ")
 	_storage_btn.pressed.connect(_toggle_storage)
 	%BagTabs.add_sibling(_storage_btn)
+	_storage_btn.visible = not GameModeManager.is_offline()   ## rương chỉ có ở bản Online
 
 	if has_node("%Grid"):
 		(%Grid as Control).visible = false
@@ -214,7 +215,7 @@ func _get_host() -> Node:
 
 ## Bấm "Rương": đang mở thì đóng, chưa mở thì mở và ghép với khung Hành trang này (rương trái, hành trang phải).
 func _toggle_storage() -> void:
-	if _profile == null:
+	if _profile == null or GameModeManager.is_offline():
 		return
 	for w in get_tree().get_nodes_in_group("social_windows"):
 		if w is StorageWindow and is_instance_valid(w):

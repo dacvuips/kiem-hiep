@@ -263,6 +263,8 @@ static func _build_misc(item: ItemInstance, with_name: bool) -> String:
 			var text := format_attrib(str(e[0]), [int(e[1]), 0, 0])
 			if text != "":
 				out.append(_c(C_MAGIC, "%s (%d giây)" % [text, ceili(int(e[2]) / 18.0)]))
+	for note in SeasonalEvents.item_event_notes(item):
+		out.append(_c(C_GOLD, note))
 	if item.count > 1:
 		out.append(_c(C_WHITE, "Số lượng: %d" % item.count))
 	if with_name:

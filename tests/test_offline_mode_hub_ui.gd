@@ -43,22 +43,24 @@ func _ready() -> void:
 		assert(not pubg_btn.visible, "Nút PUBG phải bị ẩn ở bản offline")
 	assert(xu_frame != null and not xu_frame.visible, "Khung tiền tệ Xu phải bị ẩn ở bản offline")
 	assert(jade_frame != null and not jade_frame.visible, "Khung tiền tệ Kim Bảo phải bị ẩn ở bản offline")
-	print("✓ TopBar: Đã ẩn PK, Công Thành Chiến, Dã Tẩu, Xu, Kim Bảo!")
+	assert(not (hub.get_node("%StorageButton") as Control).visible, "Nút Rương phải bị ẩn ở bản offline (rương chỉ có online)")
+	print("✓ TopBar: Đã ẩn PK, Công Thành Chiến, Dã Tẩu, Xu, Kim Bảo, Rương!")
 
 	# B. TopBar - Các nút giữ lại phải hiện và căn chỉnh thẳng hàng
 	var chal_btn := hub.get_node("%ChallengeButton") as Control
 	var manor_btn := hub.get_node("%ManorButton") as Control
-	var gold_frame := hub.get_node("%FrameCurrencyGold") as Control
+	## Ô Lượng: dải tiền co giãn dưới Hành trang (CharacterHub._currency_strip) thay cho ô ảnh cố định FrameCurrencyGold.
+	var gold_frame := hub._currency_strip as Control
 	var ktc_btn := hub.get_node("%KyTranCacTopButton") as Control
 
 	assert(chal_btn != null and chal_btn.visible, "Nút Vượt Ải phải hiển thị")
 	assert(manor_btn != null and manor_btn.visible, "Nút Sơn Trang phải hiển thị")
-	assert(gold_frame != null and gold_frame.visible, "Khung tiền tệ Đồng phải hiển thị")
+	assert(gold_frame != null and gold_frame.visible, "Dải tiền (Lượng) phải hiển thị")
+	assert(not (hub.get_node("%FrameCurrencyGold") as Control).visible, "Ô Lượng ảnh cố định cũ phải ẩn (đã thay bằng dải co giãn)")
 	assert(ktc_btn != null and ktc_btn.visible, "Nút Kỳ Trân Các phải hiển thị")
 	assert(chal_btn.offset_left == 18.0, "Nút Vượt Ải phải dời về vị trí x=18")
 	assert(manor_btn.offset_left >= 1060.0, "Nút Sơn Trang phải ở góc dưới bên phải (x >= 1060)")
-	assert(gold_frame.offset_left >= 992.0, "Khung Đồng phải dời về gần Kỳ Trân Các (x >= 992)")
-	print("✓ TopBar: Vượt Ải (x=18), Đồng (x=992) & Kỳ Trân Các; BottomBar: Sơn Trang (x=1108) được bố trí chuẩn đẹp!")
+	print("✓ TopBar: Vượt Ải (x=18) & Kỳ Trân Các; BottomBar: Sơn Trang (x=1108); dải Lượng dưới Hành trang!")
 
 	# C. RightPanel / NavList - Các nút bị đánh chéo phải ẩn (visible == false)
 	var nav0 := hub.get_node("%NavButton0") as Control # Trang Bị
@@ -104,8 +106,9 @@ func _ready() -> void:
 	assert(online_hub.get_node("%PlayButton").visible == true, "Nút PK phải hiện ở bản online")
 	assert(online_hub.get_node("%SiegeButton").visible == true, "Nút Công Thành Chiến phải hiện ở bản online")
 	assert(online_hub.get_node("%DaTauButton").visible == true, "Nút Dã Tẩu phải hiện ở bản online")
-	assert(online_hub.get_node("%FrameCurrencyXu").visible == true, "Xu phải hiện ở bản online")
-	assert(online_hub.get_node("%FrameCurrencyJade").visible == true, "Kim Bảo phải hiện ở bản online")
+	assert(online_hub.get_node("%StorageButton").visible == true, "Nút Rương phải hiện ở bản online")
+	assert(online_hub._currency_strip._xu_pill.visible == true, "Xu phải hiện ở bản online (dải tiền)")
+	assert(online_hub._currency_strip._jade_pill.visible == true, "Kim Bảo phải hiện ở bản online (dải tiền)")
 	assert(online_hub.get_node("%NavButton2").visible == true, "Sự Kiện phải hiện ở bản online")
 	assert(online_hub.get_node("%NavButton3").visible == true, "Bang Hội phải hiện ở bản online")
 	assert(online_hub.get_node("%NavButton4").visible == true, "Giao Dịch phải hiện ở bản online")

@@ -121,7 +121,7 @@ func _on_eliminated(e: Dictionary) -> void:
 		_title.text = "BẠN ĐÃ BỊ LOẠI"
 	_title.add_theme_color_override("font_color", Color(1.0, 0.45, 0.4))
 	_info.text = "%s · Đồng đội vẫn có thể chiến đấu tiếp." % str(e.get("why", "")) if not bool(e.get("squad_out", true)) else str(e.get("why", ""))
-	_leave_button.text = "Về Character Hub"
+	_leave_button.text = "Về Trang chính"
 
 func _on_result(r: Dictionary) -> void:
 	_out = true
@@ -131,7 +131,7 @@ func _on_result(r: Dictionary) -> void:
 	_title.add_theme_color_override("font_color", GameUi.GOLD if win else Color(0.9, 0.9, 0.9))
 	var winners: Array = r.get("winners", [])
 	_info.text = "%s%s" % [str(r.get("why", "")), "" if winners.is_empty() else "  ·  Thắng: %s" % ", ".join(PackedStringArray(winners.map(func(n): return str(n))))]
-	_leave_button.text = "Về Character Hub"
+	_leave_button.text = "Về Trang chính"
 	_say(_title.text)
 
 func _set_no_enemies() -> void:

@@ -67,9 +67,17 @@ func refresh() -> void:
 	if vals == _last:
 		return
 	_last = vals
-	_gold_lbl.text = _fmt(vals[0])
-	_xu_lbl.text = _fmt(vals[1])
-	_jade_lbl.text = _fmt(vals[2])
+	## Lượng ghi kiểu rương ("2533 vạn 9485", không chữ "lượng"); Xu / KNB giữ số chấm nghìn.
+	_set_pill(_gold_lbl, InventoryPopup.format_money(vals[0]))
+	_set_pill(_xu_lbl, _fmt(vals[1]))
+	_set_pill(_jade_lbl, _fmt(vals[2]))
+
+func _set_pill(lbl: Label, text: String) -> void:
+	(lbl.get_parent() as Pill).set_value(text)
+
+## Đang hiện số gì ở ô Lượng (kiểm thử / chỗ khác đọc).
+func gold_text() -> String:
+	return _gold_lbl.text
 
 func _profile() -> PlayerProfile:
 	if _get_profile.is_valid():
@@ -79,38 +87,100 @@ func _profile() -> PlayerProfile:
 	return GameManager.local_profile if GameManager != null else null
 
 func _make_pill(tex: Texture2D, with_plus: bool, on_plus: Callable) -> Array:
-	var frame := TextureRect.new()
-	frame.texture = tex
-	frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	frame.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	frame.custom_minimum_size = (PILL_SIZE * _k).round()
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(frame)
-	var lbl := Label.new()
-	var ls := LabelSettings.new()
-	ls.font = FONT
-	ls.font_size = maxi(10, roundi(13 * _k))
-	ls.font_color = Color.WHITE
-	ls.outline_size = 3
-	ls.outline_color = Color(0, 0, 0, 0.85)
-	lbl.label_settings = ls
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lbl.position = Vector2(36, 0) * _k
-	lbl.size = Vector2(68, 40) * _k
-	lbl.clip_text = true
-	lbl.text = "0"
-	frame.add_child(lbl)
+	var pill := Pill.new(tex, _k, with_plus)
+	add_child(pill)
 	if with_plus:
-		var b := Button.new()
-		b.flat = true
-		b.focus_mode = Control.FOCUS_NONE
-		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		b.position = Vector2(104, 0) * _k
-		b.size = Vector2(36, 40) * _k
-		b.pressed.connect(on_plus)
-		frame.add_child(b)
-	return [frame, lbl]
+		pill.plus.pressed.connect(on_plus)
+	return [pill, pill.label]
+
+## 1 ô tiền CO GIÃN theo số: ảnh khung cắt 3 phần — đầu trái (biểu tượng) và đầu phải (nút +) giữ đúng tỉ lệ, phần giữa kéo dài
+## theo chiều rộng chữ (tối thiểu như ô cũ 140 × 40). Số dài (VD "2533 vạn 9485") không bị cắt mà ô tự nở ra.
+class Pill extends Control:
+	## Mốc cắt trên ảnh gốc 215 × 61: [0, LEFT) = biểu tượng, [RIGHT, hết) = nút +, giữa = nền trơn kéo dài được.
+	const SRC_LEFT := 58.0
+	const SRC_RIGHT := 158.0
+	const MIN_MID := 68.0       ## bề rộng phần giữa tối thiểu (đơn vị ô chuẩn k = 1) — bằng ô cũ
+	const PAD := 8.0
+	var tex: Texture2D
+	var k := 1.0
+	var label: Label
+	var plus: Button
+	var _ends := false
+
+	func _init(t: Texture2D, scale_k: float, with_plus: bool) -> void:
+		tex = t
+		k = scale_k
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label = Label.new()
+		var ls := LabelSettings.new()
+		ls.font = CurrencyStrip.FONT
+		ls.font_size = maxi(10, roundi(13 * k))
+		ls.font_color = Color.WHITE
+		ls.outline_size = 3
+		ls.outline_color = Color(0, 0, 0, 0.85)
+		label.label_settings = ls
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.text = "0"
+		add_child(label)
+		if with_plus:
+			plus = Button.new()
+			plus.flat = true
+			plus.focus_mode = Control.FOCUS_NONE
+			plus.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			add_child(plus)
+		_relayout()
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_RESIZED:
+			_place_children()
+
+	## Chiều cao ô và bề rộng 2 đầu (theo tỉ lệ ảnh).
+	func _h() -> float:
+		return roundf(CurrencyStrip.PILL_SIZE.y * k)
+
+	func _s() -> float:
+		return _h() / float(tex.get_height())
+
+	func _left_w() -> float:
+		return roundf(SRC_LEFT * _s())
+
+	func _right_w() -> float:
+		return roundf((tex.get_width() - SRC_RIGHT) * _s())
+
+	## Đổi số: gán chữ rồi nở / co bề rộng tối thiểu theo chữ (HBox cha tự xếp lại).
+	func set_value(text: String) -> void:
+		label.text = text
+		_relayout()
+
+	func _relayout() -> void:
+		var ls := label.label_settings
+		var text_w := ls.font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, ls.font_size).x + ls.outline_size * 2
+		var mid := maxf(MIN_MID * k, ceilf(text_w + PAD * k))
+		custom_minimum_size = Vector2(_left_w() + mid + _right_w(), _h())
+		_place_children()
+
+	func _place_children() -> void:
+		var lw := _left_w()
+		var rw := _right_w()
+		label.position = Vector2(lw, 0)
+		label.size = Vector2(maxf(0.0, size.x - lw - rw), size.y)
+		if plus != null:
+			plus.position = Vector2(size.x - rw, 0)
+			plus.size = Vector2(rw, size.y)
+		queue_redraw()
+
+	func _draw() -> void:
+		if tex == null:
+			return
+		var th := float(tex.get_height())
+		var tw := float(tex.get_width())
+		var lw := _left_w()
+		var rw := _right_w()
+		var h := size.y
+		draw_texture_rect_region(tex, Rect2(0, 0, lw, h), Rect2(0, 0, SRC_LEFT, th))
+		draw_texture_rect_region(tex, Rect2(lw, 0, maxf(0.0, size.x - lw - rw), h), Rect2(SRC_LEFT, 0, SRC_RIGHT - SRC_LEFT, th))
+		draw_texture_rect_region(tex, Rect2(size.x - rw, 0, rw, h), Rect2(SRC_RIGHT, 0, tw - SRC_RIGHT, th))
 
 func _after_shop() -> void:
 	_last = [-1, -1, -1]

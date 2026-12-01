@@ -26,6 +26,7 @@ static var _data: Dictionary = {}
 static var _events: Array = []
 static var _by_id: Dictionary = {}
 static var _usable: Dictionary = {}      ## misc_id -> [event_id, spec]
+static var _item_events: Dictionary = {} ## misc_id -> Array[String] (nguyên liệu sự kiện)
 
 const OVERRIDE_PATH := "user://seasonal_event_override.json"
 ## Khoảng dài nhất GM được đặt cho 1 đợt.
@@ -49,10 +50,16 @@ static func _ensure() -> void:
 	_data = parsed
 	_events = _data.get("events", [])
 	for ev in _events:
-		_by_id[str(ev["id"])] = ev
+		var eid := str(ev["id"])
+		_by_id[eid] = ev
 		for mid in (ev.get("usables", {}) as Dictionary):
 			if not _usable.has(mid):
-				_usable[mid] = [str(ev["id"]), ev["usables"][mid]]
+				_usable[mid] = [eid, ev["usables"][mid]]
+		for mid in material_ids(ev):
+			var list: Array = _item_events.get(mid, [])
+			if not list.has(eid):
+				list.append(eid)
+			_item_events[mid] = list
 
 static func events() -> Array:
 	_ensure()
@@ -262,21 +269,25 @@ static func roll_monster_drops(now: int = -1, rng: RandomNumberGenerator = null)
 	var rate := box_drop_rate()
 	if rate <= 0.0:
 		return []
+	if now < 0:
+		now = now_unix()
 	var boxes: Array = []
 	for eid in active_ids(now):
 		var b := drop_box_of(get_event(eid))
 		if b != "":
-			boxes.append(b)
+			boxes.append([str(eid), b])
 	if boxes.is_empty():
 		return []
 	var roll := rng.randf() if rng != null else randf()
 	if roll >= rate:
 		return []
-	var pick: String = boxes[(rng.randi() if rng != null else randi()) % boxes.size()]
-	var it := ItemGenerator.generate_misc(pick)
+	var pick: Array = boxes[(rng.randi() if rng != null else randi()) % boxes.size()]
+	var it := ItemGenerator.generate_misc(str(pick[1]))
 	if it == null:
 		return []
 	it.count = 1
+	var per := current_period(get_event(str(pick[0])), now)
+	it.expire_at = int(per.get("end", 0))
 	return [{"type": "item", "item": it}]
 
 ## Sự kiện năm theo thứ tự: đang diễn ra trước, rồi theo ngày bắt đầu sắp tới.
@@ -313,6 +324,44 @@ static func is_usable(mid: String) -> bool:
 static func usable_event(mid: String) -> String:
 	_ensure()
 	return str(_usable[mid][0]) if _usable.has(mid) else ""
+
+static func is_drop_box(mid: String) -> bool:
+	_ensure()
+	return (_data.get("boxes", {}) as Dictionary).has(mid)
+
+static func _period_for_item(ev: Dictionary, item: ItemInstance, now: int) -> Dictionary:
+	if item.expire_at > 0:
+		var lp := last_period(ev, now)
+		if int(lp.get("end", 0)) == item.expire_at:
+			return lp
+	return current_period(ev, now)
+
+## Ghi chú sự kiện + thời gian bắt đầu/kết thúc cho tooltip của hộp sự kiện và nguyên liệu sự kiện.
+static func item_event_notes(item: ItemInstance, now: int = -1) -> PackedStringArray:
+	var out := PackedStringArray()
+	if item == null or not item.is_misc():
+		return out
+	_ensure()
+	if now < 0:
+		now = now_unix()
+	var mid := item.misc_id
+	var boxes: Dictionary = _data.get("boxes", {})
+	if boxes.has(mid):
+		var ev := get_event(str((boxes[mid] as Dictionary).get("event", "")))
+		if not ev.is_empty():
+			var per := _period_for_item(ev, item, now)
+			out.append("Sự kiện: %s" % ev["name"])
+			out.append("Thời gian: %s – %s" % [format_date(int(per["start"])), format_date(int(per["end"]))])
+		return out
+	if _item_events.has(mid):
+		for eid in _item_events[mid]:
+			var ev := get_event(str(eid))
+			if ev.is_empty():
+				continue
+			var per := _period_for_item(ev, item, now)
+			out.append("Nguyên liệu sự kiện: %s" % ev["name"])
+			out.append("Thời gian: %s – %s" % [format_date(int(per["start"])), format_date(int(per["end"]))])
+	return out
 
 ## Mọi mã nguyên liệu của sự kiện (để chặn đặt đồ lạ vào ô chế tạo).
 static func material_ids(ev: Dictionary) -> Dictionary:
@@ -370,7 +419,9 @@ static func prune_counters(profile: PlayerProfile, now: int = -1) -> void:
 # ---------------------------------------------------------------- lập kế hoạch ép
 
 ## Món đặt vào ô chế tạo: uid -> số lượng. Trả {ok, message, avail: misc_id -> tổng, items: misc_id -> [[ItemInstance, n], ...]}.
-static func collect_placed(profile: PlayerProfile, placed: Dictionary) -> Dictionary:
+static func collect_placed(profile: PlayerProfile, placed: Dictionary, now: int = -1) -> Dictionary:
+	if now < 0:
+		now = now_unix()
 	var by_uid := {}
 	for it in profile.inventory:
 		by_uid[it.uid] = it
@@ -385,6 +436,8 @@ static func collect_placed(profile: PlayerProfile, placed: Dictionary) -> Dictio
 			return {"ok": false, "message": "Vật phẩm đặt vào không còn trong hành trang."}
 		if n > it.count:
 			return {"ok": false, "message": "%s chỉ còn %d." % [it.get_display_name(), it.count]}
+		if it.is_expired(now):
+			return {"ok": false, "message": "%s đã hết hạn sử dụng." % it.get_display_name()}
 		if SecurityLock.is_item_locked(it) or it.trade_price > 0:
 			return {"ok": false, "message": "%s đang khoá / đặt giá bán, không dùng được." % it.get_display_name()}
 		avail[it.misc_id] = int(avail.get(it.misc_id, 0)) + n
@@ -466,7 +519,7 @@ static func _cap_for(profile: PlayerProfile, ev: Dictionary, recipe: Dictionary,
 ## Trả {ok, message, steps: [[recipe, times]], total, money, used: misc_id -> n, left: misc_id -> n}.
 static func plan(profile: PlayerProfile, ev: Dictionary, recipe_id: String, placed: Dictionary, times_cap: int = -1,
 		now: int = -1) -> Dictionary:
-	var col := collect_placed(profile, placed)
+	var col := collect_placed(profile, placed, now)
 	if not col["ok"]:
 		return col
 	var avail: Dictionary = col["avail"]
@@ -641,7 +694,7 @@ static func craft(profile: PlayerProfile, event_id: String, recipe_id: String, p
 		rng = RandomNumberGenerator.new()
 		rng.randomize()
 	## trừ nguyên liệu theo đúng các chồng đã đặt
-	var col := collect_placed(profile, placed)
+	var col := collect_placed(profile, placed, now)
 	var used: Dictionary = p["used"]
 	for mid in used:
 		var need_n := int(used[mid])
@@ -686,9 +739,17 @@ static func craft(profile: PlayerProfile, event_id: String, recipe_id: String, p
 static func use_block_reason(profile: PlayerProfile, item: ItemInstance, now: int = -1) -> String:
 	if item == null or not is_usable(item.misc_id):
 		return "Vật phẩm này không dùng được."
+	if now < 0:
+		now = now_unix()
+	if item.is_expired(now):
+		return "%s đã hết hạn sử dụng." % item.get_display_name()
 	var info: Array = _usable[item.misc_id]
 	var spec: Dictionary = info[1]
 	var ev := get_event(str(info[0]))
+	if is_drop_box(item.misc_id) and not is_active(ev, now):
+		var per_box := current_period(ev, now)
+		return "Ngoài thời gian sự kiện %s (%s – %s), không thể mở %s." % [
+			ev["name"], format_date(int(per_box["start"])), format_date(int(per_box["end"])), item.get_display_name()]
 	if profile.level < int(spec.get("min_level", 0)):
 		return "Cần đạt cấp %d mới dùng được %s." % [int(spec["min_level"]), item.get_display_name()]
 	var lim := int(spec.get("limit", 0))

@@ -223,6 +223,20 @@ func get_cast_block_reason(skill: SkillDefinition, caster: Node2D) -> String:
 		return ""
 	return skill.get_cast_block_reason(Equipment.get_weapon_class(profile.equipment), caster.is_riding())
 
+## Thiếu nội lực / sinh lực để ra `skill` không ("" = đủ) — cùng điều kiện với _try_cast, để Auto biết mà ngồi thiền / uống bình
+## thay vì bấm mãi.
+func get_resource_shortage(skill: SkillDefinition, caster: Node2D) -> String:
+	if skill == null or (GmManager and GmManager.is_god_mode):
+		return ""
+	var level := _learned_level(skill)
+	var life_cost := skill.get_life_cost_at_level(level)
+	if life_cost > 0 and "health" in caster and caster.health <= life_cost:
+		return "Không đủ sinh lực!"
+	var mana_cost := skill.get_mana_cost_at_level(level)
+	if mana_cost > 0 and not GameManager.is_free_mana_stage(caster) and "mana" in caster and caster.mana < mana_cost:
+		return "Không đủ nội lực!"
+	return ""
+
 func _try_cast(skill: SkillDefinition, caster: Node2D, target: Variant = null) -> bool:
 	if skill == null:
 		return false
@@ -438,6 +452,7 @@ func _tick_one_aura(skill: SkillDefinition, caster: Node2D, level: int) -> void:
 	var ctx := VltkCastContext.new()
 	ctx.launcher = caster
 	ctx.world = caster.get_parent()
+	ctx.is_aura = true
 	if skill.target_enemy:
 		ctx.stats = _resolve_stats(skill, caster)
 		ctx.attacker_stats = caster.combat_stats if "combat_stats" in caster else null
@@ -971,6 +986,23 @@ func trigger_auto_attack_skills(caster: Node2D, target: Node2D, source_skill: Di
 	if src_child in [357, 100418, 100429] or src_id in [1232, 100357, 1368, 101421]:
 		return
 
+	## Hào quang (kể cả Vô Hình Độc và đạn/skill con của nó), chiêu buff hỗ trợ và bùa chú
+	## tuyệt đối không được kích hoạt skill 180 (Sâm La Độc Hải / auto-attack) theo đúng source gốc VLTK.
+	if source_skill.get("is_aura", false) or source_skill.get("is_support", false) or source_skill.get("is_curse", false):
+		return
+	## Vô Hình Độc (id 69, skill con 203, 100203, buff 1731, đạn độc 94, 100094, 451)
+	if src_id in [69, 203, 100203, 1731] or src_child in [94, 100094, 451]:
+		return
+	## Các bùa chú của Ngũ Độc (không có sát thương trực tiếp, chỉ áp bùa/giảm kháng):
+	## Băng Lam Huyền Tinh (64), Cửu Thiên Cuồng Lôi (67), Xích Diễm Thực Thiên (70),
+	## Xuyên Tâm Độc Thích (72), Vạn Độc Thực Tâm (73), Xuyên Y Phá Giáp (356),
+	## Bách Độc Xuyên Tâm (384), Đoạn Cân Hủ Cốt (390), Hấp Tinh Yểm (711), Hình Tiêu Cốt Lập (1066)
+	if src_id in [64, 67, 70, 72, 73, 356, 384, 390, 711, 1066]:
+		return
+	## Phải có sát thương thực sự (has_damage) theo đúng logic CalcDamage gốc (nMin + nMax > 0)
+	if source_skill.has("has_damage") and not source_skill.get("has_damage", false):
+		return
+
 	_try_sam_la_doc_hai(caster, target)
 
 	## Cửu Kiếm Hợp Nhất (Hoa Sơn 150): tự động kích hoạt Độc Cô Cửu Kiếm (1368 - phóng 9 thanh phi kiếm)
@@ -1097,6 +1129,7 @@ func _cast_auto_attack_missile(caster: Node2D, target: Node2D, child_skill_id: i
 	var ctx := VltkCastContext.new()
 	ctx.launcher = caster
 	ctx.world = caster.get_parent()
+	ctx.is_auto_attack = true
 	ctx.stats = _resolve_stats(stats_skill, caster, level)
 	ctx.attacker_stats = caster.combat_stats if "combat_stats" in caster else null
 	if "cast_target_group" in caster:

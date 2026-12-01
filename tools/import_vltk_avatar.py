@@ -62,12 +62,24 @@ PARTS = {
     "horse_front": (12, "\u9a6c\u524d"),    # đầu ngựa
     "horse_middle": (13, "\u9a6c\u4e2d"),   # thân ngựa
     "horse_back": (14, "\u9a6c\u540e"),     # mông ngựa
+    ## Phi phong: lớp 16 = MAX_BODY_PART_SECT * 4 (KNpcRes::SetArmor gốc), mã hình = m_nMantleType - 1 = chỉ số hàng bảng.
+    "mantle": (16, "披风"),         # phi phong
 }
 ## Nhóm trang bị -> bộ phận nó quyết định (KNpcRes::SetHelm/SetArmor/SetWeapon).
 GROUPS = {"helm": ["head", "hair"], "armor": ["shoulder", "body", "left_hand", "right_hand"],
-          "weapon": ["left_weapon", "right_weapon"], "horse": ["horse_front", "horse_middle", "horse_back"]}
+          "weapon": ["left_weapon", "right_weapon"], "horse": ["horse_front", "horse_middle", "horse_back"],
+          "mantle": ["mantle"]}
 ## Bộ phận chính của mỗi nhóm — có hình 1 trong các bộ phận này mới tính là có mã hình đó.
-MAIN_PART = {"helm": ["head"], "armor": ["body"], "weapon": ["right_weapon", "left_weapon"], "horse": ["horse_front"]}
+MAIN_PART = {"helm": ["head"], "armor": ["body"], "weapon": ["right_weapon", "left_weapon"], "horse": ["horse_front"],
+             "mantle": ["mantle"]}
+## Phi phong trong game (data/items/equipment.json, detail 12) là đồ tự dựng 7 cấp — gốc gán hình qua hoàng kim/script,
+## không có bảng *Res.txt. Chọn hàng bảng phi phong (0..10) theo MÀU tên món: cấp 1 Lăng Tuyệt (lam), 2 Xuất Trần (lục),
+## 3 Kình Lôi (tím), 4 Ngự Không (hàn băng), 5 Tiềm Long (vàng), 6 Chí Tôn (huyết sắc), 7 Vô Song (đen thần thoại).
+## Bảng nữ không có mẫu lam -> cấp 1 dùng mẫu trắng.
+MANTLE_BY_LEVEL = {
+    "male": {1: 0, 2: 2, 3: 4, 4: 9, 5: 6, 6: 7, 7: 10},
+    "female": {1: 3, 2: 2, 3: 4, 4: 6, 5: 9, 6: 1, 7: 10},
+}
 TABLE_ACTION_ID = "\u52a8\u4f5c\u7f16\u53f7\u8868"        # bảng mã động tác
 TABLE_WEAPON_ACTIONS = "\u672a\u9a91\u9a6c\u5173\u8054\u8868"   # bảng liên kết vũ khí -> động tác (không cưỡi ngựa)
 TABLE_RIDE_ACTIONS = "\u9a91\u9a6c\u5173\u8054\u8868"       # bảng liên kết vũ khí -> động tác KHI CƯỠI NGỰA
@@ -80,7 +92,7 @@ WEAPON_ACTION_COLUMNS = {"stand": "FightStand", "run": "FightRun", "hurt": "Woun
 
 ## Đợt hình xuất ra (mã hình = chỉ số hàng bảng bộ phận). None = tự chọn theo món đồ trong game (xem _auto_export).
 ## Hiện tại: None cho cả 4 = MỌI mã hình mà đồ trong game dùng (đồ thường + hoàng kim, ngựa).
-EXPORT = {"helm": None, "armor": None, "weapon": None, "horse": None}
+EXPORT = {"helm": None, "armor": None, "weapon": None, "horse": None, "mantle": None}
 ## Chỉ xuất các động tác game đang dùng (key WEAPON_ACTION_COLUMNS) — thêm "hurt"/"die"/"attack2" khi game dùng tới.
 ## Bỏ 3 động tác chưa dùng giảm ~40% dung lượng.
 USED_ACTIONS = ["stand", "run", "attack", "cast", "jump", "sit"]
@@ -202,7 +214,7 @@ def resolve_order(order, action):
     return {"dirs": dirs, "frames": {str(k): v for k, v in sec["lines"].items()}}
 
 
-def _auto_export(maps, weapon_rows):
+def _auto_export(maps, weapon_rows, gender):
     """MỌI mã hình mà đồ trong game dùng: mũ/áo/vũ khí/ngựa của đồ thường (theo KItemChangeRes) + mũ/áo/vũ khí
     hoàng kim có hình riêng (GoldEquipRes) + hình mặc định khi ô trống."""
     out = {"helm": {maps["helm"][0]}, "armor": {maps["armor"][0]}, "weapon": {maps["melee"][0]}, "horse": set()}
@@ -220,6 +232,7 @@ def _auto_export(maps, weapon_rows):
         if group and row in gold_res:
             out[group].add(gold_res[row])
     out["weapon"] = {w for w in out["weapon"] if w < weapon_rows}
+    out["mantle"] = set(MANTLE_BY_LEVEL[gender].values())
     return {k: sorted(v) for k, v in out.items()}
 
 
@@ -313,7 +326,8 @@ def build(gender):
 
     action_sets, weapon_action_set, weapon_rows = read_action_sets(TABLE_WEAPON_ACTIONS)
     ride_action_sets, weapon_ride_action_set, _ = read_action_sets(TABLE_RIDE_ACTIONS)
-    auto = _auto_export(maps, weapon_rows)
+    auto = _auto_export(maps, weapon_rows, gender)
+    maps["mantle"] = dict(MANTLE_BY_LEVEL[gender])  ## item_res.mantle: cấp món -> hàng bảng phi phong
     export = {k: (v if v is not None else auto[k]) for k, v in EXPORT.items()}
 
     ## Động tác cần xuất: bộ đi bộ của các vũ khí trong đợt + bộ cưỡi ngựa (nếu đợt có ngựa).

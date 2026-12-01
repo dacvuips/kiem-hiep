@@ -1,0 +1,283 @@
+{
+	"_comment": "Hướng dẫn nút ? trong cửa sổ Sự Kiện (EventGuidePopup). Khoá = id sự kiện trong EventScheduleWindow.EVENTS_DATA; '_seasonal' = phần chung cho mọi Sự kiện Năm. Sửa luật / thưởng của sự kiện thì sửa cả ở đây cho khớp.",
+	"battle": {
+		"conditions": [
+			"Cấp 40 trở lên.",
+			"Chỉ chơi online (chiến trường chạy trên máy chủ riêng). Muốn tập luyện khi chưa mở trận: bấm \"Đấu Tập (Bot AI)\".",
+			"Phe nào đông hơn phe kia quá 5 người thì tạm khoá báo danh phe đó; mỗi phe tối đa 150 người.",
+			"Vừa vào/ra trận phải chờ 10 giây mới báo danh lại được."
+		],
+		"rules": [
+			"Mỗi trận gồm: báo danh 10 phút → khai chiến 60 phút → công bố kết quả 1 phút, rồi mở trận mới.",
+			"Phe Tống / Kim chỉ tồn tại trong trận; vào map mà 20 giây không chọn phe sẽ bị đưa ra.",
+			"Trong thời gian báo danh phải đứng trong doanh trại; tới giờ khai chiến mới ra được chiến trường.",
+			"Chết thì về hậu doanh phe mình, được bảo vệ 8 giây sau khi hồi sinh.",
+			"Phút 15 và 20 Nguyên Soái (cấp 95) xuất hiện; hạ được Nguyên Soái phe kia cộng nhiều điểm.",
+			"Hết giờ phe nào nhiều điểm hơn thì thắng."
+		],
+		"how": [
+			"Mở Vượt Ải → tab Ải → thẻ Chiến Trường Tống Kim (hoặc bấm \"Báo Danh\" ở đây).",
+			"Bấm \"Vào phe Tống\" hoặc \"Vào phe Kim\".",
+			"Trong doanh trại có Quân Nhu Quan bán thuốc (đứng gần mới mua được, tối đa 20 bình/lần).",
+			"Hạ người phe kia: +75 điểm; cứ 3 mạng liên tiếp thưởng thêm 150 điểm. Đòn cuối trong 10 giây vẫn được tính mạng."
+		],
+		"rewards": [
+			"Phe thắng: 1200 điểm Tống Kim + 3 Danh vọng + 1 vật phẩm chiến trường.",
+			"Phe thua: 600 điểm Tống Kim.",
+			"Hạ Nguyên Soái: 1000 điểm (cả 2 Nguyên Soái: thêm 500)."
+		]
+	},
+	"time_challenge": {
+		"conditions": [
+			"Cấp 80 trở lên.",
+			"Phí 150.000 lượng + 1 Sát Thủ Giản cấp 90 mỗi lượt.",
+			"Mỗi ngày 2 lượt."
+		],
+		"rules": [
+			"Tổ đội 4 – 8 người (thiếu người có thể thêm Bot hiệp khách trợ thủ); máu quái tăng giảm theo số người, đi 1 mình quái chỉ còn 1/4 máu.",
+			"Có 5 phút chuẩn bị, sau đó 30 phút để vượt 28 ải, ải cuối là Độc Cô Quỷ Kiếm.",
+			"Tất cả thành viên bấm Sẵn sàng thì chủ phòng mới được bắt đầu.",
+			"Hết giờ hoặc phá xong: tự về Character Hub sau vài giây."
+		],
+		"how": [
+			"Mở Vượt Ải → tab Ải → Thách Thức Thời Gian (hoặc bấm \"Khiêu Chiến\" ở đây).",
+			"Tạo phòng hoặc vào phòng có sẵn, chờ đủ người rồi Bắt đầu.",
+			"Đã vượt hết 28 ải ít nhất 1 lần thì có thể dùng \"Càn quét\" để nhận thưởng nhanh (vẫn tốn lượt và phí)."
+		],
+		"rewards": [
+			"Kinh nghiệm bằng nửa cấp hiện tại.",
+			"+80 Danh vọng, +50 Phúc duyên."
+		]
+	},
+	"world_boss": {
+		"conditions": [
+			"Khuyên cấp 80 trở lên (boss Hoàng Kim rất mạnh).",
+			"Chỉ mở khi chơi online."
+		],
+		"rules": [
+			"Đại Boss Hoàng Kim xuất hiện lúc 12:00, 19:30 và 23:00 ở các bản đồ dã ngoại (Trường Bạch Sơn, Sa Mạc, Mạc Cao Quật, Lâm Du Quan...).",
+			"Boss sống tối đa khoảng 45 phút; hết giờ không ai hạ thì boss biến mất.",
+			"Khi boss xuất hiện mọi người được tự do bật PK tranh đoạt — cẩn thận bị người khác đánh."
+		],
+		"how": [
+			"Mở Vượt Ải → tab Boss (hoặc bấm \"Săn Boss\" ở đây), xem boss nào đang xuất hiện và vào map.",
+			"Đi theo tổ đội để đỡ đòn và giữ quyền nhặt đồ."
+		],
+		"rewards": [
+			"Trang bị Hoàng Kim môn phái, Định Quốc, An Bang.",
+			"Thủy Tinh, Tinh Hồng Bảo Thạch."
+		]
+	},
+	"small_boss": {
+		"conditions": [
+			"Khuyên cấp 60 trở lên.",
+			"Chỉ mở khi chơi online."
+		],
+		"rules": [
+			"Tiểu Boss Hoàng Kim xuất hiện lúc 09:10, 17:10, 21:10 và 23:10 ở các map dã ngoại (Thành Đô, Đại Lý Phủ, Trường Giang Đầu Nguồn...).",
+			"Mỗi đợt boss tồn tại khoảng 35 phút; hết giờ không ai hạ thì boss biến mất.",
+			"Được tự do PK quanh boss."
+		],
+		"how": [
+			"Mở Vượt Ải → tab Boss (hoặc bấm \"Săn Boss\" ở đây), chọn boss đang xuất hiện để vào map."
+		],
+		"rewards": [
+			"Thủy Tinh (Lam / Tử / Lục), Tinh Hồng Bảo Thạch, Tiên Thảo Lộ, Bí kíp môn phái."
+		]
+	},
+	"huashan": {
+		"conditions": [
+			"Đại Hội Võ Lâm: cấp 90 trở lên, đấu với người CÙNG môn phái.",
+			"Võ Lâm Liên Đấu: cấp 80 trở lên, mọi môn phái."
+		],
+		"rules": [
+			"Đấu 1 chọi 1 trên đấu trường có rào; hạ được đối thủ là thắng.",
+			"Sát thương người đánh người chỉ còn 20% như bản gốc, trận kéo dài hơn đánh quái.",
+			"\"Tự tìm đối thủ\" ghép người chênh không quá 10 cấp; quá 1 phút không có ai thì ghép với hiệp khách (bot) cùng cấp.",
+			"Phòng có thể đặt mật khẩu; người ngoài có thể vào xem trận đang đánh."
+		],
+		"how": [
+			"Bấm nút PK ở Character Hub (hoặc \"Đấu Trường\" ở đây), chọn tab Đại Hội Võ Lâm hoặc Liên Đấu.",
+			"Tạo phòng / vào phòng chờ, hoặc bấm Tự tìm đối thủ.",
+			"Nhớ mang thuốc hồi máu và để sẵn chiêu trên thanh kỹ năng."
+		],
+		"rewards": [
+			"Điểm xếp hạng PK (thắng cộng, thua trừ) — lên bảng xếp hạng cao thủ.",
+			"Danh hiệu Đệ Nhất Cao Thủ, điểm Vinh dự, Rương Thần Bí."
+		]
+	},
+	"ferry": {
+		"conditions": [
+			"Cấp 50 trở lên.",
+			"1 Lệnh Bài Phong Lăng Độ, hoặc 20.000 lượng làm thủ tục lên thuyền.",
+			"Mỗi ngày 3 lượt."
+		],
+		"rules": [
+			"Thuyền chạy 5 phút sang bờ Bắc Hoàng Hà; trên boong luôn có khoảng 32 thủy tặc.",
+			"Còn 3 phút (giữa sông): Thủy Tặc Đầu Lĩnh xuất hiện.",
+			"Còn 1 phút 30 giây (cận bờ): Thủy Tặc Đại Đầu Lĩnh và Yên Hiểu Trái áp mạn.",
+			"Cập bến hoặc hết giờ: về Character Hub sau 10 giây."
+		],
+		"how": [
+			"Mở Vượt Ải → tab Ải → Ải Thuyền Phong Lăng Độ (hoặc bấm \"Lên Thuyền\" ở đây).",
+			"Đánh càng nhiều thủy tặc và đầu lĩnh càng được thưởng nhiều.",
+			"Đã vượt sông thành công 1 lần thì có thể Ủy thác (càn quét nhanh) — vẫn tốn lượt và lệ phí."
+		],
+		"rewards": [
+			"400.000 EXP cơ bản + thưởng theo số quái hạ (tối đa thêm 600.000 EXP).",
+			"50.000 lượng + 500 lượng mỗi thủy tặc.",
+			"+120 Danh vọng, +120 Phúc duyên."
+		]
+	},
+	"siege": {
+		"conditions": [
+			"Cấp 60 trở lên và đã vào Bang hội.",
+			"Bang chủ phải báo danh trước giờ chiến 1 tiếng và xếp đội hình 20 thành viên."
+		],
+		"rules": [
+			"7 thành thị (Biện Kinh, Phượng Tường, Tương Dương, Lâm An...) mỗi thành có Thành chủ, thuế suất và Đồ Đằng.",
+			"Trước trận: võ đài Oẳn Tù Xì 30 phút giữa 2 bang; chọn xong phải xác nhận, hết giờ công khai lựa chọn của cả 2 bên.",
+			"Vào trận: chiến trường PK 20 người mỗi bên trong 20 phút, tranh 3 Long Trụ.",
+			"Thiếu người thì 1 thành viên có thể đánh 2 – 3 lượt."
+		],
+		"how": [
+			"Bấm \"Công Thành\" để mở Trung Tâm Công Thành Chiến.",
+			"Tab Thành thị: xem thành nào đang bị chiếm; tab Đội hình: Bang chủ chọn 20 người; tab Võ đài: chọn Kéo / Búa / Bao; tab Thuế: xem bổng lộc.",
+			"Đến giờ thì Xuất chiến, giữ Long Trụ đến hết giờ."
+		],
+		"rewards": [
+			"Quyền Thành chủ, được thu thuế thành thị.",
+			"Danh hiệu bang hội, bổng lộc chia cho thành viên."
+		]
+	},
+	"escort": {
+		"conditions": [
+			"Cấp 30 trở lên.",
+			"Chỉ mở Thứ Bảy và Chủ Nhật.",
+			"Đặt cọc khi nhận tiêu: Gỗ 50.000 · Đồng 150.000 · Bạc 300.000 · Hoàng Kim 500.000 lượng + 20 KNB."
+		],
+		"rules": [
+			"Tiêu xa tự chạy theo thời gian thực (10 – 45 phút), kể cả khi đã thoát game.",
+			"Trên đường có sơn tặc / đầu lĩnh chặn cướp; người chơi khác cũng có thể cướp tiêu.",
+			"Có thể vào hộ tiêu bất cứ lúc nào mà không mất quãng đường đã đi; tổ đội tối đa 5 người hộ tiêu.",
+			"Tiêu xa bị phá giữa đường thì mất luôn tiêu xa và tiền cọc."
+		],
+		"how": [
+			"Bấm \"Vận Tiêu\" → chọn loại tiêu xa → đặt cọc → khởi hành.",
+			"Vào hộ tiêu khi thấy bị chặn đường, hoặc để tiêu tự chạy tới đích."
+		],
+		"rewards": [
+			"Cập bến an toàn: hoàn lại toàn bộ tiền cọc.",
+			"Gỗ: 120.000 lượng, 150.000 EXP, 50 cống hiến bang.",
+			"Đồng: 380.000 lượng, 350.000 EXP, 150 cống hiến.",
+			"Bạc: 800.000 lượng, 700.000 EXP, 300 cống hiến.",
+			"Hoàng Kim: 1.600.000 lượng, 1.500.000 EXP, 600 cống hiến."
+		]
+	},
+	"hoa_dang": {
+		"conditions": [
+			"Cấp 20 trở lên.",
+			"Vấn Đáp: tối đa 10 câu mỗi ngày.",
+			"Thắp đèn: Hoa Đăng Giấy miễn phí · Hoa Đăng Sen Lụa 50.000 lượng · Hoa Đăng Cung Đình 50 KNB."
+		],
+		"rules": [
+			"Vấn Đáp Giang Hồ: câu hỏi trắc nghiệm về võ lâm (môn phái, ngũ hành, boss, bản đồ...). Trả lời sai vẫn được ít thưởng và xem lời giải.",
+			"Thắp đèn: đèn tự tích kinh nghiệm và phúc duyên theo phút, kể cả khi thoát game, tối đa 8 / 10 / 12 giờ tuỳ loại đèn. Quá giờ tối đa không tích thêm."
+		],
+		"how": [
+			"Bấm \"Hoa Đăng\" → tab Vấn Đáp để trả lời câu hỏi.",
+			"Tab Thắp Đèn: chọn loại đèn, thắp lên, lúc sau quay lại thu hoạch."
+		],
+		"rewards": [
+			"Mỗi câu đúng: 50.000 EXP, +15 Phúc duyên, +10 Danh vọng (sai: 25.000 EXP, +5, +3).",
+			"Đèn Giấy: 120 EXP + 1 Phúc duyên mỗi phút · Sen Lụa: 300 + 3 · Cung Đình: 750 + 8."
+		]
+	},
+	"huy_hoang": {
+		"conditions": [
+			"Cấp 40 trở lên.",
+			"Mỗi ngày ăn tối đa 5 quả.",
+			"Loại quả theo cấp: Sơ cấp 40 – 89 · Bách Niên 90 – 119 · Thiên Niên 120 – 129 · Vạn Niên Hoàng Kim 130+."
+		],
+		"rules": [
+			"Hái quả bằng minigame: điều khiển quả bay qua các hàng cây cổ thụ, mỗi cây vượt qua được 1 điểm nhân hệ số quả (x1 / x2 / x3 / x5).",
+			"Va vào cây hoặc rơi xuống đất là kết thúc lượt; điểm quy ra phần thưởng.",
+			"Không muốn chơi minigame có thể Hái nhanh 1 quả hoặc Càn quét cả 5 quả."
+		],
+		"how": [
+			"Bấm \"Hái Quả\" → chọn Hái quả (minigame), Hái nhanh hoặc Càn quét.",
+			"Trong minigame bấm / chạm màn hình để quả bay lên."
+		],
+		"rewards": [
+			"Sơ cấp: 500.000 EXP, 20.000 lượng, 10 Phúc duyên, 15 Danh vọng.",
+			"Bách Niên: 2.000.000 EXP, 60.000 lượng, 30 Phúc duyên, 30 Danh vọng.",
+			"Thiên Niên: 5.000.000 EXP, 150.000 lượng, 60 Phúc duyên, 50 Danh vọng.",
+			"Vạn Niên Hoàng Kim: 10.000.000 EXP, 300.000 lượng, 120 Phúc duyên, 100 Danh vọng.",
+			"Minigame điểm cao được thưởng thêm."
+		]
+	},
+	"bat_nha": {
+		"conditions": [
+			"Cấp 30 trở lên.",
+			"Có 3 ô đất linh thổ, trồng được 3 cây cùng lúc.",
+			"Hạt: Tiểu Bát Nhã miễn phí · Đại Bát Nhã 80.000 lượng · Thần Thụ Hoàng Kim 40 KNB."
+		],
+		"rules": [
+			"Cây tự lớn theo giờ thật, kể cả khi tắt game: Tiểu 15 phút · Đại 30 phút · Thần Thụ 60 phút.",
+			"Quả chín phải bấm thu hoạch mới nhận thưởng; thu hoạch xong ô đất trống để gieo tiếp."
+		],
+		"how": [
+			"Bấm \"Trồng Cây\" → chọn ô đất trống → chọn loại hạt để gieo.",
+			"Chờ cây chín rồi bấm Thu hoạch."
+		],
+		"rewards": [
+			"Tiểu Bát Nhã: 350.000 EXP, 40.000 lượng.",
+			"Đại Bát Nhã: 900.000 EXP, 120.000 lượng.",
+			"Thần Thụ Hoàng Kim: 2.500.000 EXP, 300.000 lượng.",
+			"Kèm Huyền Tinh, Thủy Tinh."
+		]
+	},
+	"viem_de": {
+		"conditions": [
+			"Cấp 50 trở lên.",
+			"1 Viêm Đế Lệnh mỗi lượt (không có thì mua 2 KNB / lệnh).",
+			"Mỗi ngày 4 lượt; tổ đội tối đa 4 người."
+		],
+		"rules": [
+			"Vào bản đồ Kho Báu Viêm Đế, xuất hiện tại bến thuyền; có 30 phút để vượt ải.",
+			"3 lộ trình tiến công: Đường A (Chính Đạo), Đường B (Trung Lập), Đường C (Tà Phái).",
+			"10 ải môn phái (Thiên Vương → Côn Lôn), mỗi ải yêu cầu cấp tăng dần từ 50 đến 95, có boss trấn giữ.",
+			"Hạch tâm bảo tàng: Đại Boss Lương Mi Nhi cấp 95 và Đồ Đằng Viêm Đế.",
+			"Mọi người trong phòng chờ sẵn sàng hết thì mới vào chơi."
+		],
+		"how": [
+			"Bấm \"Bảo Tàng\" → tạo / vào phòng chờ → Sẵn sàng → vào map.",
+			"Đánh từng ải theo lộ trình, mở Rương Viêm Đế sau mỗi ải.",
+			"Gom 9 Mảnh Đồ Đằng để ghép 1 Đồ Đằng; đổi lấy trang bị Hoàng Kim Viêm Đế."
+		],
+		"rewards": [
+			"Mỗi ải: 600.000 EXP, 80.000 – 300.000 lượng, Rương Viêm Đế Bí Bảo.",
+			"Hạ Lương Mi Nhi: 20.000.000 EXP, 1.500.000 lượng, Rương Viêm Đế Chí Bảo.",
+			"Thủy Tinh, Mảnh Đồ Đằng; đổi bộ trang bị Hoàng Kim Viêm Đế (Toái Nhâm, Phục Hi, Nữ Oa, Chúc Dung, Thần Nông)."
+		]
+	},
+	"_seasonal": {
+		"conditions": [
+			"Chỉ diễn ra trong khoảng ngày của dịp lễ (xem ngày Bắt đầu / Kết thúc trên thẻ). Ngoài đợt không ép được và nút Chế tạo bị ẩn.",
+			"Nguyên liệu rớt từ quái chỉ có khi chơi online; một số vật phẩm dùng có giới hạn cấp và số lần mỗi đợt (ghi ngay cạnh tên món)."
+		],
+		"rules": [
+			"Gom nguyên liệu → ép theo công thức ra thành phẩm → dùng thành phẩm để nhận thưởng.",
+			"Ép có thể thất bại; thất bại vẫn mất nguyên liệu.",
+			"Một số món có thưởng mốc: dùng / ép đủ số lần thì nhận thêm quà."
+		],
+		"how": [
+			"Đánh quái (online) để rơi hộp sự kiện, bấm \"Dùng\" trong hành trang mở ra nguyên liệu.",
+			"Bấm \"Chế tạo\", kéo nguyên liệu vào ô chế tạo, chọn công thức hoặc Tự động rồi Bắt đầu.",
+			"Thành phẩm vào hành trang (đầy thì vào rương); bấm \"Dùng\" để nhận thưởng."
+		],
+		"rewards": [
+			"Xem chi tiết từng công thức và vật phẩm bên dưới."
+		]
+	}
+}

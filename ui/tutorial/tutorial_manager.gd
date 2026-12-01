@@ -359,7 +359,10 @@ func continue_in_game_tutorial(main_scene: Node) -> void:
 ## DẠNG 2: GIỚI THIỆU HẾT CÁC NÚT TRÊN GIAO DIỆN (TỰ DO TẮT / CHUYỂN BƯỚC)
 ## -------------------------------------------------------------
 func get_explore_steps(hub: Node) -> Array[Dictionary]:
-	var currency_node: Control = hub.get_node_or_null("%FrameCurrencyXu")
+	## Dải tiền co giãn (CharacterHub._currency_strip) thay cho 3 ô ảnh cũ — ô cũ còn trong cảnh nhưng đã ẩn.
+	var currency_node: Control = hub.get("_currency_strip") as Control
+	if currency_node == null:
+		currency_node = hub.get_node_or_null("%FrameCurrencyXu")
 	if currency_node == null:
 		currency_node = hub.get_node_or_null("%FrameCurrencyGold")
 

@@ -550,9 +550,10 @@ def extra_newyear_2008():
             parts.append({"pick": [dict(_prop_leaf(x), rate=float(x["prob"])) for x in ri["tbitem"] if _prop_leaf(x)]})
         usables["6_1_%d" % int(z["P"])] = {"result": parts[0] if len(parts) == 1 else {"all": parts}, "min_level": 50}
     bag = tcvn((item / "yingchundai.lua").read_bytes())
-    picks = [dict(_prop_leaf(x), rate=float(x["prob"])) for x in _lua_table(bag, "tbclassname.mareial")["tbitem"]]   ## gốc không đặt hạn
+    picks = [dict(_prop_leaf(x), rate=float(x["prob"]), expire={"event_end": True}) for x in _lua_table(bag, "tbclassname.mareial")["tbitem"]]   ## hạn cuối đợt
     picks[0]["rate"] = round(picks[0]["rate"] - 1.5, 2)          ## tự thêm Bí quyết (xem docstring)
-    picks += [{"item": "6_1_1660", "count": 1, "rate": 0.5}, {"item": "6_1_1661", "count": 1, "rate": 1.0}]
+    picks += [{"item": "6_1_1660", "count": 1, "rate": 0.5, "expire": {"event_end": True}},
+              {"item": "6_1_1661", "count": 1, "rate": 1.0, "expire": {"event_end": True}}]
     usables["6_1_1652"] = {"result": {"pick": picks}}
     sources = {"6_1_1652": ["Đánh quái rơi Túi mừng xuân (mở ra Lá bánh, Gạo nếp, Đậu xanh, Thịt heo, Phúc / Lộc / Thọ, Bí quyết)"]}
     return recipes, usables, {}, sources
@@ -873,9 +874,10 @@ def build_box(ev):
     picks = {mid: v * 100.0 / tot for mid, v in w.items()}
     order = sorted(picks, key=lambda k: -picks[k])
     ev["usables"][box_id] = {"result": {"pick": [{"item": mid, "count": 1, "rate": round(picks[mid], 2),
-                                                  "tier": BOX_TIER_NAME[tiers.get(mid, "thuong")]} for mid in order]}}
+                                                  "tier": BOX_TIER_NAME[tiers.get(mid, "thuong")],
+                                                  "expire": {"event_end": True}} for mid in order]}}
     ev["drop_box"] = box_id
-    return box_id, {"id": box_id, "name": "Hộp %s" % ev["name"], "icon": BOX_ICON.get(ev["id"], BOX_ICON_DEFAULT), "event": ev["id"],
+    return box_id, {"id": box_id, "name": "Hộp sự kiện", "icon": BOX_ICON.get(ev["id"], BOX_ICON_DEFAULT), "event": ev["id"],
                     "intro": "Rơi từ quái trong thời gian %s. Mở ra 1 nguyên liệu ngẫu nhiên của sự kiện." % ev["name"],
                     "price": 0, "stack": 100, "width": 1, "height": 1, "source": "event"}
 

@@ -2617,7 +2617,7 @@ Chiến Báo": {
 		"zh": "关闭"
 	},
 	"Thoát về Character Hub": {
-		"vi": "Thoát về Character Hub",
+		"vi": "Thoát về Trang chính",
 		"en": "Back to Character Hub",
 		"ja": "キャラクターハブへ戻る",
 		"ko": "캐릭터 허브로 돌아가기",

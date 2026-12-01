@@ -187,6 +187,7 @@ func _ready() -> void:
 	)
 	if has_node("%StaminaPlusButton"):
 		%StaminaPlusButton.pressed.connect(_show_toast.bind("Hồi Thể Lực: đang phát triển"))
+	_use_currency_strip()
 
 	# Nút cộng điểm tiềm năng
 	%BaseStatButton0.pressed.connect(_add_stat.bind(0)) # Sức mạnh
@@ -285,6 +286,9 @@ func _ready() -> void:
 	HubSession.attach(self)
 	if NetWorldSync.is_online_mode():
 		NetClient.pubg_message.connect(_on_pubg_hub_message)   ## ghép được trận PUBG (kể cả đã đóng cửa sổ PUBG) -> vào trận
+	## Auto vừa dùng Thổ Địa Phù về thành: đếm ngược rồi tự quay lại điểm cũ / Bản đồ luyện công (có nút Huỷ).
+	if not _is_test_mode:
+		AutoReturn.on_hub_ready.call_deferred(self)
 
 	for arg in (OS.get_cmdline_args() + OS.get_cmdline_user_args()):
 		if arg == "--capture-screenshot":
@@ -1758,7 +1762,28 @@ func _refresh_inventory_view() -> void:
 			_room.slotted_counts = {}
 		_room.setup(_profile)
 
+## Dải tiền dưới Hành trang: thay 3 ô ảnh cố định 140px trong cảnh (số dài bị cắt) bằng CurrencyStrip dùng chung — ô tự nở theo
+## số, Lượng ghi kiểu "2533 vạn 9485" như rương, offline tự ẩn Xu / KNB, nút + mở Tiền Trang / Kỳ Trân Các.
+var _currency_strip: CurrencyStrip
+
+func _use_currency_strip() -> void:
+	if not has_node("%FrameCurrencyGold"):
+		return
+	var old_gold := %FrameCurrencyGold as Control
+	for n in ["%FrameCurrencyGold", "%FrameCurrencyXu", "%FrameCurrencyJade"]:
+		if has_node(n):
+			(get_node(n) as Control).visible = false
+	_currency_strip = CurrencyStrip.new(func() -> PlayerProfile: return _profile, func() -> void:
+		if is_instance_valid(self):
+			refresh()
+			_refresh_inventory_view())
+	_currency_strip.name = "CurrencyStrip"
+	_currency_strip.position = old_gold.position
+	old_gold.add_sibling(_currency_strip)
+
 func _toggle_storage_window() -> void:
+	if GameModeManager.is_offline():   ## rương chỉ có ở bản Online
+		return
 	for w in get_tree().get_nodes_in_group("social_windows"):
 		if w is StorageWindow and is_instance_valid(w):
 			w.close_requested.emit()
@@ -1766,7 +1791,7 @@ func _toggle_storage_window() -> void:
 	var win := StorageWindow.open(self, _profile)
 	if win:
 		win.position = Vector2(560.0, 68.0)
-		win.size = Vector2(280.0, 585.0)
+		win.size = Vector2(StorageWindow.WIN_WIDTH, StorageWindow.WIN_HEIGHT)
 
 func _on_storage_changed() -> void:
 	refresh()
@@ -2478,6 +2503,10 @@ func _apply_mode_ui() -> void:
 	if has_node("%FrameCurrencyXu"):
 		%FrameCurrencyXu.visible = false
 		%FrameCurrencyXu.process_mode = Node.PROCESS_MODE_DISABLED
+	## Rương chứa đồ chỉ có ở bản Online.
+	if has_node("%StorageButton"):
+		%StorageButton.visible = false
+		%StorageButton.process_mode = Node.PROCESS_MODE_DISABLED
 	if has_node("%FrameCurrencyJade"):
 		%FrameCurrencyJade.visible = false
 		%FrameCurrencyJade.process_mode = Node.PROCESS_MODE_DISABLED

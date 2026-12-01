@@ -1,0 +1,839 @@
+{
+  "_doc": "Hướng dẫn 'Cách dùng' của vật phẩm KHÔNG phải trang bị (nút Cách dùng trong khung chi tiết). Đọc bởi systems/items/item_usage_guide.gd. Mỗi mục: category (nhóm), effect (công năng), how (các bước dùng), combine (kết hợp với gì), source (lấy ở đâu), tips (lưu ý). {name} = tên vật phẩm. Món không có ở đây được sinh tự động theo loại (thuốc, sự kiện năm, rương, nhiệm vụ...).",
+  "groups": [
+    {
+      "ids": [
+        "6_1_71"
+      ],
+      "category": "Dược phẩm hỗ trợ luyện công",
+      "effect": "Nhân đôi kinh nghiệm (x2 EXP) nhận được khi đánh quái trong 1 giờ.",
+      "how": [
+        "Mở Hành trang, bấm vào {name} rồi chọn [Uống].",
+        "Uống ngay trước khi vào bãi luyện công để không phí thời gian hiệu lực."
+      ],
+      "combine": [
+        "Không cộng dồn với Tiên Thảo Lộ đặc biệt, Tiên Thảo hoàn hay lồng đèn Trung Thu — các món này dùng chung 1 trạng thái nhân kinh nghiệm, uống thêm khi còn hiệu lực sẽ vô hiệu.",
+        "Dùng chung tốt với Thiên Sơn Bảo Lộ (tăng May mắn) vì đó là trạng thái khác."
+      ],
+      "source": [
+        "Phần thưởng nhiệm vụ Dã Tẩu (mốc 10 và ngẫu nhiên).",
+        "Túi May Mắn, Rương Bách Thú Sơn Trang, thưởng sự kiện."
+      ],
+      "tips": [
+        "Đang trong hiệu lực thì đừng uống thêm, bình sau sẽ bị phí."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_1181",
+        "6_1_1765"
+      ],
+      "category": "Dược phẩm hỗ trợ luyện công",
+      "effect": "Nhân đôi kinh nghiệm (x2 EXP) trong 8 giờ — bản dài hơn của Tiên Thảo Lộ.",
+      "how": [
+        "Mở Hành trang, bấm vào {name} rồi chọn [Uống].",
+        "Phù hợp khi treo máy / Auto đánh lâu."
+      ],
+      "combine": [
+        "Không cộng dồn với Tiên Thảo Lộ thường, Tiên Thảo hoàn, lồng đèn Trung Thu (cùng 1 trạng thái nhân kinh nghiệm).",
+        "Có thể dùng kèm Thiên Sơn Bảo Lộ (May mắn)."
+      ],
+      "source": [
+        "Kỳ Trân Các.",
+        "Túi Thuốc Lắc, Túi May Mắn (Đại)."
+      ],
+      "tips": [
+        "Uống nhiều bình cùng lúc không có tác dụng — chờ hết hiệu lực mới uống bình tiếp theo."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_113"
+      ],
+      "category": "Dược phẩm hỗ trợ luyện công",
+      "effect": "Tăng 50% kinh nghiệm luyện công trong 1 giờ.",
+      "how": [
+        "Mở Hành trang, bấm vào {name} rồi chọn [Uống]."
+      ],
+      "combine": [
+        "Không dùng chung với Tiên Thảo Lộ (cùng trạng thái nhân kinh nghiệm) — Tiên Thảo Lộ x2 mạnh hơn, nếu có thì ưu tiên Tiên Thảo Lộ."
+      ],
+      "tips": [
+        "Uống lại khi còn hiệu lực sẽ vô hiệu."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_72"
+      ],
+      "category": "Dược phẩm hỗ trợ",
+      "effect": "Tăng 10 điểm May mắn trong 1 giờ. May mắn cao giúp quái rơi đồ tốt hơn (nhiều dòng thuộc tính hơn).",
+      "how": [
+        "Mở Hành trang, bấm vào {name} rồi chọn [Uống].",
+        "Uống trước khi đánh boss hoặc đi săn đồ."
+      ],
+      "combine": [
+        "Dùng chung được với Tiên Thảo Lộ (x2 EXP) vì là trạng thái khác.",
+        "Không cộng dồn với Bánh chưng May mắn."
+      ],
+      "source": [
+        "Kỳ Trân Các.",
+        "Túi Thuốc Lắc, Túi May Mắn."
+      ],
+      "tips": [
+        "Uống lại khi còn hiệu lực sẽ vô hiệu."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_122",
+        "6_1_123",
+        "6_1_124"
+      ],
+      "category": "Phúc Duyên",
+      "effect": "Cộng điểm Phúc Duyên vĩnh viễn cho nhân vật: Tiểu +10, Trung +20, Đại +50.",
+      "how": [
+        "Cách 1 — cộng điểm: mở Hành trang, bấm {name} rồi chọn [Uống]. Điểm Phúc Duyên được cộng ngay.",
+        "Cách 2 — làm vật phẩm phụ: trong Chế Tạo (tab Lấy / Khảm nạm / Đồ phổ) đặt {name} vào ô Vật phẩm phụ để tăng giá trị, giúp kết quả tốt hơn."
+      ],
+      "combine": [
+        "Điểm Phúc Duyên là điều kiện để LẬP BANG HỘI (cùng cấp, lãnh đạo, lượng, danh vọng).",
+        "Làm vật phẩm phụ cùng Thủy Tinh, Thần bí khoáng thạch khi Tách khoáng / Khảm đồ tím."
+      ],
+      "source": [
+        "Kỳ Trân Các.",
+        "Túi May Mắn, treo liễn Phúc Lộc Thọ (sự kiện Tết), phần thưởng Phong Lăng Độ / Vượt ải có Phúc Duyên."
+      ],
+      "tips": [
+        "Nếu chưa cần lập bang, có thể giữ lại để làm vật phẩm phụ khi ép đồ."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_147"
+      ],
+      "category": "Nguyên liệu ép đồ",
+      "effect": "Huyền Tinh Khoáng Thạch — nguyên liệu CHÍNH của mọi phép ép đồ. Cấp (Phẩm chất) càng cao thì giá trị càng lớn, đồ ra càng tốt (cấp 1-10).",
+      "how": [
+        "Mở Hành trang > bấm {name} > [Tiệm Ép Đồ], hoặc vào Trang chính > Chế Tạo.",
+        "Đặt Huyền Tinh vào ô nguyên liệu của phép muốn làm (xem phần Kết hợp)."
+      ],
+      "combine": [
+        "Chế tạo đồ tím (tab Chế tạo, 10.000 lượng): 1 đồ trắng/xanh (không phải trang sức) + Huyền Tinh → đồ tím có 1-5 ô khảm trống; Huyền Tinh cấp cao cho nhiều ô hơn.",
+        "Khảm nạm (tab Khảm nạm, 10.000 lượng): đồ tím + Huyền Tinh + khoáng thuộc tính đúng ô trống → mở dòng thuộc tính cho ô đó.",
+        "Lấy / tách khoáng (tab Lấy, 5.000 lượng): đồ trắng/xanh + Huyền Tinh + Nguyên khoáng/Nguyên thạch → khoáng thuộc tính mang dòng của món đồ (mất món đồ).",
+        "Thăng cấp (Tinh luyện, 5.000 lượng): 3 Huyền Tinh CÙNG CẤP → thử lên 1 viên cấp +1; thất bại chỉ mất 1 viên.",
+        "Luyện Huyền Tinh (Tinh luyện, 1.000 lượng): Nhẫn + Dây chuyền/Hộ thân phù + Ngọc bội/Hương nang (đồ trắng/xanh) → 1 Huyền Tinh cấp theo giá trị 3 món."
+      ],
+      "source": [
+        "Quái và boss rơi, phần thưởng vượt ải, Túi May Mắn, Bao hoàng kim.",
+        "Tự luyện từ trang sức không dùng tới."
+      ],
+      "tips": [
+        "Màu tên cho biết cấp: xanh lam 1-3, tím 4-7, vàng 8-10.",
+        "Huyền Tinh cấp cao nên dành cho Chế tạo đồ tím / Khảm nạm."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_149",
+        "6_1_151",
+        "6_1_153"
+      ],
+      "category": "Nguyên liệu ép đồ",
+      "effect": "Nguyên khoáng — dùng để TÁCH 1 dòng thuộc tính HIỆN từ một món đồ ra thành khoáng thuộc tính (Huyền Thiết = dòng hiện 1, Mật Ngân = dòng hiện 2, Chu Sa = dòng hiện 3).",
+      "how": [
+        "Trang chính > Chế Tạo > tab Lấy (hoặc bấm {name} > [Tiệm Ép Đồ]).",
+        "Đặt: món đồ trắng/xanh có dòng muốn lấy + 1 Huyền Tinh + {name}, bấm Chế tạo (5.000 lượng)."
+      ],
+      "combine": [
+        "Cần Huyền Tinh Khoáng Thạch + 1 món đồ có dòng thuộc tính tương ứng.",
+        "Kết quả là khoáng thuộc tính (Huyền Thiết khoáng / Mật Ngân khoáng / Chu Sa khoáng) để Khảm vào đồ tím.",
+        "Thêm vật phẩm phụ (Thủy Tinh, Phúc Duyên Lộ, Thần bí khoáng thạch) để tăng giá trị."
+      ],
+      "tips": [
+        "Món đồ đem tách sẽ MẤT sau khi tách."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_150",
+        "6_1_152",
+        "6_1_154"
+      ],
+      "category": "Nguyên liệu ép đồ",
+      "effect": "Nguyên thạch — dùng để TÁCH 1 dòng thuộc tính ẨN từ một món đồ ra thành khoáng thuộc tính (Khổng Tước = dòng ẩn 1, Phù Dung = dòng ẩn 2, Chung Nhũ = dòng ẩn 3).",
+      "how": [
+        "Trang chính > Chế Tạo > tab Lấy (hoặc bấm {name} > [Tiệm Ép Đồ]).",
+        "Đặt: món đồ trắng/xanh + 1 Huyền Tinh + {name}, bấm Chế tạo (5.000 lượng)."
+      ],
+      "combine": [
+        "Nguyên thạch phải CÙNG NGŨ HÀNH với món đồ đem tách.",
+        "Cần thêm Huyền Tinh Khoáng Thạch; vật phẩm phụ (Thủy Tinh, Phúc Duyên Lộ...) giúp tăng giá trị."
+      ],
+      "tips": [
+        "Món đồ đem tách sẽ MẤT sau khi tách.",
+        "Xem ngũ hành của nguyên thạch ở dòng 'Thuộc tính ngũ hành' trong khung chi tiết."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_200",
+        "6_1_201",
+        "6_1_202",
+        "6_1_203",
+        "6_1_204",
+        "6_1_205"
+      ],
+      "category": "Nguyên liệu ép đồ",
+      "effect": "Khoáng thuộc tính — mang sẵn 1 dòng thuộc tính, dùng để KHẢM vào ô trống của đồ tím (Huyền Thiết = ô 1, Khổng Tước = ô 2, Mật Ngân = ô 3, Phù Dung = ô 4, Chu Sa = ô 5, Chung Nhũ = ô 6).",
+      "how": [
+        "Trang chính > Chế Tạo > tab Khảm nạm.",
+        "Đặt: đồ tím + 1 Huyền Tinh + {name}, bấm Chế tạo (10.000 lượng)."
+      ],
+      "combine": [
+        "Khoáng phải đúng vị trí ô khảm trống ĐẦU TIÊN của đồ tím.",
+        "Ô chẵn (Khổng Tước, Phù Dung, Chung Nhũ) cần khoáng cùng ngũ hành với món đồ.",
+        "3 khoáng giống hệt nhau (cùng cấp, cùng thuộc tính) có thể Thăng cấp thành 1 viên cấp +1 (Tinh luyện)."
+      ],
+      "source": [
+        "Tách khoáng từ đồ (tab Lấy) bằng Nguyên khoáng / Nguyên thạch."
+      ],
+      "tips": [
+        "Khảm thất bại: giữ đồ tím, nhưng mất Huyền Tinh + khoáng + vật phẩm phụ.",
+        "Dòng 'Loại trang bị có thể khảm nạm' cho biết khoáng hợp với món nào."
+      ]
+    },
+    {
+      "ids": [
+        "4_238_1",
+        "4_239_1",
+        "4_240_1"
+      ],
+      "category": "Nguyên liệu ép đồ",
+      "effect": "Thủy Tinh — vật phẩm phụ giá trị rất cao khi ép đồ, giúp tăng tỉ lệ thành công và cấp kết quả.",
+      "how": [
+        "Trang chính > Chế Tạo (hoặc bấm {name} > [Tiệm Ép Đồ]).",
+        "Ở tab Lấy / Khảm nạm / Đồ phổ: đặt {name} vào ô Vật phẩm phụ (tối đa 8 món)."
+      ],
+      "combine": [
+        "Dùng kèm Huyền Tinh + khoáng khi Tách khoáng / Khảm đồ tím / ghép Đồ phổ Hoàng Kim.",
+        "Có thể dùng chung với Phúc Duyên Lộ, Thần bí khoáng thạch (giá trị vật phẩm phụ cộng dồn, món sau giảm dần)."
+      ],
+      "source": [
+        "Nhiệm vụ Dã Tẩu (Lam mốc 20, Tử mốc 30), boss, Túi May Mắn, Kỳ Trân Các."
+      ],
+      "tips": [
+        "Vật phẩm phụ bị tiêu hao dù ép thành công hay thất bại."
+      ]
+    },
+    {
+      "ids": [
+        "4_353_1"
+      ],
+      "category": "Nguyên liệu quý",
+      "effect": "Tinh Hồng Bảo Thạch — bảo thạch quý, là phần thưởng lớn và nguyên liệu đổi thưởng.",
+      "how": [
+        "Không dùng trực tiếp. Giữ trong Hành trang làm nguyên liệu nhiệm vụ / sự kiện."
+      ],
+      "combine": [
+        "Một số nhiệm vụ Dã Tẩu yêu cầu nộp Tinh Hồng Bảo Thạch.",
+        "Sự kiện Tết: đổi cùng Thủy Tinh lấy Bao Lì Xì Đỏ (xem tab Sự kiện Năm)."
+      ],
+      "source": [
+        "Phần thưởng Dã Tẩu mốc 50, boss, Túi May Mắn, Kỳ Trân Các."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_398"
+      ],
+      "category": "Nguyên liệu ép đồ",
+      "effect": "Thần bí khoáng thạch — vật phẩm phụ có GIÁ TRỊ CAO NHẤT khi ép đồ.",
+      "how": [
+        "Trang chính > Chế Tạo, đặt {name} vào ô Vật phẩm phụ ở tab Lấy / Khảm nạm / Đồ phổ."
+      ],
+      "combine": [
+        "Dùng cùng Huyền Tinh + khoáng thuộc tính khi Khảm đồ tím, hoặc ghép Đồ phổ Hoàng Kim."
+      ],
+      "source": [
+        "Bao hoàng kim."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_399"
+      ],
+      "category": "Nguyên liệu nhiệm vụ",
+      "effect": "Sát Thủ lệnh — phần thưởng giết boss Sát Thủ. 5 lệnh cùng cấp đổi được 1 Sát thủ giản.",
+      "how": [
+        "Trang chính > Chế Tạo > Tinh luyện > Hợp thành Sát thủ giản (hoặc bấm {name} > [Tiệm Ép Đồ]).",
+        "Đặt đủ 5 Sát Thủ lệnh CÙNG CẤP, bấm Chế tạo (miễn phí, không thất bại)."
+      ],
+      "combine": [
+        "5 Sát Thủ lệnh cùng cấp → 1 Sát thủ giản cùng cấp (ngũ hành ngẫu nhiên theo 1 trong 5 lệnh)."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_400",
+        "6_1_30565"
+      ],
+      "category": "Tín vật nhiệm vụ",
+      "effect": "Tín vật nhận nhiệm vụ Sát Thủ — truy bắt boss sát thủ để lấy thưởng.",
+      "how": [
+        "Bấm {name} > [Nhiệm Vụ Sát Thủ] để xem hướng dẫn, mang đến NPC Nhiếp Thí Trần ở các đại thành thị."
+      ],
+      "combine": [
+        "Ghép từ 5 Sát Thủ lệnh cùng cấp (Chế Tạo > Hợp thành Sát thủ giản)."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_2339"
+      ],
+      "category": "Rương / Lễ hộp",
+      "effect": "Sát Thủ Giản lễ hộp — mở ra nhận kinh nghiệm, lượng và Sát thủ giản cùng vật phẩm kèm theo.",
+      "how": [
+        "Bấm {name} > [Mở Hộp]."
+      ],
+      "source": [
+        "Kỳ Trân Các."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_74",
+        "6_1_130",
+        "6_1_1157",
+        "6_1_1434"
+      ],
+      "category": "Ủy thác",
+      "effect": "Bạch Câu Hoàn — nạp thời gian ỦY THÁC: thoát game nhân vật vẫn được cộng kinh nghiệm (chỉ khi chơi Online). Bạch Câu hoàn 8 giờ x1, Đại Bạch Câu hoàn 8 giờ x1,5, Bạch Câu Hoàn đặc biệt 8 giờ x2, Đại bạch câu trường hiệu 80 giờ x1,5.",
+      "how": [
+        "Chơi Online, vào Cài Đặt > Ủy Thác.",
+        "Ở mục Bạch Câu Hoàn bấm [Dùng] để cộng giờ vào quỹ ủy thác (hoặc [Mua] nếu chưa có).",
+        "Bấm 'Ủy Thác & Thoát Game' — lần vào lại sẽ nhận kinh nghiệm, đủ thì tự lên cấp."
+      ],
+      "tips": [
+        "Chế độ Offline không dùng được Ủy thác."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_12"
+      ],
+      "category": "Sách tu luyện",
+      "effect": "Bàn Nhược Tâm Kinh — đọc nhận vĩnh viễn +1 Điểm Kỹ Năng và +5 Điểm Tiềm Năng.",
+      "how": [
+        "Bấm {name} > [Luyện Bí Kíp]. Điểm cộng ngay, phân phối ở bảng Kỹ năng / Tiềm năng."
+      ],
+      "source": [
+        "Kỳ Trân Các."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_22"
+      ],
+      "category": "Sách tu luyện",
+      "effect": "Tẩy Tủy Kinh — đọc nhận vĩnh viễn +5 Điểm Tiềm Năng.",
+      "how": [
+        "Bấm {name} > [Luyện Bí Kíp], rồi cộng điểm ở bảng Tiềm năng."
+      ],
+      "source": [
+        "Quái/boss rơi, thưởng Dã Tẩu."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_26"
+      ],
+      "category": "Sách tu luyện",
+      "effect": "Võ Lâm Mật Tịch — đọc nhận vĩnh viễn +1 Điểm Kỹ Năng.",
+      "how": [
+        "Bấm {name} > [Luyện Bí Kíp], rồi cộng điểm ở bảng Kỹ năng."
+      ],
+      "source": [
+        "Quái/boss rơi, thưởng Dã Tẩu."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_2424",
+        "6_1_2425",
+        "6_1_30446"
+      ],
+      "category": "Sách tu luyện",
+      "effect": "Đại Thành Bí Kíp — đưa ngay 1 kỹ năng của môn phái lên cấp cao: bản 90 và 120 lên cấp 20, bản 150 lên cấp 18.",
+      "how": [
+        "Bấm {name}: mỗi kỹ năng phù hợp hiện 1 nút [Lĩnh hội <tên kỹ năng>], chọn kỹ năng muốn nâng.",
+        "Cần đã học kỹ năng đúng tầng (90 / 120 / 150) của môn phái."
+      ],
+      "tips": [
+        "Chọn kỹ năng chính bạn dùng nhiều nhất — mỗi cuốn chỉ nâng được 1 kỹ năng."
+      ],
+      "source": [
+        "Kỳ Trân Các."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_18001",
+        "6_1_18002",
+        "6_1_18003",
+        "6_1_18004",
+        "6_1_18005",
+        "6_1_18006",
+        "6_1_18007",
+        "6_1_18008",
+        "6_1_18009",
+        "6_1_18010",
+        "6_1_18011",
+        "6_1_18012",
+        "6_1_18013",
+        "6_1_18014",
+        "6_1_18015"
+      ],
+      "category": "Bí kíp môn phái",
+      "effect": "Bí Kíp 180 — tuyệt kỹ trấn phái. Mỗi lần đọc +1 cấp kỹ năng (tối đa cấp 20) và +1.500.000 kinh nghiệm.",
+      "how": [
+        "Bấm {name} > [Luyện Bí Kíp]."
+      ],
+      "tips": [
+        "Chỉ đúng môn phái ghi trên bí kíp mới học được, cần cấp 120 trở lên."
+      ],
+      "source": [
+        "Kỳ Trân Các, Rương Bách Thú Sơn Trang (rất hiếm)."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_18019"
+      ],
+      "category": "Bí kíp môn phái",
+      "effect": "Bí kíp dị kỹ của phái mới — mỗi lần đọc +1 cấp kỹ năng (tối đa cấp 20) và +1.000.000 kinh nghiệm.",
+      "how": [
+        "Bấm {name} > [Luyện Bí Kíp]."
+      ],
+      "tips": [
+        "Chỉ đúng môn phái của bí kíp mới học được, cần cấp 120 trở lên."
+      ],
+      "source": [
+        "Kỳ Trân Các."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_438",
+        "5_0_0"
+      ],
+      "category": "Phù dịch chuyển",
+      "effect": "Thổ địa phù — thoát khỏi bản đồ đánh quái, về thẳng Trang chính ngay lập tức.",
+      "how": [
+        "Đang ở bản đồ đánh quái, bấm {name} > [Về Thành]."
+      ],
+      "tips": [
+        "Nên mang theo khi đi luyện công xa để về nhanh khi hết thuốc hoặc đầy túi."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_1083",
+        "6_1_1266"
+      ],
+      "category": "Phù dịch chuyển",
+      "effect": "Hồi đầy Thể lực ngay lập tức và nhận thêm 150.000 kinh nghiệm.",
+      "how": [
+        "Bấm {name} > [Dịch Chuyển]."
+      ],
+      "source": [
+        "Kỳ Trân Các."
+      ]
+    },
+    {
+      "ids": [
+        "ky_thien_nien_tran_lo"
+      ],
+      "category": "Dược phẩm quý",
+      "effect": "Hồi 100% Thể lực, tăng vĩnh viễn +50 Thể lực tối đa và nhận 1.000.000 kinh nghiệm.",
+      "how": [
+        "Bấm {name} > [Uống]."
+      ],
+      "source": [
+        "Kỳ Trân Các."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_125"
+      ],
+      "category": "Dược phẩm hỗ trợ",
+      "effect": "Quế Hoa Tửu — hồi đầy Thể lực và nhận 300.000 kinh nghiệm.",
+      "how": [
+        "Bấm {name} > [Uống]."
+      ],
+      "source": [
+        "Kỳ Trân Các."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_2309"
+      ],
+      "category": "Vật phẩm hỗ trợ",
+      "effect": "Trống Khải Hoàn — đánh trống nhận 1.000.000 kinh nghiệm và +30 Danh vọng.",
+      "how": [
+        "Bấm {name} > [Đánh Trống]."
+      ],
+      "source": [
+        "Kỳ Trân Các."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_1375"
+      ],
+      "category": "Vật phẩm hỗ trợ",
+      "effect": "Thư đặc xá triều đình — xoá sạch điểm PK (sát khí) và cộng +50 Danh vọng.",
+      "how": [
+        "Bấm {name} > [Sử dụng]."
+      ],
+      "source": [
+        "Kỳ Trân Các."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_2396"
+      ],
+      "category": "Thú cưỡi",
+      "effect": "Mã bài - Phi Vân — mở ra nhận thú cưỡi Phi Vân.",
+      "how": [
+        "Bấm {name} > [Mở Mã Bài]. Cần còn chỗ trống trong Hành trang.",
+        "Sau đó vào Trang bị, mặc ngựa vào ô Ngựa để cưỡi."
+      ]
+    },
+    {
+      "ids": [
+        "ky_tui_thuoc_lac"
+      ],
+      "category": "Rương / Lễ hộp",
+      "effect": "Túi Thuốc Lắc — mở ra nhận 5 Thiên Sơn Bảo Lộ, 2 Tiên Thảo Lộ đặc biệt, 5 Hồi Thành Phù.",
+      "how": [
+        "Bấm {name} > [Mở Túi]. Cần đủ chỗ trống trong Hành trang."
+      ],
+      "source": [
+        "Kỳ Trân Các."
+      ]
+    },
+    {
+      "ids": [
+        "ky_tui_lenh_bai_datau"
+      ],
+      "category": "Rương / Lễ hộp",
+      "effect": "Túi Lệnh Bài Dã Tẩu — mở ra nhận 5 Lệnh Bài Hoàn Thành Dã Tẩu.",
+      "how": [
+        "Bấm {name} > [Mở Túi]."
+      ],
+      "source": [
+        "Kỳ Trân Các."
+      ]
+    },
+    {
+      "ids": [
+        "ky_datau_hoanthanh"
+      ],
+      "category": "Tín vật nhiệm vụ",
+      "effect": "Lệnh Bài Hoàn Thành Dã Tẩu — hoàn thành ngay nhiệm vụ Dã Tẩu đang nhận, không cần làm.",
+      "how": [
+        "Bấm {name} > [Mở Dã Tẩu], hoặc mở bảng Nhiệm vụ Dã Tẩu khi đang có nhiệm vụ.",
+        "Bấm 'Dùng Lệnh Bài Hoàn Thành'."
+      ],
+      "tips": [
+        "Dùng cho nhiệm vụ khó (VD thu thập Địa đồ chí / Mật chí) để giữ chuỗi."
+      ]
+    },
+    {
+      "ids": [
+        "ky_datau_huy"
+      ],
+      "category": "Tín vật nhiệm vụ",
+      "effect": "Lệnh Bài Hủy Dã Tẩu — huỷ 1 nhiệm vụ Dã Tẩu khi đã hết lượt bỏ miễn phí trong ngày, chuỗi nhiệm vụ KHÔNG bị về #1.",
+      "how": [
+        "Mở bảng Nhiệm vụ Dã Tẩu, bấm 'Hủy Nhiệm Vụ' — lệnh bài tự được dùng khi hết lượt miễn phí."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_206",
+        "6_1_213"
+      ],
+      "category": "Vật phẩm nhiệm vụ",
+      "effect": "Địa đồ chí / Mật chí — vật phẩm thu thập cho nhiệm vụ Dã Tẩu loại 'Thu thập'.",
+      "how": [
+        "Khi đang nhận nhiệm vụ Dã Tẩu thu thập, nhặt vật phẩm này ở đúng bản đồ yêu cầu — nhiệm vụ tự ghi nhận.",
+        "Mở bảng Dã Tẩu để nộp và nhận thưởng."
+      ],
+      "source": [
+        "Quái và boss rơi theo bản đồ (Mật chí chủ yếu từ boss xanh)."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_196"
+      ],
+      "category": "Vật phẩm nhiệm vụ",
+      "effect": "Mật đồ thần bí — tấm bản đồ bí ẩn rơi từ quái, là vật phẩm sưu tầm / nhiệm vụ.",
+      "how": [
+        "Không dùng trực tiếp trong Hành trang. Có thể giữ cho nhiệm vụ hoặc bán cho cửa hàng."
+      ],
+      "source": [
+        "Quái rơi ngẫu nhiên (rất hiếm)."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_1476"
+      ],
+      "category": "Rương / Lễ hộp",
+      "effect": "Bao hoàng kim — mở ra nhận kinh nghiệm, lượng và 1 vật phẩm quý (có thể là Thần bí khoáng thạch, Huyền Tinh cấp 8, Túi May Mắn...).",
+      "how": [
+        "Bấm {name} > [Mở Bao]."
+      ],
+      "source": [
+        "Phần thưởng Dã Tẩu, vượt ải."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_1144",
+        "6_1_1145"
+      ],
+      "category": "Rương / Lễ hộp",
+      "effect": "Túi May Mắn — mở ra nhận kinh nghiệm, lượng và 1 vật phẩm ngẫu nhiên (Tiên Thảo Lộ, Thiên Sơn Bảo Lộ, Phúc Duyên Lộ, Thủy Tinh, Huyền Tinh...). Bản Đại có phần thưởng tốt hơn bản Tiểu.",
+      "how": [
+        "Bấm {name} > [Mở Túi]. Cần còn chỗ trống trong Hành trang."
+      ]
+    },
+    {
+      "ids": [
+        "ruong_bach_thu_son_trang"
+      ],
+      "category": "Rương / Lễ hộp",
+      "effect": "Rương Bách Thú Sơn Trang — mở ra nhận trang bị quý, Tiên Thảo Lộ, Thủy Tinh; tỉ lệ rất hiếm ra Tuyệt kỹ 150, Bí Kíp 180.",
+      "how": [
+        "Bấm {name} > [Mở Rương]."
+      ],
+      "source": [
+        "Đổi thịt thú nuôi cho Trù Thần (Bách Thú Sơn Trang)."
+      ]
+    },
+    {
+      "ids": [
+        "4_489_1",
+        "6_1_2745"
+      ],
+      "category": "Lệnh bài vượt ải",
+      "effect": "Tín vật tham gia Phong Lăng Độ (vượt sông Hoàng Hà đánh Thủy Tặc) — nhận nhiều kinh nghiệm, danh vọng, Phúc Duyên.",
+      "how": [
+        "Bấm {name} > [Đi Phong Lăng Độ] để mở bảng chọn ải, hoặc vào Trang chính > Vượt Ải > tab Ải."
+      ],
+      "source": [
+        "Kỳ Trân Các, phần thưởng Thiên Tâm Tháp / Vinh Dự Phòng Thủ."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_1617"
+      ],
+      "category": "Lệnh bài vượt ải",
+      "effect": "Viêm Đế Lệnh — mở phòng khiêu chiến Kho Báu Viêm Đế.",
+      "how": [
+        "Bấm {name} > [Kho Báu Viêm Đế] để vào bảng khiêu chiến."
+      ],
+      "combine": [
+        "Vượt ải nhận Viêm Đế Bí Bảo / Mảnh Đồ Đằng Viêm Đế để đổi thưởng ở Tiệm Đổi Viêm Đế."
+      ],
+      "source": [
+        "Kỳ Trân Các."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_2805"
+      ],
+      "category": "Rương / Lễ hộp",
+      "effect": "Viêm Đế Bí Bảo — mở ra nhận kinh nghiệm, lượng, Mảnh Đồ Đằng Viêm Đế và 1 vật phẩm.",
+      "how": [
+        "Bấm {name} > [Mở], hoặc [Tiệm Đổi Viêm Đế] để đổi thưởng."
+      ],
+      "source": [
+        "Vượt ải Kho Báu Viêm Đế."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_1685",
+        "6_1_1606"
+      ],
+      "category": "Nguyên liệu đổi thưởng",
+      "effect": "Đồ Đằng Viêm Đế — 'tiền' dùng để đổi phần thưởng ở Tiệm Đổi Viêm Đế.",
+      "how": [
+        "Bấm {name} > [Tiệm Đổi Viêm Đế], chọn món muốn đổi."
+      ],
+      "source": [
+        "Vượt ải Kho Báu Viêm Đế, mở Viêm Đế Bí Bảo."
+      ]
+    },
+    {
+      "ids": [
+        "4_999_0"
+      ],
+      "category": "Lệnh bài vượt ải",
+      "effect": "Lệnh Bài Linh Lung Tháp — báo danh khiêu chiến 7 tầng Linh Lung Tháp.",
+      "how": [
+        "Bấm {name} > [Linh Lung Tháp], hoặc vào Trang chính > Vượt Ải > tab Ải."
+      ]
+    },
+    {
+      "ids": [
+        "4_999_1"
+      ],
+      "category": "Rương / Lễ hộp",
+      "effect": "Rương Linh Lung Tháp Đoạt Khôi — mở ra nhận nguyên liệu (Huyền Tinh...) và nhiều kinh nghiệm.",
+      "how": [
+        "Bấm {name} > [Mở Rương]."
+      ],
+      "source": [
+        "Đoạt ngôi cao nhất Linh Lung Tháp."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_1167",
+        "6_1_2057",
+        "6_1_2058",
+        "6_1_3307"
+      ],
+      "category": "Tín vật chiến trường",
+      "effect": "Tín vật Chiến trường Tống Kim.",
+      "how": [
+        "Bấm {name} > [Chiến Trường Tống Kim] để mở bảng chọn ải, tab Tống Kim."
+      ]
+    },
+    {
+      "ids": [
+        "4_354_1",
+        "4_355_1",
+        "4_356_1",
+        "4_357_1",
+        "4_358_1",
+        "4_359_1",
+        "4_360_1",
+        "4_361_1",
+        "4_362_1",
+        "4_363_1",
+        "4_364_1",
+        "4_365_1",
+        "4_366_1",
+        "4_367_1",
+        "4_368_1",
+        "6_1_2395"
+      ],
+      "category": "Tín vật bang hội",
+      "effect": "Lệnh bài Công Thành / Thủ Thành — bang chủ dùng để báo danh Công Thành Chiến.",
+      "how": [
+        "Bấm {name} > [Công Thành Chiến] để mở bảng Công Thành."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_2416"
+      ],
+      "category": "Tín vật vinh dự",
+      "effect": "Lâm An Huyết Chiến Lệnh — tín vật vinh dự trao cho người vượt nhiều tầng Thiên Tâm Tháp / Vinh Dự Phòng Thủ.",
+      "how": [
+        "Hiện là vật phẩm sưu tầm, không dùng trực tiếp được."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_2969",
+        "6_1_3083",
+        "6_1_3084",
+        "6_1_3085",
+        "6_1_30074"
+      ],
+      "category": "Lệnh bài triệu hồi",
+      "effect": "Triệu hồi boss xuất hiện gần bạn để đánh lấy thưởng.",
+      "how": [
+        "Vào bản đồ chiến đấu / bãi luyện công, đứng ở chỗ trống, bấm {name} > [Triệu Hồi]."
+      ],
+      "tips": [
+        "Không dùng được ở thành / Trang chính. Hãy chuẩn bị thuốc trước khi gọi boss."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_1241",
+        "6_1_1242",
+        "6_1_1243",
+        "6_1_1244",
+        "6_1_1245",
+        "6_1_1246"
+      ],
+      "category": "Vật phẩm sự kiện",
+      "effect": "Lồng đèn Trung Thu — thắp đèn nhân đôi kinh nghiệm: bươm bướm 10 phút, ngôi sao 20, ống 30, tròn 40, cá chép 50, kéo quân 60 phút.",
+      "how": [
+        "Bấm {name} > [Thắp Đèn]."
+      ],
+      "combine": [
+        "Không cộng dồn với Tiên Thảo Lộ (cùng trạng thái nhân kinh nghiệm)."
+      ]
+    },
+    {
+      "ids": [
+        "lonxon_bikip_9",
+        "lonxon_bikip_12",
+        "lonxon_bikip_15",
+        "lonxon_bikip_18"
+      ],
+      "category": "Vật phẩm Lộn Xộn",
+      "effect": "Đại Thành Bí Kíp của màn Lộn Xộn — mỗi cuốn +1 cấp cho 1 kỹ năng cùng tầng.",
+      "how": [
+        "Chỉ dùng TRONG trận Lộn Xộn: bấm bí kíp, chọn [Học <tên kỹ năng>]."
+      ],
+      "tips": [
+        "Hết trận thì bí kíp và cấp kỹ năng tạm thời không còn."
+      ]
+    },
+    {
+      "ids": [
+        "lonxon_lenh_bai"
+      ],
+      "category": "Vật phẩm Lộn Xộn",
+      "effect": "Lệnh Bài Lộn Xộn — mỗi lệnh bài đang giữ: +1000 điểm, nhân vật to hơn 10%, bán kính chiêu +5%, tầm nhìn +10%.",
+      "how": [
+        "Tự có tác dụng khi nằm trong túi trong trận Lộn Xộn, không cần bấm dùng."
+      ],
+      "source": [
+        "Rơi ra khi có người bị hạ trong trận Lộn Xộn."
+      ]
+    },
+    {
+      "ids": [
+        "6_1_1427",
+        "6_1_1670",
+        "6_1_30448",
+        "6_1_30191",
+        "6_1_3919"
+      ],
+      "category": "Vật phẩm đặc biệt",
+      "effect": "Vật phẩm đặc biệt của Kỳ Trân Các (xem mô tả gốc trong khung chi tiết).",
+      "how": [
+        "Phiên bản hiện tại CHƯA có chức năng dùng trực tiếp cho món này — hãy giữ lại, tính năng sẽ được mở trong bản cập nhật sau."
+      ]
+    }
+  ]
+}

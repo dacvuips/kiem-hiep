@@ -7,6 +7,7 @@ class_name CharacterAvatar
 ## Dùng chung cho player, người chơi khác (online: chỉ cần gửi 3 mã hình) và NPC người:
 ##   avatar.set_appearance(helm_res, armor_res, weapon_res, horse_res)   # mã hình, xem Equipment.get_appearance()
 ##                                 # horse_res >= 0 -> CƯỠI NGỰA: thêm 3 lớp ngựa + bộ động tác Ride*
+##   avatar.set_appearance(..., mantle_res)  # mantle_res >= 0 -> PHI PHONG (lớp 16 gốc), cả đi bộ lẫn cưỡi ngựa
 ##   avatar.play("run")            # stand/run lặp; hurt/die/attack/attack2/cast chạy 1 lần rồi phát action_finished
 ##   avatar.face(direction_vector) # 8 hướng
 ##   avatar.set_height(z)          # độ cao so với mặt đất (nhảy) — thân nâng lên, bóng ở lại dưới đất (m_Height gốc)
@@ -25,6 +26,7 @@ var helm_res: int = -1
 var armor_res: int = -1
 var weapon_res: int = -1
 var horse_res: int = -1  ## -1 = đi bộ
+var mantle_res: int = -1  ## -1 = không khoác phi phong
 var direction: int = 0  ## hướng sprite 0..7: 0 = quay xuống, 2 = trái, 4 = quay lưng, 6 = phải (theo chiều kim đồng hồ)
 var action: String = "stand"
 
@@ -66,7 +68,7 @@ func _ready() -> void:
 ## Đổi bộ hình nam <-> nữ (nạp data/avatar/<gender>.json, dựng lại các lớp). Chưa có dữ liệu giới tính đó thì giữ nguyên.
 ## Gọi được trước hoặc sau _ready.
 func set_gender(new_gender: String) -> void:
-	if new_gender == gender or not FileAccess.file_exists(AvatarData.DATA_PATH % new_gender):
+	if new_gender == gender or not JsonFile.exists(AvatarData.DATA_PATH % new_gender):
 		return
 	gender = new_gender
 	if _data == null:
@@ -81,7 +83,7 @@ func set_gender(new_gender: String) -> void:
 		var id: int = _data.data["layer_ids"][part]
 		_layers[id] = _make_sprite(_body)
 		_layer_part[id] = part
-	set_appearance(_data.default_res("helm"), _data.default_res("armor"), _data.default_res("weapon"), horse_res)
+	set_appearance(_data.default_res("helm"), _data.default_res("armor"), _data.default_res("weapon"), horse_res, mantle_res)
 
 func _make_sprite(parent: Node) -> Sprite2D:
 	var s := Sprite2D.new()
@@ -91,11 +93,12 @@ func _make_sprite(parent: Node) -> Sprite2D:
 	parent.add_child(s)
 	return s
 
-func set_appearance(new_helm: int, new_armor: int, new_weapon: int, new_horse: int = -1) -> void:
+func set_appearance(new_helm: int, new_armor: int, new_weapon: int, new_horse: int = -1, new_mantle: int = -1) -> void:
 	helm_res = new_helm
 	armor_res = new_armor
 	weapon_res = new_weapon
 	horse_res = new_horse
+	mantle_res = new_mantle
 	if _data:
 		_rebuild()
 
@@ -203,7 +206,8 @@ func _rebuild() -> void:
 	var riding: bool = is_riding() and str(_data.get_action_set(weapon, true).get(action, "")) != ""
 	_vltk_action = _data.get_action_set(weapon, riding).get(action, "")
 	var res_of := {}
-	var group_res := {"helm": helm_res, "armor": armor_res, "weapon": weapon, "horse": horse_res if riding else -1}
+	var group_res := {"helm": helm_res, "armor": armor_res, "weapon": weapon, "horse": horse_res if riding else -1,
+			"mantle": mantle_res}
 	for group in _data.data.get("groups", {}):
 		var res: int = group_res.get(group, -1)
 		for part in _data.data["groups"][group]:

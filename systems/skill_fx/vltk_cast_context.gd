@@ -16,6 +16,11 @@ var target_group: StringName = &"enemies"
 var star_level: int = 1
 ## Hệ số khuếch đại sát thương bộc nổ (khi bị kích nổ bởi kỹ năng như Thần Quang Toàn Nhiễu)
 var detonate_mult: float = 1.0
+## Phân loại ngữ cảnh thi triển: hào quang, hỗ trợ/buff, bùa chú, auto-attack proc
+var is_aura: bool = false
+var is_support: bool = false
+var is_curse: bool = false
+var is_auto_attack: bool = false
 
 ## Cache mảng mục tiêu theo từng physics frame (Zero-Allocation GC):
 ## Tránh gọi get_nodes_in_group() hàng nghìn lần mỗi giây khi có nhiều đạn bay cùng lúc.
@@ -55,10 +60,13 @@ func targets() -> Array[Node]:
 func deal_damage(target: Node, skill: Dictionary = {}) -> void:
 	if stats == null or not is_instance_valid(target):
 		return
+	var has_damage := false
 	var mult := maxf(1.0, detonate_mult)
 	if target.has_method("take_damage_from"):
 		var low := int((stats.damage_min if stats.damage_min >= 0.0 else stats.damage) * mult)
 		var high := int((stats.damage_max if stats.damage_max >= 0.0 else stats.damage) * mult)
+		if low > 0 or high > 0:
+			has_damage = true
 		var attacker := attacker_stats if attacker_stats else CombatantStats.new()
 		var damage_type: CombatFormulas.DamageType = stats.main_damage_type if stats.main_damage_type >= 0 \
 				else CombatFormulas.DamageType.PHYSICS
@@ -69,9 +77,21 @@ func deal_damage(target: Node, skill: Dictionary = {}) -> void:
 		target.take_damage_from(attacker, low, maxi(low, high), damage_type, stats.element, mods)
 	elif target.has_method("take_damage"):
 		var amount: float = stats.damage * mult
+		if amount > 0.0:
+			has_damage = true
 		if CombatFormulas.is_monster_hit(launcher, target):
 			amount = CombatFormulas.scale_monster_damage(amount)
 		target.take_damage(amount)
 
 	if launcher != null and is_instance_valid(launcher) and launcher.has_method("on_hit_target"):
-		launcher.on_hit_target(target, skill)
+		var info: Dictionary = skill.duplicate() if skill is Dictionary else {}
+		if is_aura or bool(info.get("is_aura", false)):
+			info["is_aura"] = true
+		if is_support or bool(info.get("is_support", false)):
+			info["is_support"] = true
+		if is_curse or bool(info.get("is_curse", false)):
+			info["is_curse"] = true
+		if is_auto_attack or bool(info.get("is_auto_attack", false)):
+			info["is_auto_attack"] = true
+		info["has_damage"] = has_damage
+		launcher.on_hit_target(target, info)

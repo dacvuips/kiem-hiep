@@ -815,7 +815,7 @@ func _room_msg(r: Dictionary, viewer) -> Dictionary:
 			info["gender"] = "female" if t.profile.gender == PlayerProfile.Gender.FEMALE else "male"
 			var lk := GameServer.look_from_profile(t.data)
 			info["look"] = {"helm": int(lk.get("helm", -1)), "armor": int(lk.get("armor", -1)), "weapon": int(lk.get("weapon", -1)),
-				"horse": int(lk.get("horse", -1))}
+				"horse": int(lk.get("horse", -1)), "mantle": int(lk.get("mantle", -1))}
 		members.append(info)
 	return {"op": "room", "room": {"id": r.id, "mode": int(r.mode), "fill": bool(r.fill), "quick": bool(r.quick),
 		"has_password": str(r.password) != "", "password": str(r.password) if viewer != null and viewer.character_id == int(r.leader) else "",

@@ -15,6 +15,10 @@ var _lock_cover: PanelContainer
 var _lock_btn: Button
 var _expand_btn: Button
 var _cell := 22
+## Cỡ ô lưới rương và bề rộng cửa sổ (lưới + lề khung) — tính theo số cột rương.
+const CELL := 37
+const WIN_WIDTH := PlayerProfile.STORAGE_WIDTH * CELL + 58.0
+const WIN_HEIGHT := 585.0
 ## Khung Hành trang đang ghép; _own_inventory = do rương mở ra (đóng rương thì đóng theo).
 var _inventory: InventoryPopup
 var _own_inventory := false
@@ -29,15 +33,15 @@ func _ready() -> void:
 		set_draggable(false)
 		await get_tree().process_frame
 		position = Vector2(560.0, 68.0)
-		size = Vector2(280.0, 585.0)
+		size = Vector2(WIN_WIDTH, WIN_HEIGHT)
 
 func _init(profile: PlayerProfile = null) -> void:
-	super._init("Rương Chứa Đồ", "", 280.0)
+	super._init("Rương Chứa Đồ", "", WIN_WIDTH)
 	_profile = profile
 	if _profile == null:
 		return
-	_cell = 37
-	custom_minimum_size = Vector2(280.0, 585.0)
+	_cell = CELL
+	custom_minimum_size = Vector2(WIN_WIDTH, WIN_HEIGHT)
 
 	var chest := SocialUi.section("", SocialUi.SECTION_ACCENT, SocialUi.SECTION_BG)
 	_box_tabs = HBoxContainer.new()
@@ -269,7 +273,7 @@ func _show_item(item: ItemInstance) -> void:
 
 func _on_expand() -> void:
 	var cost := StorageService.extra_box_cost(_profile)
-	SocialWindow.confirm(get_tree().current_scene, "Mở rộng rương", "Mở thêm 1 rương (6 × %d ô) với giá %s lượng?" % [_profile.storage.ROOM_HEIGHT, InventoryPopup.format_money(cost)], func() -> void:
+	SocialWindow.confirm(get_tree().current_scene, "Mở rộng rương", "Mở thêm 1 rương (%d × %d ô) với giá %s lượng?" % [_profile.storage.ROOM_WIDTH, _profile.storage.ROOM_HEIGHT, InventoryPopup.format_money(cost)], func() -> void:
 		_say(StorageService.buy_extra_box(_profile), "Đã mở thêm một rương.")
 		_refresh())
 

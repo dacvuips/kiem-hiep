@@ -58,6 +58,8 @@ var _rooms_msg: Label
 var _rooms_hell := false
 var _rooms_timer: Timer
 var _rooms_loading := false
+var _room_notice: PanelContainer
+var _room_notice_seq := 0
 const ROOMS_POLL := 4.0
 const ROOM_COLS := [320.0, 160.0, 120.0, 60.0]   ## Bản đồ · Cấp · Người · 🔒 (cột cuối = nút Vào)
 
@@ -1962,19 +1964,55 @@ func _room_row(st: Dictionary, room: Dictionary) -> Control:
 	if problem == "":
 		problem = check_list_join_requirements(room)
 	if problem != "":
-		go.disabled = true
 		go.tooltip_text = problem
 	go.pressed.connect(func() -> void:
-		var req_err := check_list_join_requirements(room)
-		if req_err != "":
-			var hub := _get_hub()
-			if hub and hub.has_method("_show_toast"):
-				hub._show_toast("⚠️ " + req_err)
+		var err := join_problem(room, id)
+		if err == "":
+			err = check_list_join_requirements(room)
+		if err != "":
+			_show_room_block_notice(go, err)
 			return
 		_join_room(st, room, false)
 	)
 	row.add_child(go)
 	return card
+
+func _show_room_block_notice(anchor: Control, msg: String) -> void:
+	if _room_notice != null and is_instance_valid(_room_notice):
+		_room_notice.queue_free()
+		_room_notice = null
+	var panel := PanelContainer.new()
+	panel.top_level = true
+	panel.z_index = 100
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.theme_type_variation = &"TooltipPanel"
+	var lbl := Label.new()
+	lbl.theme_type_variation = &"TooltipLabel"
+	lbl.text = msg
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(lbl)
+	add_child(panel)
+	_room_notice = panel
+	_room_notice_seq += 1
+	var seq := _room_notice_seq
+	var sz := panel.get_combined_minimum_size()
+	var vp := get_viewport_rect().size
+	if sz.x > vp.x - 24.0:
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl.custom_minimum_size.x = vp.x - 48.0
+		sz = panel.get_combined_minimum_size()
+	var r := anchor.get_global_rect()
+	var x := clampf(r.end.x - sz.x, 12.0, maxf(12.0, vp.x - sz.x - 12.0))
+	var y := r.end.y + 6.0
+	if y + sz.y > vp.y - 12.0:
+		y = maxf(12.0, r.position.y - sz.y - 6.0)
+	panel.global_position = Vector2(x, y)
+	get_tree().create_timer(4.0).timeout.connect(func() -> void:
+		if _room_notice_seq == seq and is_instance_valid(panel):
+			panel.queue_free()
+			if _room_notice == panel:
+				_room_notice = null
+	)
 
 ## Mục map (GameManager.field_map) của 1 phòng trong danh sách /v1/field: map Thường, hoặc map Địa Ngục đúng nhóm + số sao. {} = không có.
 static func join_entry(room: Dictionary) -> Dictionary:

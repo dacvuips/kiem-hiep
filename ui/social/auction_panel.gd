@@ -461,7 +461,7 @@ func _inspect(a: Dictionary) -> void:
 ## Lý do không trả giá được (giống server; server vẫn kiểm tra lại).
 func _bid_block_reason(a: Dictionary) -> String:
 	if not _hub:
-		return tr("Hãy về Hub để giao dịch đấu giá.")
+		return tr("Hãy về Trang chính để giao dịch đấu giá.")
 	if str(a.get("state", "")) != AuctionBook.ON or int(a.get("until", 0)) <= _server_now():
 		return tr("Phiên đã kết thúc.")
 	if _is_mine(a):
@@ -689,7 +689,7 @@ func _note_dialog(a: Dictionary) -> void:
 ## Hộp Rao Đấu Giá: tiền, khởi điểm, mua đứt (tuỳ), thời gian, lời rao; xem trước phí + thực nhận; gợi ý giá; nhớ lựa chọn lần trước.
 func _list_dialog(item: ItemInstance, start_value := 0) -> void:
 	if not _hub:
-		_say.call(tr("Hãy về Hub để giao dịch đấu giá."), false)
+		_say.call(tr("Hãy về Trang chính để giao dịch đấu giá."), false)
 		return
 	var why := AuctionBook.item_block_reason(item, 6, _server_now())
 	if why != "":
@@ -837,7 +837,7 @@ func _build_inbox() -> Control:
 ## Lý do không nhận được 1 mục vào túi lúc này ("" = nhận được). Server kiểm tra lại.
 func _claim_block(e: Dictionary) -> String:
 	if not _hub:
-		return tr("Hãy về Hub để nhận.")
+		return tr("Hãy về Trang chính để nhận.")
 	if SecurityLock.is_locked(_profile):
 		return tr(SecurityLock.MSG_LOCKED)
 	if str(e.get("kind", "")) == "item":

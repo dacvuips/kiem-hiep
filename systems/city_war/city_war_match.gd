@@ -190,7 +190,7 @@ func _end_match(attacker_won: bool, reason: String) -> void:
 	else:
 		body_str += "Thành lũy đối phương quá kiên cố, hãy hội quân phục thù vào đợt sau!"
 		
-	SocialWindow.confirm(self, title_str, body_str + "\n\nNhấn Đồng ý để trở về Character Hub.", func() -> void:
+	SocialWindow.confirm(self, title_str, body_str + "\n\nNhấn Đồng ý để trở về Trang chính.", func() -> void:
 		_on_leave_pressed()
 	)
 

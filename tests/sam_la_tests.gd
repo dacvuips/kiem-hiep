@@ -24,6 +24,7 @@ func _ready() -> void:
 	test_data()
 	await test_trigger()
 	await test_not_learned()
+	await test_vo_hinh_doc_and_buff_not_trigger()
 	print("RESULT fail=", _fail)
 	get_tree().quit(1 if _fail > 0 else 0)
 
@@ -122,6 +123,48 @@ func test_not_learned() -> void:
 		ctl.trigger_auto_attack_skills(me, enemy, {})
 	await get_tree().physics_frame
 	check("chưa học Sâm La -> không kích", _missiles().is_empty())
+	me.queue_free()
+	enemy.queue_free()
+	await get_tree().process_frame
+
+func test_vo_hinh_doc_and_buff_not_trigger() -> void:
+	var me := _make_player(20)
+	await get_tree().process_frame
+	var enemy := Dummy.new()
+	add_child(enemy)
+	var ctl: SectSkillController = me.skill_controller
+
+	# 1. Hào quang Vô Hình Độc (id 69 / 203 / child 94 / is_aura) KHÔNG được nổ skill 180
+	for i in 100:
+		ctl.trigger_auto_attack_skills(me, enemy, {"id": 69, "is_aura": true})
+		ctl.trigger_auto_attack_skills(me, enemy, {"id": 203, "child": 94, "is_aura": true})
+		ctl.trigger_auto_attack_skills(me, enemy, {"id": 100203, "child": 100094})
+	await get_tree().physics_frame
+	check("Vô Hình Độc (hào quang / đạn độc) -> KHÔNG nổ skill 180", float(ctl._auto_attack_cooldowns.get(SAM_LA, 0.0)) == 0.0 and _missiles().is_empty())
+
+	# 2. Skill Buff hỗ trợ bản thân / đồng đội -> KHÔNG được nổ skill 180
+	for i in 100:
+		ctl.trigger_auto_attack_skills(me, enemy, {"id": 74, "is_support": true})
+		ctl.trigger_auto_attack_skills(me, enemy, {"id": 711, "is_support": true})
+	await get_tree().physics_frame
+	check("Skill Buff hỗ trợ -> KHÔNG nổ skill 180", float(ctl._auto_attack_cooldowns.get(SAM_LA, 0.0)) == 0.0 and _missiles().is_empty())
+
+	# 3. Bùa chú không có sát thương trực tiếp -> KHÔNG được nổ skill 180
+	for i in 100:
+		ctl.trigger_auto_attack_skills(me, enemy, {"id": 67, "is_curse": true, "has_damage": false})
+		ctl.trigger_auto_attack_skills(me, enemy, {"id": 70, "is_curse": true, "has_damage": false})
+	await get_tree().physics_frame
+	check("Bùa chú debuff -> KHÔNG nổ skill 180", float(ctl._auto_attack_cooldowns.get(SAM_LA, 0.0)) == 0.0 and _missiles().is_empty())
+
+	# 4. Khi đánh chiêu tấn công có sát thương (như Âm Phong Thực Cốt 353 / U Hồn Phệ Ảnh 1067) -> CÓ nổ skill 180
+	var triggered := false
+	for i in 100:
+		ctl.trigger_auto_attack_skills(me, enemy, {"id": 353, "has_damage": true})
+		if float(ctl._auto_attack_cooldowns.get(SAM_LA, 0.0)) > 0.0:
+			triggered = true
+			break
+	check("Chiêu tấn công thực sự (Âm Phong Thực Cốt) -> CÓ nổ skill 180", triggered)
+
 	me.queue_free()
 	enemy.queue_free()
 	await get_tree().process_frame

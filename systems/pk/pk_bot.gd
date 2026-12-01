@@ -29,7 +29,10 @@ var max_mana := 1.0
 var mana := 1.0
 var camp: int = Camp.Type.FREE
 ## Luôn là địch của người chơi (CombatTargeting) — chiêu của người chơi trúng bot, bùa/buff của bot nhắm người chơi.
-var pk_enemy := true
+var pk_enemy := true:
+	set(v):
+		pk_enemy = v
+		_update_bar()
 ## Chiêu của bot gây sát thương nhóm này (VltkSkillRunner đọc thuộc tính này).
 var cast_target_group: StringName = &"player"
 ## false = đứng yên không đánh (đếm ngược trước trận / trận đã xong).
@@ -116,7 +119,7 @@ func _apply_look() -> void:
 	var final_gender: String = str(look.get("gender", gender))
 	avatar.voice_gender = final_gender
 	avatar.set_gender(final_gender)
-	avatar.set_appearance(look["helm"], look["armor"], look["weapon"], look["horse"])
+	avatar.set_appearance(look["helm"], look["armor"], look["weapon"], look["horse"], int(look.get("mantle", -1)))
 	if look.has("modulate"):
 		avatar.modulate = look["modulate"]
 	else:
@@ -150,8 +153,11 @@ func set_name_color(col: Color, prefix: String = "") -> void:
 
 func _update_bar() -> void:
 	if _health_bar:
-		_health_bar.set_max_health(max_health)
-		_health_bar.set_health(health)
+		# Khi ở trạng thái chiến đấu / đánh nhau được (pk_enemy), không được thấy máu đối phương
+		_health_bar.visible = not pk_enemy
+		if _health_bar.visible:
+			_health_bar.set_max_health(max_health)
+			_health_bar.set_health(health)
 
 func _refresh_stats() -> void:
 	var ratio := health / max_health if max_health > 0.0 else 1.0

@@ -212,6 +212,7 @@ static func open_guide(host: Node, ev: Dictionary) -> SocialWindow:
 
 	box.add_child(SocialUi.kv("📅 Thời gian:", "%s — %s" % [SeasonalEvents.format_date(per["start"]), SeasonalEvents.format_date(per["end"])], GameUi.GOLD))
 	box.add_child(_wrap_label(str(ev.get("desc", "")), SocialUi.TEXT, 13))
+	EventGuide.add_sections(box, EventGuide.guide_of(EventGuide.SEASONAL_KEY))   ## Điều kiện / Quy tắc / Cách chơi chung
 	box.add_child(_wrap_label("Cách ép: bấm \"Chế tạo\", kéo (hoặc bấm) nguyên liệu từ hành trang sang ô bên phải và nhập số lượng. Hệ thống tự tính số lần ép, phần dư giữ lại hành trang; thành phẩm vào hành trang (đầy thì vào rương). Ép thất bại vẫn mất nguyên liệu.", SocialUi.SUBTITLE, 12))
 
 	var sec := SocialUi.section("Công thức ép")

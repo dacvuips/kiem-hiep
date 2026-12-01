@@ -25,6 +25,10 @@ func _ready() -> void:
 	player.global_position = Vector2.ZERO
 	await get_tree().process_frame
 	await test_targeting(player, profile)
+	await test_melee_attack(player, profile)
+	await test_anchor_chase(player, profile)
+	await test_rest_no_mana(player, profile)
+	await test_auto_return(player, profile)
 	await test_loot(player, profile)
 	await test_team_only_when_running(player, profile)
 	await test_window(profile)
@@ -97,6 +101,12 @@ func test_targeting(player: Node2D, profile: PlayerProfile) -> void:
 	s.anchor = Vector2(400, 30)
 	s.anchor_radius = 100
 	check("đánh quanh điểm chỉ đánh trong vùng", auto._find_target(s, false) == far)
+	var feet_at_spawn := player.global_position + Vector2(0, VltkWorld.FEET_OFFSET)
+	check("player ở (0,0) ngoài vùng anchor", auto._is_outside_zone(feet_at_spawn, s))
+	auto.tick(0.16, true)
+	check("player ở ngoài vùng anchor không nhắm mục tiêu bừa", auto.target == null)
+	var feet_at_anchor := s.anchor
+	check("player ở anchor trong vùng", not auto._is_outside_zone(feet_at_anchor, s))
 	s.anchor_on = false
 	player.is_auto_mode = false
 	await get_tree().physics_frame
@@ -121,6 +131,181 @@ func test_targeting(player: Node2D, profile: PlayerProfile) -> void:
 	s.approach = 200
 	var stop_d := auto._stop_distance(s)
 	check("tính cự ly tiếp cận hợp lệ", stop_d > 0.0 and stop_d <= 200.0)
+
+func test_melee_attack(player: Node2D, profile: PlayerProfile) -> void:
+	for i in 90:
+		if not player.is_casting and not player.is_attacking:
+			break
+		await get_tree().physics_frame
+	var tvb := SectRegistry.get_by_id("thien_vuong_bang")
+	var old_sect := profile.sect_id
+	var old_main := profile.main_skill_id
+	if tvb != null:
+		profile.set_sect(tvb)
+		player.skill_controller.setup(tvb)
+		profile.main_skill_id = ""
+	var enemy := VltkMonster.spawn(self, 1, 1, player.global_position + Vector2(0, VltkWorld.FEET_OFFSET), false)
+	if enemy == null:
+		check("spawn VltkMonster cho test cận chiến", false)
+		return
+	var cast_count := [0]
+	var on_cast := func(_id: String) -> void: cast_count[0] += 1
+	player.skill_controller.skill_cast.connect(on_cast)
+	player.is_auto_mode = true
+	for i in 30:
+		await get_tree().physics_frame
+		if cast_count[0] > 0:
+			break
+	player.is_auto_mode = false
+	player.skill_controller.skill_cast.disconnect(on_cast)
+	check("auto tự đánh quái bằng chiêu cận chiến tầm ngắn", cast_count[0] > 0)
+	enemy.queue_free()
+	var restore_sect := SectRegistry.get_by_id(old_sect)
+	profile.sect_id = old_sect
+	profile.main_skill_id = old_main
+	player.skill_controller.setup(restore_sect)
+	await get_tree().process_frame
+
+## Đánh quanh điểm: quái trong vùng nhưng ngoài tầm đòn -> phải đuổi tới và đánh (trước đây vừa rời điểm > 80px là bỏ mục tiêu,
+## chạy về điểm rồi lại chọn chính nó -> đi qua đi lại không bao giờ ra chiêu). Điểm lưu ở bản đồ khác thì bỏ qua, vẫn đánh.
+func test_anchor_chase(player: Node2D, profile: PlayerProfile) -> void:
+	for case in [["đánh quanh điểm: đuổi quái trong vùng và đánh", ""], ["điểm lưu ở bản đồ khác: bỏ qua điểm, vẫn đánh", "map_khac"]]:
+		for i in 90:
+			if not player.is_casting and not player.is_attacking:
+				break
+			await get_tree().physics_frame
+		profile.auto_presets[0] = AutoSettings.new()
+		var s := profile.get_auto_settings()
+		player.global_position = Vector2.ZERO
+		player.stop_walking()
+		s.anchor_on = true
+		s.has_anchor = true
+		s.anchor_map = case[1]
+		s.anchor = Vector2(0, VltkWorld.FEET_OFFSET) if case[1] == "" else Vector2(5000, 5000)
+		var enemy := VltkMonster.spawn(self, 1, 1, Vector2(300, VltkWorld.FEET_OFFSET), false)
+		var n := [0]
+		var on_cast := func(_id: String) -> void: n[0] += 1
+		player.skill_controller.skill_cast.connect(on_cast)
+		player.is_auto_mode = true
+		for i in 300:
+			await get_tree().physics_frame
+			if n[0] > 0:
+				break
+		player.is_auto_mode = false
+		player.skill_controller.skill_cast.disconnect(on_cast)
+		check(case[0], n[0] > 0)
+		if is_instance_valid(enemy):
+			enemy.queue_free()
+		await get_tree().physics_frame
+	profile.auto_presets[0] = AutoSettings.new()
+
+## Hết nội lực, không có bình nội lực, quanh mình không có địch -> ngồi thiền (hồi cả nội lực), không đứng bấm chiêu mãi.
+func test_rest_no_mana(player: Node2D, profile: PlayerProfile) -> void:
+	for i in 90:
+		if not player.is_casting and not player.is_attacking:
+			break
+		await get_tree().physics_frame
+	var old_sect := profile.sect_id
+	var old_mode := GameManager.game_mode
+	GameManager.game_mode = GameManager.GameMode.MAIN_MAP   ## Vượt Ải offline miễn nội lực -> thử ở bản đồ chính
+	var nm := SectRegistry.get_by_id("nga_mi")
+	profile.set_sect(nm)
+	player.skill_controller.setup(nm)
+	profile.auto_presets[0] = AutoSettings.new()
+	var s := profile.get_auto_settings()
+	s.attack_skills[0] = "nga_mi_phieu_tuyet_xuyen_van"     ## chiêu đánh tốn nội lực, không hạn chế vũ khí
+	var skill: SkillDefinition = player.auto._attack_skill(s)
+	check("chiêu tốn nội lực được chọn", skill != null and skill.id == "nga_mi_phieu_tuyet_xuyen_van")
+	var old_mana: float = player.mana
+	player.mana = 0.0
+	check("báo thiếu nội lực", player.skill_controller.get_resource_shortage(skill, player) != "")
+	player.is_auto_mode = true
+	for i in 20:
+		await get_tree().physics_frame
+	check("hết nội lực, không có địch: ngồi thiền", player.is_sitting())
+	player.is_auto_mode = false
+	await get_tree().physics_frame
+	if player.is_sitting():
+		player.toggle_sit()
+	player.mana = old_mana
+	GameManager.game_mode = old_mode
+	profile.auto_presets[0] = AutoSettings.new()
+	var back := SectRegistry.get_by_id(old_sect)
+	profile.set_sect(back)
+	player.skill_controller.setup(back)
+	await get_tree().process_frame
+
+## Vòng Thổ Địa Phù -> quay lại (AutoReturn): vé ghi đúng map/phòng/toạ độ, map PK không quay lại, ở lại thành khi vẫn hết bình,
+## vào lại đúng bản đồ thì tự bật auto + đi về toạ độ cũ, sang bản đồ khác thì bỏ vé.
+func test_auto_return(player: Node2D, profile: PlayerProfile) -> void:
+	var old_fm: Dictionary = GameManager.field_map
+	var old_stage = GameManager.current_stage
+	var old_world := VltkWorld.current
+	GameManager.current_stage = null
+	profile.auto_presets[0] = AutoSettings.new()
+	var s := profile.get_auto_settings()
+	var m: Dictionary = MapCatalog.in_tier(1)[0] if not MapCatalog.in_tier(1).is_empty() else {"id": 1, "name": "Thử", "dir": "res://x", "level": 1}
+	var fm: Dictionary = m.duplicate(true)
+	fm["field"] = {"server": {"host": "h"}, "action": {"op": "create", "map_id": int(m["id"]), "tier": 0, "stars": 0, "password": "abc"}}
+	GameManager.field_map = fm
+	check("map luyện công quay lại được", AutoReturn.can_return_here())
+	var tk := AutoReturn.make_ticket(s, profile, Vector2(120, 340))
+	check("vé: đúng bản đồ, bỏ khoá field, giữ mật khẩu + toạ độ đứng", int(tk.get("map_id", 0)) == int(m["id"])
+			and not (tk["entry"] as Dictionary).has("field") and str(tk["password"]) == "abc" and tk["feet"] == [120.0, 340.0]
+			and bool(tk["online_room"]) and not bool(tk["train"]))
+	s.anchor_on = true
+	s.has_anchor = true
+	s.anchor = Vector2(500, 600)
+	tk = AutoReturn.make_ticket(s, profile, Vector2(120, 340))
+	check("vé: bật Đánh quanh điểm thì về đúng điểm đã lưu", tk["feet"] == [500.0, 600.0])
+	s.anchor_on = false
+	var pk_fm := fm.duplicate(true)
+	pk_fm["pk"] = {"mode": 1}
+	GameManager.field_map = pk_fm
+	check("map PK không quay lại", not AutoReturn.can_return_here())
+	s.train_map = str(m["id"])
+	tk = AutoReturn.make_ticket(s, profile, Vector2.ZERO)
+	check("không quay lại điểm cũ được -> Bản đồ luyện công", bool(tk.get("train", false)) and int(tk["map_id"]) == int(m["id"]))
+	s.train_map = ""
+	check("không điểm cũ, không bản đồ luyện công -> ở lại thành", AutoReturn.make_ticket(s, profile, Vector2.ZERO).is_empty())
+	## Ở lại thành khi vẫn hết bình (chưa có Hậu cần): không quay lại để phù tiếp
+	AutoReturn.ticket = {"state": AutoReturn.STATE_TOWN, "reason": "Hết bình sinh lực"}
+	var had: Array = profile.inventory.duplicate()
+	profile.inventory = profile.inventory.filter(func(it: ItemInstance) -> bool: return not PotionEffect.heals(it))
+	check("vẫn hết bình sinh lực -> ở lại thành", AutoReturn.stay_reason(s, profile) == "Hết bình sinh lực")
+	AutoReturn.ticket["reason"] = "Hành trang đầy"
+	check("túi còn chỗ -> quay lại được", AutoReturn.stay_reason(s, profile) == "")
+	profile.inventory = had
+	## Không có phù trong túi: go_to_town báo false (auto dừng tại chỗ như cũ)
+	var no_tdp: Array = profile.inventory.filter(func(it: ItemInstance) -> bool: return not ItemConsumer.is_town_portal(it))
+	var keep_inv: Array = profile.inventory.duplicate()
+	profile.inventory = no_tdp
+	GameManager.field_map = fm
+	check("không có Thổ Địa Phù -> không về thành", not AutoReturn.go_to_town(player, s, Vector2.ZERO, "x"))
+	profile.inventory = keep_inv
+	## Tới nơi: đúng bản đồ của vé -> bật auto + đi về toạ độ cũ
+	var w := VltkWorld.new()
+	w.map_dir = "res://world/maps/map_thu"
+	VltkWorld.current = w
+	player.is_auto_mode = false
+	await get_tree().physics_frame
+	AutoReturn.ticket = {"state": AutoReturn.STATE_ARRIVING, "dir": "res://world/maps/map_thu", "feet": [300.0, 30.0]}
+	AutoReturn._arrive_seen_ms = Time.get_ticks_msec() - 5000
+	player.auto.tick(0.016, false)
+	check("tới đúng bản đồ: tự bật lại auto", player.is_auto_mode and AutoReturn.ticket.is_empty())
+	check("tới đúng bản đồ: đi về toạ độ cũ", player.auto._return_feet == Vector2(300, 30))
+	player.is_auto_mode = false
+	await get_tree().physics_frame
+	player.auto._return_feet = Vector2.INF
+	player.stop_walking()
+	AutoReturn.ticket = {"state": AutoReturn.STATE_ARRIVING, "dir": "res://world/maps/map_khac", "feet": [1.0, 1.0]}
+	player.auto.tick(0.016, false)
+	check("sang bản đồ khác: bỏ vé, không bật auto", not player.is_auto_mode and AutoReturn.ticket.is_empty())
+	VltkWorld.current = old_world
+	w.free()
+	GameManager.field_map = old_fm
+	GameManager.current_stage = old_stage
+	profile.auto_presets[0] = AutoSettings.new()
 
 func test_loot(player: Node2D, profile: PlayerProfile) -> void:
 	var s := profile.get_auto_settings()

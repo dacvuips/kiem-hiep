@@ -52,12 +52,14 @@ var sects: Array = []                ## id môn phái
 
 # ---- Di chuyển ----
 var anchor_on := false               ## Đánh quanh điểm
-var anchor_radius := 1000
+var anchor_radius := 500
 var has_anchor := false
 var anchor := Vector2.ZERO           ## toạ độ chân (world) đã lưu
+var anchor_map := ""                 ## bản đồ của điểm đã lưu (map_dir) — sang bản đồ khác thì điểm không còn hiệu lực
 var route_on := false                ## Chạy toạ độ: đánh lần lượt từng điểm
 var route_radius := 500
 var route: Array = []                ## Array[Vector2] toạ độ chân
+var route_map := ""                  ## bản đồ của các toạ độ chạy
 var follow_leader_on := false        ## Theo sau đội trưởng
 var follow_leader_dist := 200
 var change_map_on_death := true
@@ -121,7 +123,7 @@ const _KEYS := ["hp_on", "hp_lv1", "hp_ms1", "hp_lv2", "hp_count2", "hp_ms2", "m
 	"tdp_bag_full", "use_double_exp", "use_skill_speed", "use_luck", "use_pk_clear", "use_tonic",
 	"attack_skills", "support_skills", "aura_skills", "scan_range", "approach", "target_players", "target_monsters",
 	"prefer_boss", "chase", "prefer_low_hp", "element_filter_on", "elements", "sect_filter_on", "sects",
-	"anchor_on", "anchor_radius", "has_anchor", "route_on", "route_radius", "follow_leader_on", "follow_leader_dist",
+	"anchor_on", "anchor_radius", "has_anchor", "anchor_map", "route_on", "route_map", "route_radius", "follow_leader_on", "follow_leader_dist",
 	"change_map_on_death", "change_map_deaths", "change_map_minutes",
 	"withdraw_money", "sell_junk", "store_equip", "repair_equip", "potion_buys", "buy_tuyco", "buy_tdp", "return_to_spot",
 	"train_map_on", "train_map", "report_tdp_on", "report_tdp_count", "report_tdp_minutes", "report_tdp_notify",
@@ -164,7 +166,22 @@ static func from_dict(d: Dictionary, base: AutoSettings = null) -> AutoSettings:
 	for p in d.get("route", []):
 		if p is Array and p.size() >= 2:
 			s.route.append(Vector2(float(p[0]), float(p[1])))
+	if s.anchor_radius > 800:
+		s.anchor_radius = 500
 	return s
+
+## Khoá bản đồ đang đứng (toạ độ chỉ có nghĩa trong đúng bản đồ đã lưu). "" = chưa có bản đồ (bài test).
+static func current_map_key() -> String:
+	return VltkWorld.current.map_dir if VltkWorld.current != null and is_instance_valid(VltkWorld.current) else ""
+
+## Đánh quanh điểm đang có hiệu lực: đã bật, đã lưu điểm và điểm thuộc bản đồ đang đứng (điểm lưu ở bản đồ khác thì bỏ qua —
+## không thì auto cứ chạy về 1 toạ độ không tồn tại / không tới được và không bao giờ đánh).
+func anchor_active() -> bool:
+	return anchor_on and has_anchor and anchor_map == current_map_key()
+
+## Chạy toạ độ đang có hiệu lực (có điểm và các điểm thuộc bản đồ đang đứng).
+func route_active() -> bool:
+	return route_on and not route.is_empty() and route_map == current_map_key()
 
 static func _merge_array(cur: Array, saved: Array) -> Array:
 	var out := saved.duplicate(true)

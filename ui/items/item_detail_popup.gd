@@ -60,6 +60,17 @@ func _ready() -> void:
 			queue_free())
 		%Actions.add_child(b)
 
+	## Nút "Cách dùng" (vật phẩm không phải trang bị): mở khung hướng dẫn ĐÈ lên, không đóng khung chi tiết.
+	if ItemUsageGuide.applies(_item):
+		var guide_b: Button = template.duplicate()
+		guide_b.visible = true
+		guide_b.name = "GuideButton"
+		guide_b.text = "Cách dùng"
+		guide_b.tooltip_text = "Xem hướng dẫn: vật phẩm dùng để làm gì, dùng thế nào, kết hợp với gì"
+		guide_b.pressed.connect(func() -> void:
+			ItemUsageGuidePopup.open(get_parent() if get_parent() != null else self, _item))
+		%Actions.add_child(guide_b)
+
 	## Nút gắn liên kết vật phẩm vào khung chat
 	if _item != null:
 		var chat_b: Button = template.duplicate()

@@ -449,8 +449,11 @@ var xu: int = 0
 var jade: int = 0
 
 ## ---- Xã hội: rương, khoá bảo vệ, lãnh đạo, bang hội, bày bán (logic ở systems/social/*) ----
-## Rương chứa đồ (REPOSITORY gốc): 1 rương chính 6 x 8 + tối đa 5 rương mở rộng (storage_extra = số đã mở); tiền gửi riêng.
-var storage := ItemContainer.new(6, 8, 1)
+## Rương chứa đồ (REPOSITORY gốc): 1 rương chính STORAGE_WIDTH × STORAGE_HEIGHT + tối đa 5 rương mở rộng (storage_extra = số đã
+## mở); tiền gửi riêng. Gốc 6 × 8 — game này nới ngang thành 10 (bằng hành trang), dọc giữ 8. Đồ cũ (cột 0-5) vẫn đúng chỗ.
+const STORAGE_WIDTH := 10
+const STORAGE_HEIGHT := 8
+var storage := ItemContainer.new(STORAGE_WIDTH, STORAGE_HEIGHT, 1)
 var storage_extra: int = 0
 var storage_gold: int = 0
 ## Khoá bảo vệ: mật khẩu 1-16 ký tự (chỉ lưu mã băm); đang khoá thì chặn mở bày bán/giao dịch/mua bán NPC/gửi tiền/vứt đồ.

@@ -170,7 +170,7 @@ func _mutate(c, op: String, a: Dictionary, req_id: String) -> void:
 			_reply(c, cached)   ## gửi lại (mạng lag / bấm 2 lần): đúng kết quả cũ, không làm lần hai
 		return
 	if not c.hub:
-		_done(c, op, req_id, "Hãy về Hub để giao dịch đấu giá.")
+		_done(c, op, req_id, "Hãy về Trang chính để giao dịch đấu giá.")
 		return
 	var why := _busy_reason(c)
 	if why != "":

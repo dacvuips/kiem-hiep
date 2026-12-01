@@ -20,6 +20,7 @@ var _player: Node
 var _skills: Array[SkillDefinition] = []
 var _scale := 1.0
 var _hover := -1
+var _press_idx := -1
 var _on_pick: Callable
 
 ## Mở bảng cho ô T (left = true) / P; `anchor` = khung ô (toạ độ màn hình) để bảng mọc lên từ góc dưới-phải của nó.
@@ -91,6 +92,16 @@ func _draw() -> void:
 			draw_string(font, r.position + Vector2(3, KEY_FONT * _scale * 0.9), key, HORIZONTAL_ALIGNMENT_LEFT, -1,
 					int(KEY_FONT * _scale * 0.8), KEY_COLOR)
 
+func _get_drag_data(at_position: Vector2) -> Variant:
+	var i := _index_at(at_position)
+	if i < 0 or i >= _skills.size():
+		return null
+	var s := _skills[i]
+	if s == null or not s.can_assign_to_hotbar():
+		return null
+	set_drag_preview(SkillBarUI.make_drag_preview(s))
+	return SkillBarUI.make_drag_data(s.id, SkillBarUI.FROM_BOOK)
+
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		var h := _index_at(event.position)
@@ -98,20 +109,27 @@ func _gui_input(event: InputEvent) -> void:
 			_hover = h
 			tooltip_text = _skills[h].skill_name if h >= 0 else ""
 			queue_redraw()
-	elif event is InputEventMouseButton and event.pressed:
-		accept_event()
+	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			var i := _index_at(event.position)
-			if i >= 0:
-				var s := _skills[i]
-				if _left:
-					WebMouseSkills.set_left(s)
-				else:
-					WebMouseSkills.set_right(_player, s)
-				if _on_pick.is_valid():
-					_on_pick.call()
-			close_current()
-		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			if event.pressed:
+				_press_idx = _index_at(event.position)
+			else:
+				var i := _index_at(event.position)
+				if i >= 0 and i == _press_idx:
+					var s := _skills[i]
+					if _left:
+						WebMouseSkills.set_left(s)
+					else:
+						WebMouseSkills.set_right(_player, s)
+					if _on_pick.is_valid():
+						_on_pick.call()
+					close_current()
+				elif _press_idx >= 0 and i < 0:
+					close_current()
+				_press_idx = -1
+			accept_event()
+		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+			accept_event()
 			close_current()
 
 ## Esc đóng; Q E R Y U H khi đang rê trên icon = gán phím tắt (bảng mở thì phím không đổi skill).

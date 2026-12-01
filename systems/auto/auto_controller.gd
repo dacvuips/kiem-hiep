@@ -60,6 +60,8 @@ var _potion_ready_ms := 0
 var _mp_potion_ready_ms := 0
 var _team_tick := 0.0
 var _team_skip := {}         ## eid -> hết bỏ qua lúc (ms)
+var _block_notice_ms := 0    ## lần báo "chiêu đánh không ra được" kế tiếp (ms)
+var _return_feet := Vector2.INF   ## toạ độ cũ cần đi về sau vòng phù về thành (INF = không)
 
 func _init(owner_player: Node2D) -> void:
 	player = owner_player
@@ -81,6 +83,12 @@ func tick(delta: float, on: bool) -> void:
 	if not on:
 		if running:
 			_stop()
+		## Vừa vào lại map sau vòng Thổ Địa Phù (AutoReturn): bật lại auto + đi về toạ độ cũ.
+		if not running and AutoReturn.ticket.has("state"):
+			var arrival := AutoReturn.take_arrival()
+			if not arrival.is_empty():
+				_return_feet = arrival.get("feet", Vector2.INF)
+				player.is_auto_mode = true
 		return
 	if not running:
 		_start()
@@ -114,6 +122,17 @@ func tick(delta: float, on: bool) -> void:
 	## Nhặt đồ TRƯỚC khi chọn quái mới: vừa hạ xong mục tiêu (hoặc đang đi nhặt) thì nhặt hết đồ hợp thiết lập trong tầm nhặt
 	## rồi mới đánh tiếp — không thì chỗ quái đông Auto luôn có mục tiêu mới và không bao giờ nhặt.
 	if (_loot != null or not _target_alive(target)) and _tick_loot(s):
+		_drop_target()
+		return
+	var feet: Vector2 = player.global_position + Vector2(0, VltkWorld.FEET_OFFSET)
+	## Vừa quay lại sau phù về thành: đi bộ về chỗ đứng cũ trước (không đường tới thì đánh tại chỗ).
+	if _return_feet != Vector2.INF:
+		if feet.distance_to(_return_feet) <= ARRIVE_DISTANCE * 2.0 or not _walk_to_point(_return_feet):
+			_return_feet = Vector2.INF
+		else:
+			_drop_target()
+			return
+	if _is_outside_zone(feet, s) and _move_to_zone(s):
 		_drop_target()
 		return
 	_update_target(s)
@@ -217,7 +236,9 @@ func _tick_recovery(s: AutoSettings) -> bool:
 	## Hết bình máu: còn trên Mức 2 thì đánh tiếp (đi đội máu hay tụt dưới Mức 1, dừng sớm vậy là đang đánh thì tắt); dưới Mức 2 mới phù.
 	elif s.tdp_no_hp_potion and s.hp_on and hp_pct < s.hp_lv2 and profile != null and not _has_potion(profile):
 		reason = "Hết bình sinh lực"
-	elif s.tdp_no_mp_potion and s.mp_on and ("mana" in player) and ("max_mana" in player) and profile != null and not _has_mp_potion(profile) and (player.mana / maxf(player.max_mana, 1.0) * 100.0 < s.mp_lv1):
+	## Hết bình nội lực: chỉ phù khi thật sự kẹt — không đủ nội lực ra chiêu đánh VÀ quanh mình có địch (không ngồi thiền được).
+	## Quanh mình yên thì ngồi thiền hồi nội lực (bên dưới) — trước đây cứ nội lực dưới Mức 1 là phù = TẮT auto.
+	elif s.tdp_no_mp_potion and s.mp_on and not _resting and profile != null and not _has_mp_potion(profile) 			and player.skill_controller.get_resource_shortage(_attack_skill(s), player) == "Không đủ nội lực!" 			and _find_target(s, true) != null:
 		reason = "Hết bình nội lực"
 	if reason != "":
 		_use_tdp(s, reason)
@@ -231,11 +252,15 @@ func _tick_recovery(s: AutoSettings) -> bool:
 		if not player.is_sitting():
 			_resting = false        ## bị đánh -> đã đứng dậy, đánh trả
 			return false
-		if hp_pct >= REST_UNTIL * 100.0:
+		if hp_pct >= REST_UNTIL * 100.0 and _mana_pct() >= REST_UNTIL * 100.0:
 			player.toggle_sit()
 			_resting = false
 		return true
-	if s.hp_on and hp_pct < s.hp_lv1 and profile != null and not _has_potion(profile) and _find_target(s, true) == null:
+	## Ngồi thiền (hồi cả máu lẫn nội lực) khi quanh mình không có địch: máu dưới Mức 1 mà hết bình, hoặc không đủ nội lực / sinh lực
+	## ra chiêu đánh mà không có bình nội lực để uống (trước đây auto đứng im bấm mãi, báo "Không đủ nội lực!" liên tục).
+	var low_hp: bool = s.hp_on and hp_pct < s.hp_lv1 and profile != null and not _has_potion(profile)
+	var out_of_power: bool = player.skill_controller.get_resource_shortage(_attack_skill(s), player) != "" 			and not (s.mp_on and profile != null and _has_mp_potion(profile))
+	if (low_hp or out_of_power) and _find_target(s, true) == null:
 		_drop_target()
 		if not player.is_sitting():
 			player.toggle_sit()
@@ -245,7 +270,6 @@ func _tick_recovery(s: AutoSettings) -> bool:
 
 ## Thuốc hồi sinh lực trong túi (như bấm "Dùng" ở Hành trang): máu dưới Mức 1 -> 1 bình mỗi hp_ms1 mili giây; dưới Mức 2 ->
 ## hp_count2 bình liền mỗi hp_ms2. true = đang dùng thuốc (vừa uống / đang chờ tới lượt uống tiếp), false = không còn thuốc.
-## Thuốc nội lực (Mức nội lực): game chưa có nội lực tiêu hao (PotionEffect bỏ qua manapotion_v) nên chưa dùng.
 func _try_potion(s: AutoSettings) -> bool:
 	if not s.hp_on:
 		return false
@@ -353,18 +377,25 @@ func _drink_one_mp(profile: PlayerProfile) -> bool:
 	PotionEffect.drink(player, item)
 	return true
 
-## Phù về thành. Chưa có vật phẩm Thổ Địa Phù / bản đồ thành thị: dừng auto tại chỗ + ghi chiến báo (an toàn hơn đứng chịu đòn).
+## Phù về thành: dùng Thổ Địa Phù thật trong hành trang (AutoReturn) — về Character Hub rồi tự quay lại điểm cũ / Bản đồ luyện
+## công. Không có phù trong túi: dừng auto tại chỗ + ghi chiến báo (an toàn hơn đứng chịu đòn).
 func _use_tdp(s: AutoSettings, reason: String) -> void:
 	var profile := GameManager.local_profile
-	player.notify("Phù về thành: %s" % reason)
 	if profile:
 		profile.add_auto_log("Dùng Thổ Địa Phù — %s" % reason, "tdp")
 		if s.report_tdp_on:
 			_report(profile, "tdp", s.report_tdp_count, s.report_tdp_minutes, s.report_tdp_notify,
 					"Phù về thành liên tiếp %d lần trong %d phút")
 		SaveManager.save_profile(profile)
+	var feet: Vector2 = player.global_position + Vector2(0, VltkWorld.FEET_OFFSET)
 	player.is_auto_mode = false
 	_stop()
+	if AutoReturn.go_to_town(player, s, feet, reason):
+		player.notify("Phù về thành: %s" % reason)
+		return
+	player.notify("Phù về thành: %s — không có Thổ Địa Phù trong hành trang, dừng auto" % reason)
+	if profile:
+		profile.add_auto_log("Không có Thổ Địa Phù — dừng auto tại chỗ", "tdp")
 
 func _lowest_durability_pct() -> float:
 	var profile := GameManager.local_profile
@@ -451,7 +482,7 @@ func _update_target(s: AutoSettings) -> void:
 		_drop_target()
 		target = best
 		if target != null:
-			player.stop_walking()   ## thôi đi tới toạ độ / đồ rơi, quay sang đánh
+			player.stop_walking()   ## thôi đi tới toạ độ / đồ rơi, quay sang đánh (_attack tự tìm đường tới mục tiêu)
 
 ## `threat_only` = chỉ hỏi "quanh đây có địch không" (khi định ngồi thiền) — bỏ qua bộ lọc vùng đánh.
 func _find_target(s: AutoSettings, threat_only: bool) -> Node2D:
@@ -461,13 +492,14 @@ func _find_target(s: AutoSettings, threat_only: bool) -> Node2D:
 	var scan_sq := float(s.scan_range) * s.scan_range
 	var main_radius: float = player.get_skill_radius(_attack_skill(s))
 	var chosen: Node2D = player.get_player_chosen_target()
+	var player_feet := VltkMath.ground_of(player)
 	for node in get_tree().get_nodes_in_group("enemies"):
 		var e := node as Node2D
 		if e == null or not _target_alive(e) or not _accepts(e, s):
 			continue
 		if int(_target_skip.get(e.get_instance_id(), 0)) > now:
 			continue
-		var d_sq := _logic_sq(e.global_position - player.global_position)
+		var d_sq := _logic_sq(VltkMath.ground_of(e) - player_feet)
 		if d_sq > scan_sq:
 			continue
 		if threat_only:
@@ -476,6 +508,8 @@ func _find_target(s: AutoSettings, threat_only: bool) -> Node2D:
 			continue
 		if not _in_zone(e, s):
 			continue
+		## Vùng đánh (_in_zone) đã giữ auto quanh điểm — trong vùng thì đánh con GẦN MÌNH nhất. (Lọc thêm "quái xa điểm hơn mình
+		## thì bỏ" làm auto vừa đuổi ra khỏi điểm là bỏ mục tiêu, chạy về điểm rồi lại chọn chính con đó -> đi qua đi lại không đánh.)
 		var score := d_sq
 		if s.prefer_low_hp and "health" in e and "max_health" in e:
 			score += float(e.get("health")) / maxf(float(e.get("max_health")), 1.0) * 1e12
@@ -509,39 +543,74 @@ func _accepts(e: Variant, s: AutoSettings) -> bool:
 	return true
 
 ## Đánh quanh điểm / Chạy toạ độ: chỉ đánh địch trong vùng quanh điểm đó (không bị dụ chạy xa) — kiểm tra cả lúc chọn lẫn suốt lúc
-## đánh/đuổi (quái chạy ra ngoài vùng thì thôi). Ngoại lệ tự vệ: con đang nhắm vào mình và đã ở trong tầm đòn chính thì vẫn đánh trả.
+## đánh/đuổi (quái chạy ra ngoài vùng thì thôi). Ngoại lệ tự vệ: con đang nhắm vào mình và đã ở trong tầm đòn chính thì vẫn đánh trả
+## (không đứng chịu đòn ở mép vùng).
 func _in_zone(e: Variant, s: AutoSettings) -> bool:
 	if e == null or not is_instance_valid(e) or not (e is Node2D):
 		return false
 	var node := e as Node2D
-	if not _point_in_zone(node.global_position + Vector2(0, VltkWorld.FEET_OFFSET), s):
-		return node.has_method("is_engaging") and node.is_engaging(player) and _logic_dist(node) <= player.get_skill_radius(_attack_skill(s))
-	return true
+	if _point_in_zone(node.global_position + Vector2(0, VltkWorld.FEET_OFFSET), s):
+		return true
+	return node.has_method("is_engaging") and node.is_engaging(player) and _logic_dist(node) <= player.get_skill_radius(_attack_skill(s))
+
+## Nhân vật đang đứng NGOÀI bán kính vùng đánh (chỗ xuất phát xa, bị đẩy/đuổi ra xa): quay lại vùng trước khi đánh quái mới.
+## Trong vùng thì đánh luôn — về đúng điểm lúc rảnh do _idle_move lo (bắt về sát điểm trước mỗi con làm auto chỉ đi qua đi lại).
+func _is_outside_zone(feet: Vector2, s: AutoSettings) -> bool:
+	if not s.route_active() and not s.anchor_active():
+		return false
+	return not _point_in_zone(feet, s)
+
+## Đi về vùng đánh. false = không có đường tới điểm đó -> không chặn auto (đánh tại chỗ còn hơn đứng im mãi).
+func _move_to_zone(s: AutoSettings) -> bool:
+	var dest: Vector2 = s.anchor
+	if s.route_active():
+		dest = s.route[_route_index % s.route.size()]
+	return _walk_to_point(dest)
+
+## Đi tới điểm chân `dest` theo lộ trình (không tìm lại đường mỗi lượt nếu đang đi đúng tới đó). false = không có đường.
+func _walk_to_point(dest: Vector2) -> bool:
+	var goal: Vector2 = player.get("_route_goal") if "_route_goal" in player else Vector2.INF
+	if player.is_moving_to_target() and goal != Vector2.INF and goal.distance_to(dest) <= ARRIVE_DISTANCE:
+		return true
+	return player.walk_to_feet(dest)
 
 ## Toạ độ chân `feet` có nằm trong vùng đánh (điểm Chạy toạ độ đang tới / điểm Đánh quanh điểm) không; không bật vùng nào = luôn có.
 func _point_in_zone(feet: Vector2, s: AutoSettings) -> bool:
-	if s.route_on and not s.route.is_empty():
+	if s.route_active():
 		var p: Vector2 = s.route[_route_index % s.route.size()]
 		return _logic_sq(feet - p) <= float(s.route_radius) * s.route_radius
-	if s.anchor_on and s.has_anchor:
+	if s.anchor_active():
 		return _logic_sq(feet - s.anchor) <= float(s.anchor_radius) * s.anchor_radius
 	return true
 
 func _attack(s: AutoSettings) -> void:
 	if not _target_alive(target):
 		_drop_target()
+		_idle_move(s, 0.0)
+		return
+	if not _in_zone(target, s):
+		_drop_target()
+		_idle_move(s, 0.0)
 		return
 	var skill := _attack_skill(s)
+	if _attack_blocked(skill):
+		return
 	var radius: float = player.get_skill_radius(skill)
 	var stop_dist := _stop_distance(s)
 	var dist := _logic_dist(target)
-	## Đã tới cự ly tiếp cận (hoặc trong tầm đánh nếu không bật truy đuổi) -> dừng chạy và ra chiêu
-	if dist <= stop_dist or (dist <= radius and not s.chase):
+	var is_melee := skill != null and skill.vltk_skill_id > 0 \
+			and VltkSkillRunner.is_melee_supported(VltkSkillData.skill(skill.vltk_skill_id, 1))
+	var in_range: bool = dist <= stop_dist \
+			or (dist <= radius and (not s.chase or not _chasing or not bool(player.is_moving_to_target()) or is_melee)) \
+			or (_chasing and not bool(player.is_moving_to_target()) and dist <= radius * 1.5)
+	## Đã tới cự ly tiếp cận (hoặc trong tầm đánh khi dừng/cận chiến) -> dừng chạy và ra chiêu
+	if in_range:
 		if _chasing and player.is_moving_to_target():
 			player.stop_walking()
 		_chasing = false
 		_chase_time = 0.0
 		if not _busy() and player.skill_controller.try_cast_loop(skill, player, target):
+			player.update_facing(target.global_position - player.global_position)
 			player.play_cast()
 			_check_damage()
 		return
@@ -596,6 +665,26 @@ func _attack_skill(s: AutoSettings) -> SkillDefinition:
 		if player.skill_controller.get_cooldown_ratio(skill.id) <= 0.0:
 			return skill
 	return first if first != null else player.skill_controller.get_main_skill()
+
+## Chiêu đánh không ra được vì ngựa / vũ khí (HorseLimit / EqtLimit gốc) hoặc chưa có chiêu nào: trước đây auto cứ bấm mỗi lượt,
+## hiện thông báo liên tục mà không bao giờ đánh. Đang cưỡi ngựa mà chiêu cấm cưỡi -> tự xuống ngựa; lỗi khác báo thưa (5 giây/lần).
+func _attack_blocked(skill: SkillDefinition) -> bool:
+	var reason := "Chưa có chiêu đánh — đặt ô Tấn công trong thiết lập auto"
+	if skill != null:
+		reason = player.skill_controller.get_cast_block_reason(skill, player)
+		if reason == "":
+			reason = player.skill_controller.get_resource_shortage(skill, player)
+	if reason == "":
+		return false
+	if skill != null and skill.horse_limit == 1 and player.has_method("is_riding") and player.is_riding() \
+			and player.has_method("toggle_ride") and not _busy():
+		player.toggle_ride()
+		return true
+	var now := Time.get_ticks_msec()
+	if now >= _block_notice_ms:
+		_block_notice_ms = now + 5000
+		player.notify("Auto: " + reason)
+	return true
 
 func _stop_distance(s: AutoSettings) -> float:
 	return minf(float(s.approach), player.get_skill_radius(_attack_skill(s)) * CHASE_STOP_RATIO)
@@ -674,7 +763,7 @@ func _idle_move(s: AutoSettings, delta: float) -> void:
 	if player.is_moving_to_target():
 		return
 	var feet: Vector2 = player.global_position + Vector2(0, VltkWorld.FEET_OFFSET)
-	if s.route_on and not s.route.is_empty():
+	if s.route_active():
 		_route_index %= s.route.size()
 		var p: Vector2 = s.route[_route_index]
 		if feet.distance_to(p) > ARRIVE_DISTANCE:
@@ -687,7 +776,7 @@ func _idle_move(s: AutoSettings, delta: float) -> void:
 			_route_idle = 0.0
 			_route_index += 1
 		return
-	if s.anchor_on and s.has_anchor and feet.distance_to(s.anchor) > ARRIVE_DISTANCE:
+	if s.anchor_active() and feet.distance_to(s.anchor) > ARRIVE_DISTANCE:
 		player.walk_to_feet(s.anchor)
 
 ## Theo sau đội trưởng: tìm node người chơi (nhóm "followable") trùng tên đội trưởng — offline đội trưởng là người giả lập nên không có.
@@ -774,7 +863,14 @@ func _usable(id: String) -> SkillDefinition:
 		return null
 	var controller: SectSkillController = player.skill_controller
 	var skill := controller.get_skill(id)
-	return skill if skill != null and controller.is_skill_usable(skill) else null
+	if skill == null or not controller.is_skill_usable(skill):
+		return null
+	return skill if controller.get_cast_block_reason(skill, player) == "" else null
+
+func _mana_pct() -> float:
+	if not ("mana" in player) or not ("max_mana" in player):
+		return 100.0
+	return player.mana / maxf(player.max_mana, 1.0) * 100.0
 
 func _busy() -> bool:
 	return player.is_attacking or player.is_casting or not player.can_cast() or player.status_controller.is_stunned
@@ -798,4 +894,4 @@ func _logic_dist(e: Variant) -> float:
 	if e == null or not is_instance_valid(e) or not (e is Node2D):
 		return INF
 	var node := e as Node2D
-	return _logic_len(node.global_position - player.global_position)
+	return _logic_len(VltkMath.ground_of(node) - VltkMath.ground_of(player))

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import gzip
 import hashlib
 import json
 import os
@@ -42,8 +43,23 @@ PACKS: list[tuple[str, str, list[str]]] = [
 ]
 # Không thuộc gói nào (khớp exclude_filter của preset "Client Core").
 NOT_SHIPPED = {".git", ".godot", "android", "launcher", "server", "tools", "tests", "docs", "build",
-               "placeholder_do_not_ship"}
+               "placeholder_do_not_ship", "scratch", "scratch_fx", "tmp_test", "download"}
 IGNORED_SUFFIXES = (".tmp", ".stackdump")
+# Json lớn: gói core chỉ mang bản .json.gz (game đọc qua JsonFile — systems/json_file.gd). Bản .json gốc nằm trong
+# exclude_filter của preset "Client Core"; .gz chỉ tồn tại trong lúc xuất core (tạo ngay trước, xoá ngay sau) để repo
+# và editor không bao giờ có bản .gz cũ hơn .json. Thêm file vào đây thì thêm cả vào exclude_filter của "Client Core".
+GZ_JSON = [
+    "data/items/gold_equipment.json",
+    "data/items/misc_items.json",
+    "data/monsters/npc_levels.json",
+    "data/monsters/monsters.json",
+    "data/monsters/resources.json",
+    "data/monsters/anims.json",
+    "data/skill_fx/skills.json",
+    "data/skill_fx/missiles.json",
+    "data/avatar/male.json",
+    "data/avatar/female.json",
+]
 
 
 # Băm lại 1 GB nguồn mỗi lần mất vài phút -> nhớ sha theo (kích thước, mtime) ở build/client_hash_cache.json.
@@ -119,6 +135,20 @@ def godot_version(godot: str) -> str:
     if not m:
         sys.exit(f"Không đọc được phiên bản Godot: {v!r}")
     return ".".join(x for x in m.groups() if x is not None)
+
+
+def write_gz_json() -> list[Path]:
+    made: list[Path] = []
+    for rel in GZ_JSON:
+        src = ROOT / rel
+        if not src.is_file():
+            sys.exit(f"GZ_JSON: thiếu {rel}")
+        dst = src.with_name(src.name + ".gz")
+        with open(src, "rb") as fi, open(dst, "wb") as fo:
+            with gzip.GzipFile(fileobj=fo, mode="wb", compresslevel=9, mtime=0, filename="") as gz:
+                shutil.copyfileobj(fi, gz)
+        made.append(dst)
+    return made
 
 
 def export_pack(godot: str, preset: str, dest: Path) -> None:
@@ -210,7 +240,12 @@ def main() -> None:
                 packs.append(old_packs[name])
                 continue
             dest = tmp_dir / f"{name}.pck"
-            export_pack(args.godot, preset, dest)
+            gz_made = write_gz_json() if name == "core" else []
+            try:
+                export_pack(args.godot, preset, dest)
+            finally:
+                for f in gz_made:
+                    f.unlink(missing_ok=True)
             sha = file_sha256(dest)
             file = f"{name}-{sha[:12]}.pck"
             shutil.move(str(dest), files_dir / file)

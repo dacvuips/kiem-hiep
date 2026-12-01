@@ -180,7 +180,7 @@ func _build_recovery() -> void:
 	grid.add_child(_num("mp_lv2", 1, 99))
 	grid.add_child(_num("mp_count2", 1, 10))
 	grid.add_child(_num("mp_ms2", 100, 10000, 100))
-	_note("Chưa có bình thuốc trong game: máu dưới Mức 1 thì auto ngồi thiền hồi máu khi quanh mình không có địch.")
+	_note("Máu dưới Mức 1: uống bình sinh lực trong hành trang. Hết bình (hoặc không đủ nội lực ra chiêu mà không có bình nội lực) thì ngồi thiền hồi máu + nội lực khi quanh mình không có địch.")
 
 	_header("Dùng Thổ Địa Phù Khi")
 	var g2 := _grid(3)
@@ -188,7 +188,7 @@ func _build_recovery() -> void:
 	g2.add_child(_check("Hành trang đầy", "tdp_bag_full"))
 	g2.add_child(_row([_check("Độ bền thấp", "tdp_low_dura_on"), _num("tdp_low_dura", 1, 99)]))
 	g2.add_child(_check("Hết bình nội lực", "tdp_no_mp_potion"))
-	_note("Chưa có Thổ Địa Phù / thành thị: gặp các điều kiện trên auto sẽ dừng tại chỗ và ghi chiến báo.")
+	_note("Chưa có Thổ Địa Phù / thành thị: gặp các điều kiện trên auto sẽ dừng tại chỗ và ghi chiến báo. Hết bình nội lực: quanh mình yên thì ngồi thiền hồi, chỉ dừng khi không đủ nội lực ra chiêu mà đang có địch.")
 
 	_header("Vật phẩm hỗ trợ")
 	var g3 := _grid(3)
@@ -197,6 +197,7 @@ func _build_recovery() -> void:
 	g3.add_child(_check("Tăng cường May Mắn", "use_luck"))
 	g3.add_child(_check("Tẩy trị PK", "use_pk_clear"))
 	g3.add_child(_check("Dùng thuốc bổ trợ", "use_tonic"))
+	_note("Vật phẩm hỗ trợ: chưa tự dùng — các ô này được lưu sẵn để dùng khi có hệ thống.")
 
 # ------------------------------------------------------------------ 2. Tấn công
 
@@ -518,16 +519,29 @@ func _find_skill(id: String) -> SkillDefinition:
 
 func _build_movement() -> void:
 	var anchor_label := SocialUi.label(_anchor_text(), SocialUi.MUTED, 13)
+	var anchor_cb := _check("Đánh quanh điểm", "anchor_on")
+	var anchor_radius_spin := _num("anchor_radius", 100, 800, 50)
 	var save_anchor := SocialUi.small_button(tr("Lưu toạ độ"))
 	save_anchor.pressed.connect(func() -> void:
 		var feet: Variant = _player_feet()
 		if feet == null:
 			return
 		_s.anchor = feet
+		_s.anchor_map = AutoSettings.current_map_key()
 		_s.has_anchor = true
-		_changed()
-		anchor_label.text = _anchor_text())
-	_content.add_child(_row([_check("Đánh quanh điểm", "anchor_on"), _num("anchor_radius", 100, 5000, 50), save_anchor, anchor_label]))
+		_s.anchor_on = true
+		if _s.anchor_radius > 800:
+			_s.anchor_radius = 500
+			anchor_radius_spin.value = 500
+		anchor_cb.button_pressed = true
+		_save()
+		anchor_label.text = _anchor_text()
+		var p := _player()
+		if p != null and p.has_method("notify"):
+			p.notify("Đã lưu toạ độ đánh: %s" % AutoSettings.coord_text(feet))
+		if p != null and p.get("is_auto_mode") and p.auto:
+			p.auto._drop_target())
+	_content.add_child(_row([anchor_cb, anchor_radius_spin, save_anchor, anchor_label]))
 	_content.add_child(_row([_check("Chạy toạ độ", "route_on"), _num("route_radius", 100, 5000, 50),
 		SocialUi.label("      ", SocialUi.TEXT), _check("Theo sau đội trưởng", "follow_leader_on"), _num("follow_leader_dist", 50, 2000, 10)]))
 	_content.add_child(_row([_check("Đổi bản đồ khi chết", "change_map_on_death"), _num("change_map_deaths", 1, 20),
@@ -552,6 +566,10 @@ func _build_movement() -> void:
 	add.pressed.connect(func() -> void:
 		var feet: Variant = _player_feet()
 		if feet != null:
+			var key := AutoSettings.current_map_key()
+			if _s.route_map != key:
+				_s.route.clear()       ## toạ độ cũ thuộc bản đồ khác: bắt đầu danh sách mới cho bản đồ này
+				_s.route_map = key
 			_s.route.append(feet)
 			_changed()
 			fill.call())
@@ -569,10 +587,14 @@ func _build_movement() -> void:
 		fill.call())
 	for b in [add, del, clear]:
 		col.add_child(b)
-	_note("Chạy toạ độ: đánh quái trong bán kính quanh từng toạ độ, hết quái thì sang toạ độ kế. Bản đồ hiện chỉ có 1 nên chưa đổi bản đồ khi chết, chỉ ghi chiến báo.")
+	_note("Chạy toạ độ: đánh quái trong bán kính quanh từng toạ độ, hết quái thì sang toạ độ kế. Toạ độ chỉ có hiệu lực ở bản đồ đã lưu. Đổi bản đồ khi chết: hiện chỉ ghi chiến báo, chưa tự đổi bản đồ.")
 
 func _anchor_text() -> String:
-	return ("%s: %s" % [tr("Điểm"), AutoSettings.coord_text(_s.anchor)]) if _s.has_anchor else tr("Chưa lưu điểm")
+	if not _s.has_anchor:
+		return tr("Chưa lưu điểm")
+	if _s.anchor_map != AutoSettings.current_map_key():
+		return tr("Điểm ở bản đồ khác — bấm Lưu toạ độ")
+	return "%s: %s" % [tr("Điểm"), AutoSettings.coord_text(_s.anchor)]
 
 func _player_feet() -> Variant:
 	var p := _player()
@@ -601,11 +623,8 @@ func _build_logistics() -> void:
 		left.add_child(_potion_row(i))
 	left.add_child(_row([_check("Mua Tuý Cơ Hồng Bao", "buy_tuyco"), _check("Mua TĐP", "buy_tdp")]))
 	left.add_child(_check("Quay lại điểm cũ", "return_to_spot"))
-	var map_edit := SocialUi.line_edit(tr("<Bản đồ luyện công>"))
-	map_edit.text = _s.train_map
-	map_edit.custom_minimum_size.x = 220
-	map_edit.text_changed.connect(func(t: String) -> void: _s.train_map = t)
-	left.add_child(_row([_check("", "train_map_on"), map_edit]))
+	left.add_child(_row([_check("", "train_map_on"), _train_map_option()]))
+	_note("Phù về thành: auto dùng Thổ Địa Phù trong hành trang, ở thành đếm ngược 5 giây (có nút Huỷ) rồi vào lại đúng bản đồ + phòng cũ và đi về chỗ đứng cũ. Không quay lại điểm cũ được thì vào Bản đồ luyện công.")
 
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 6)
@@ -622,6 +641,28 @@ func _build_logistics() -> void:
 	history.pressed.connect(_show_history)
 	right.add_child(history)
 	_note("Chưa có cửa hàng / thuốc / rương tự động: mục mua dược, bán, cất, sửa được lưu sẵn để dùng khi có hệ thống.")
+
+## Bản đồ luyện công: chọn trong các map Vượt Ải Thường đã mở theo cấp (lưu số map vào train_map).
+func _train_map_option() -> OptionButton:
+	var opt := OptionButton.new()
+	opt.focus_mode = Control.FOCUS_NONE
+	opt.custom_minimum_size.x = 260
+	opt.add_item(tr("<Bản đồ luyện công>"))
+	opt.set_item_metadata(0, "")
+	var profile := GameManager.local_profile
+	var max_tier: int = MapCatalog.TIER_COUNT if AccountApi.is_gm() or profile == null 			else mini(MapCatalog.unlocked_tier(profile.level), MapCatalog.TIER_COUNT)
+	for tier in range(1, max_tier + 1):
+		for m in MapCatalog.in_tier(tier):
+			if not MapCatalog.is_playable(m):
+				continue
+			opt.add_item("%dx · %s" % [tier, str(m.get("name", m.get("id")))])
+			opt.set_item_metadata(opt.item_count - 1, str(int(m["id"])))
+			if str(int(m["id"])) == _s.train_map.strip_edges():
+				opt.select(opt.item_count - 1)
+	opt.item_selected.connect(func(idx: int) -> void:
+		_s.train_map = str(opt.get_item_metadata(idx))
+		_changed())
+	return opt
 
 func _potion_row(i: int) -> HBoxContainer:
 	var entry: Array = _s.potion_buys[i]

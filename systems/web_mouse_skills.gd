@@ -166,3 +166,38 @@ static func apply_shortcut(index: int, player: Node) -> void:
 		set_left(skill)
 	else:
 		set_right(player, skill)
+
+## Skill gắn trên thanh số 1..9 của WebHudBar (index 0..8), lưu theo nhân vật.
+static func bar_skill_id(index: int) -> String:
+	if index < 0 or index >= 9:
+		return ""
+	return str(_config().get_value(_section(), "bar_%d" % index, ""))
+
+static func bar_skill(controller: SectSkillController, index: int) -> SkillDefinition:
+	return _find(controller, bar_skill_id(index))
+
+static func set_bar_skill(index: int, skill_id: String) -> void:
+	if index < 0 or index >= 9:
+		return
+	_config().set_value(_section(), "bar_%d" % index, skill_id)
+	_save()
+	if skill_id != "":
+		var p := GameManager.local_profile
+		if p != null and index < p.quick_items.size() and str(p.quick_items[index]) != "":
+			p.quick_items[index] = ""
+			SaveManager.save_profile(p)
+
+static func swap_bar_slots(from_idx: int, to_idx: int) -> void:
+	if from_idx < 0 or from_idx >= 9 or to_idx < 0 or to_idx >= 9 or from_idx == to_idx:
+		return
+	var a_skill := bar_skill_id(from_idx)
+	var b_skill := bar_skill_id(to_idx)
+	_config().set_value(_section(), "bar_%d" % from_idx, b_skill)
+	_config().set_value(_section(), "bar_%d" % to_idx, a_skill)
+	_save()
+	var p := GameManager.local_profile
+	if p != null and from_idx < p.quick_items.size() and to_idx < p.quick_items.size():
+		var tmp := str(p.quick_items[from_idx])
+		p.quick_items[from_idx] = str(p.quick_items[to_idx])
+		p.quick_items[to_idx] = tmp
+		SaveManager.save_profile(p)

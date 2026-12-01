@@ -22,7 +22,7 @@ static func get_for(gender_name: String) -> AvatarData:
 	if not _cache.has(gender_name):
 		var d := AvatarData.new()
 		d.gender = gender_name
-		var text := FileAccess.get_file_as_string(DATA_PATH % gender_name)
+		var text := JsonFile.read_text(DATA_PATH % gender_name)
 		d.data = JSON.parse_string(text) if text != "" else {}
 		if d.data.is_empty():
 			push_error("AvatarData: thiếu hoặc lỗi %s" % (DATA_PATH % gender_name))
@@ -139,6 +139,15 @@ func res_for_item(kind: String, particular: int, level: int) -> int:
 		var horses: Array = data.get("exported", {}).get("horse", [])
 		return horses[0] if not horses.is_empty() else -1
 	return default_res(group)
+
+## Phi phong -> mã hình (hàng bảng phi phong gốc) theo cấp món (item_res.mantle do importer chọn theo màu).
+## Cấp chưa có hình: lùi về cấp thấp hơn gần nhất đã xuất; không có gì -> -1 (không vẽ).
+func res_for_mantle(level: int) -> int:
+	var table: Dictionary = data.get("item_res", {}).get("mantle", {})
+	for lv in range(level, 0, -1):
+		if table.has(str(lv)) and is_exported("mantle", int(table[str(lv)])):
+			return int(table[str(lv)])
+	return -1
 
 ## Đồ HOÀNG KIM có hình riêng (GoldEquipRes, theo số hàng gốc) — -1 nếu không có / chưa xuất trong đợt hình
 ## (khi đó dùng res_for_item theo loại + cấp của chính món).

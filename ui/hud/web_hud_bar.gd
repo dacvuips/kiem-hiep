@@ -28,6 +28,7 @@ const ART_H := 97.0
 const ITEM_X := [136, 174, 212, 250, 288, 326, 366, 402, 440]
 const ITEM_Y := 719.0
 const SLOT_SIZE := 36.0
+const WEB_BAR_SLOT_BASE := 200
 const SKILL_POS := [Vector2(492, 697), Vector2(529, 697)]   ## [ImediaLeftSkill] / [ImediaRightSkill]
 const INPUT_BACK := Rect2(134, 688, 329, 28)
 const CHANNEL_BTN := Rect2(134, 687, 20, 20)
@@ -273,13 +274,15 @@ func _make_slot(i: int, pos: Vector2, side: float) -> void:
 	_counts.append(count)
 	b.button_down.connect(func() -> void: _item_down_at = QuickItemBar._now())
 	b.button_up.connect(_on_item_up.bind(i))
-	b.set_drag_forwarding(Callable(), func(at: Vector2, data: Variant) -> bool: return _items != null and _items._can_drop(at, data, i),
-			func(at: Vector2, data: Variant) -> void: _items._drop(at, data, i))
-	## Chuột phải = dùng (gốc KUiPlayerBar WND_N_RIGHT_CLICK_ITEM -> OnUseItem).
+	b.set_drag_forwarding(_get_bar_drag.bind(i), _can_drop_bar.bind(i), _drop_bar.bind(i))
+	## Chuột phải: gỡ skill nếu ô đang gắn skill; ngược lại dùng vật phẩm (gốc KUiPlayerBar).
 	b.gui_input.connect(func(e: InputEvent) -> void:
-		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_RIGHT and _items != null:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_RIGHT:
 			b.accept_event()
-			if _items._mid(i) != "":
+			if _bar_skill(i) != null:
+				WebMouseSkills.set_bar_skill(i, "")
+				_item_refresh = 0.0
+			elif _items != null and _items._mid(i) != "":
 				_items.use_slot(i))
 
 func _make_skill_slot(k: int, pos: Vector2, side: float) -> void:
@@ -297,15 +300,60 @@ func _make_skill_slot(k: int, pos: Vector2, side: float) -> void:
 			return
 		WebSkillPicker.open(get_parent(), _player, k == 0, b.get_global_rect(), ART_SCALE, Callable()))
 
-## Bấm trái ô vật phẩm: ô trống / giữ lâu = chọn vật phẩm cho ô (gốc: nhấc / đặt vật phẩm vào ô).
-func _on_item_up(i: int) -> void:
-	if _items == null:
-		return
-	_item_down_at = -1.0
-	_items._open_picker(i)
+func _bar_skill(i: int) -> SkillDefinition:
+	if _player == null or not is_instance_valid(_player) or not ("skill_controller" in _player):
+		return null
+	return WebMouseSkills.bar_skill(_player.skill_controller, i)
 
-## Phím 1..9 = dùng vật phẩm ô 1..9 (ShortcutUseItem); Q E R Y U H = phím tắt skill (ShortcutSkill 0..5) khi bảng chọn
-## đóng (bảng mở thì WebSkillPicker bắt phím để gán).
+func _cast_bar_skill(i: int) -> void:
+	var skill := _bar_skill(i)
+	if skill == null or _player == null or not is_instance_valid(_player):
+		return
+	var controller: SectSkillController = _player.skill_controller
+	if controller != null:
+		controller.try_cast_loop(skill, _player, _player.get_cast_target(skill))
+
+func _get_bar_drag(_at: Vector2, i: int) -> Variant:
+	var skill := _bar_skill(i)
+	if skill == null:
+		return null
+	_slots[i].set_drag_preview(SkillBarUI.make_drag_preview(skill))
+	return SkillBarUI.make_drag_data(skill.id, WEB_BAR_SLOT_BASE + i)
+
+func _can_drop_bar(at: Vector2, data: Variant, i: int) -> bool:
+	if data is Dictionary and data.get("type") == SkillBarUI.DRAG_TYPE:
+		var skill_id := str(data.get("skill_id", ""))
+		if skill_id == "" or _player == null or not is_instance_valid(_player) or not ("skill_controller" in _player):
+			return false
+		var skill := WebMouseSkills._find(_player.skill_controller, skill_id)
+		return skill != null and skill.can_assign_to_hotbar()
+	return _items != null and _items._can_drop(at, data, i)
+
+func _drop_bar(at: Vector2, data: Variant, i: int) -> void:
+	if data is Dictionary and data.get("type") == SkillBarUI.DRAG_TYPE:
+		var from_slot := int(data.get("from_slot", SkillBarUI.FROM_BOOK))
+		if from_slot >= WEB_BAR_SLOT_BASE and from_slot < WEB_BAR_SLOT_BASE + _slots.size():
+			var j := from_slot - WEB_BAR_SLOT_BASE
+			if j != i:
+				WebMouseSkills.swap_bar_slots(j, i)
+		else:
+			WebMouseSkills.set_bar_skill(i, str(data.get("skill_id", "")))
+		_item_refresh = 0.0
+	elif _items != null:
+		WebMouseSkills.set_bar_skill(i, "")
+		_items._drop(at, data, i)
+		_item_refresh = 0.0
+
+## Bấm trái ô 1..9: nếu đang gắn skill -> thi triển; ngược lại -> chọn vật phẩm cho ô.
+func _on_item_up(i: int) -> void:
+	_item_down_at = -1.0
+	if _bar_skill(i) != null:
+		_cast_bar_skill(i)
+		return
+	if _items != null:
+		_items._open_picker(i)
+
+## Phím 1..9 = thi triển skill hoặc dùng vật phẩm ô 1..9; Q E R Y U H = phím tắt skill (ShortcutSkill 0..5).
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
 	if k == null or not k.pressed or k.echo or k.ctrl_pressed or k.alt_pressed or k.meta_pressed:
@@ -316,8 +364,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if k.physical_keycode >= KEY_1 and k.physical_keycode <= KEY_9:
 		get_viewport().set_input_as_handled()
 		var i := int(k.physical_keycode - KEY_1)
-		if _items != null and i < _slots.size() and _items._mid(i) != "":
-			_items.use_slot(i)
+		if i < _slots.size():
+			if _bar_skill(i) != null:
+				_cast_bar_skill(i)
+			elif _items != null and _items._mid(i) != "":
+				_items.use_slot(i)
 		return
 	var idx := WebMouseSkills.SHORTCUT_KEYS.find(k.physical_keycode)
 	if idx >= 0:
@@ -340,6 +391,18 @@ func _process(delta: float) -> void:
 	var survivor := _skill_bar != null and _skill_bar.is_survivor_mode()
 	_show_skill(0, null if survivor else WebMouseSkills.left_skill(controller), controller, profile, "chuột trái: bấm vào địch = đánh liên tục; Shift + bấm = ra chiêu tại con trỏ")
 	_show_skill(1, null if survivor else WebMouseSkills.right_skill(controller), controller, profile, "chuột phải: giữ = ra chiêu về phía con trỏ")
+	for i in _slots.size():
+		var skill := null if survivor else WebMouseSkills.bar_skill(controller, i)
+		if skill != null:
+			_icons[i].texture = skill.icon
+			_icons[i].visible = skill.icon != null
+			_counts[i].text = ""
+			_cds[i].size.y = _icons[i].size.y * clampf(controller.get_cooldown_ratio(skill.id), 0.0, 1.0)
+			_slots[i].modulate = SkillBarUI.AURA_ON_TINT if controller.is_aura_active(skill) else Color.WHITE
+			_slots[i].tooltip_text = "%s — phím %d / chuột trái: dùng · chuột phải: gỡ" % [skill.skill_name, i + 1]
+		else:
+			_cds[i].size.y = 0.0
+			_slots[i].modulate = Color.WHITE
 	_item_refresh -= delta
 	if _item_refresh <= 0.0:
 		_item_refresh = QuickItemBar.REFRESH_EVERY
@@ -361,6 +424,8 @@ func _show_skill(k: int, skill: SkillDefinition, controller: SectSkillController
 
 func _refresh_items(profile: PlayerProfile) -> void:
 	for i in _slots.size():
+		if _bar_skill(i) != null:
+			continue
 		var mid := _items._mid(i) if _items != null else ""
 		var rec := ItemDatabase.get_misc(mid) if mid != "" else {}
 		var n := PotionEffect.count_in_inventory(profile, mid) if mid != "" else 0
@@ -368,4 +433,4 @@ func _refresh_items(profile: PlayerProfile) -> void:
 		_icons[i].visible = n > 0
 		_counts[i].text = str(n) if n > 0 else ""
 		_slots[i].tooltip_text = ("%s — phím %d / chuột phải: dùng · bấm trái: đổi" % [str(rec.get("name", "")), i + 1]) if mid != "" \
-				else "Ô vật phẩm trống — bấm để chọn"
+				else "Ô trống — bấm để chọn vật phẩm hoặc kéo kỹ năng vào"

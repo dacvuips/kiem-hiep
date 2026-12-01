@@ -169,11 +169,10 @@ static func get_gold_set_members(group: int) -> Array[int]:
 	return out
 
 static func _load_json(path: String) -> Array:
-	var file := FileAccess.open(path, FileAccess.READ)
-	if file == null:
+	if not JsonFile.exists(path):
 		push_error("ItemDatabase: không mở được %s" % path)
 		return []
-	var data = JSON.parse_string(file.get_as_text())
+	var data = JSON.parse_string(JsonFile.read_text(path))
 	return data if data is Array else []
 
 static func get_base(base_index: int) -> Dictionary:

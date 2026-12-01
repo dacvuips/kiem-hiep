@@ -711,7 +711,7 @@ func _on_packet(c: Conn, pkt: PackedByteArray) -> void:
 			if c.state == ConnState.IN_WORLD:
 				_on_discard(c, NetProto.get_str(b, 64))
 		NetProto.C_LOOK:
-			if c.state == ConnState.IN_WORLD and b.get_available_bytes() >= 8:
+			if c.state == ConnState.IN_WORLD and b.get_available_bytes() >= 2 * NetProto.LOOK_RES_KEYS.size():
 				_on_look(c, b)
 		NetProto.C_REVIVE:
 			if c.state == ConnState.IN_WORLD:
@@ -2213,7 +2213,7 @@ func _on_look(c: Conn, b: StreamPeerBuffer) -> void:
 	## B1: ngoại hình do game báo (đổi trang bị / lên ngựa). Bước B3 server tự tính từ dữ liệu nhân vật.
 	var e := c.entity
 	var look := {"gender": e.look.get("gender", 0)}
-	for k in ["helm", "armor", "weapon", "horse"]:
+	for k in NetProto.LOOK_RES_KEYS:
 		look[k] = clampi(b.get_16(), -1, 4096)
 	if b.get_available_bytes() >= 7:
 		look["gender"] = b.get_u8()
