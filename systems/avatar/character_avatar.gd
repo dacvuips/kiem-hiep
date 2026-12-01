@@ -213,6 +213,9 @@ func _rebuild() -> void:
 		for part in _data.data["groups"][group]:
 			res_of[part] = res
 	_frames_per_dir = 1
+	## Áo đã ép phi phong KIỂU CŨ (lớp vai chỉ hiện khi cưỡi ngựa) + đang đeo phi phong MỚI -> chỉ hiện phi phong mới.
+	if mantle_res >= 0 and _data.is_ride_cape_armor(armor_res):
+		res_of["shoulder"] = -1
 	for id in _layers:
 		var res: int = res_of.get(_layer_part[id], -1)
 		var key := _data.get_sprite_key(_layer_part[id], res, _vltk_action) if res >= 0 else ""

@@ -416,6 +416,52 @@ def build_duong_gia_bow_set(start_row: int = 7136) -> list[dict]:
         }
     ]
 
+## PHI PHONG HOÀNG KIM bản 15 phái (goldequip.txt dòng 3465-3490, ảnh \spr\item\equip\pifengtubiao\pifeng_NN.spr):
+## 11 bậc Lăng Vân .. Cao Cấp Vô Cực, đổi ở NPC Long nhi theo hạng Tài Phú (activitysys/config/24). Đeo ô Phi phong,
+## hình mặc theo GoldEquipRes (giá trị - 2 = hàng bảng phi phong, lớp 16).
+## Mã thuộc tính các dòng này theo bảng KMagicDesc CỦA SERVER 15 PHÁI (jx_linux_y) — khác enum MAGIC_ATTRIB của mã C++ dùng
+## cho đồ khác ở vùng 227-243 (đã đối chiếu tên Hán trong magicattriblevel.txt: 233 新生命, 234 经脉生命%, 235 新内力,
+## 236 内力%, 243 对攻击技能加成, 227 重击).
+JX15_MANTLE_ATTRIBS = {227: "enhancehit_rate", 233: "lifemax_yan_v", 234: "lifemax_yan_p", 235: "manamax_yan_v",
+                       236: "manamax_yan_p", 243: "skill_enhance", 47: "require_fortune_value"}
+## Kỹ năng kèm theo (dòng DefMagic trỏ magicattrib_ge.txt, tên Hán "<kỹ năng>N级") — game chưa có 3 kỹ năng này nên KHÔNG
+## đưa vào dòng magic (tránh tính nhầm thành thuộc tính khác), chỉ ghi lại để làm sau.
+MANTLE_SKILLS = {"无限瞬移能力": "blink", "完全格挡": "block", "绝对重击": "heavy_hit"}
+
+
+def build_gold_mantles(start_index: int = 0) -> list[dict]:
+    path = item_file("goldequip.txt")
+    rows = read_tcvn(path, (4,))
+    ge = [line.split(b"\t") for line in item_file("magicattrib_ge.txt").read_bytes().split(b"\n")]
+    out = []
+    for row, r in enumerate(rows[1:]):
+        if len(r) < 52 or to_int(r[2], -1) != 12 or "pifengtubiao" not in r[4].lower():
+            continue
+        r = r + [""] * 70
+        base = []
+        for i in range(13, 34, 3):
+            aid = to_int(r[i], -1)
+            if aid > 0:
+                base.append([JX15_MANTLE_ATTRIBS[aid], to_int(r[i + 1]), to_int(r[i + 2])])
+        req = [[JX15_MANTLE_ATTRIBS[to_int(r[i])], to_int(r[i + 1])] for i in range(34, 46, 2) if to_int(r[i], -1) > 0]
+        skill = None
+        for c in range(46, 52):
+            k = to_int(r[c], 0)
+            if 0 < k < len(ge):
+                cn = ge[k][0].strip().decode("gbk", "replace")
+                kind = next((v for key, v in MANTLE_SKILLS.items() if cn.startswith(key)), None)
+                m = re.search(r"(\d+)级", cn)
+                if kind and m and "被动" not in cn:
+                    skill = {"kind": kind, "level": int(m.group(1))}
+        out.append({
+            "name": r[0].strip(), "detail": 12, "particular": to_int(r[3]), "level": to_int(r[11]),
+            "series": to_int(r[9], -1), "price": to_int(r[10]), "image": r[4].strip(), "intro": clean_text(r[8].strip()),
+            "base": base, "require": req, "menpai": -1, "magic": [], "group": 0, "need1": 1, "need2": 0, "set_id": 0,
+            "ext": 0, "row": row, "mantle_skill": skill,
+        })
+    return out
+
+
 def import_gold(enum: dict[int, str], vi_names: dict) -> list[dict]:
     """goldequip.txt (KItemGenerator::Gen_GoldEquipment): 6 chỉ số dòng magic (DefMagic1-6) + 2 dòng ẩn của bộ mở
     rộng (ExpandMagic1-2) trỏ vào magicattrib_ge.txt — chỉ số k = dòng dữ liệu thứ k (KTabFile dòng k+1, dòng 1 là
@@ -534,6 +580,8 @@ def import_gold(enum: dict[int, str], vi_names: dict) -> list[dict]:
             items = build(start_r)
             out.extend(items)
             start_r += len(items)
+    ## Phi phong hoàng kim: nối SAU CÙNG (sau mọi bộ tự thêm) để chỉ số mảng các món cũ không đổi.
+    out.extend(build_gold_mantles())
     return out
 
 

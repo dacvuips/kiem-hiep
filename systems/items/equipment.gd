@@ -347,7 +347,9 @@ static func get_appearance(equipped: Dictionary, gender: String = "male", riding
 	## Phi phong: lớp riêng khoác ngoài áo (KNpcRes::SetArmor gốc vẽ lớp 16 theo m_MantleType).
 	var mantle_item: ItemInstance = equipped.get(Part.MANTLE)
 	if mantle_item != null:
-		result["mantle"] = data.res_for_mantle(int(mantle_item.get_base().get("level", 1)))
+		## Phi phong hoàng kim gốc: hình theo GoldEquipRes (như áo/mũ hoàng kim); phi phong thường tự dựng: theo cấp.
+		var mantle_res := data.res_for_gold(int(mantle_item.get_base().get("row", -1)), "mantle") if mantle_item.is_gold() else -1
+		result["mantle"] = mantle_res if mantle_res >= 0 else data.res_for_mantle(int(mantle_item.get_base().get("level", 1)))
 
 	# Nếu có mặt nạ dịch dung đặc thù, định hình ngoại hình đại diện theo nhân vật dịch dung:
 	if is_masked:

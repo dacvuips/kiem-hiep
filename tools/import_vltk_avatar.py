@@ -226,19 +226,24 @@ def _auto_export(maps, weapon_rows, gender):
             out["weapon" if kind in ("melee", "range") else kind].add(res)
     gold = json.load(open(os.path.join(PROJECT, "data", "items", "gold_equipment.json"), encoding="utf-8"))
     gold_res = gold_res_map()
+    out["mantle"] = set(MANTLE_BY_LEVEL[gender].values())
     for item in gold:
-        group = {0: "weapon", 1: "weapon", 2: "armor", 7: "helm"}.get(item["detail"])
+        group = GOLD_RES_GROUP.get(item["detail"])
         row = str(item.get("row", -1))
         if group and row in gold_res:
             out[group].add(gold_res[row])
     out["weapon"] = {w for w in out["weapon"] if w < weapon_rows}
-    out["mantle"] = set(MANTLE_BY_LEVEL[gender].values())
     return {k: sorted(v) for k, v in out.items()}
+
+
+## Loại đồ hoàng kim có hình riêng (GoldEquipRes) -> nhóm hình. Phi phong (12): giá trị - 2 = hàng bảng phi phong
+## (Lăng Vân 2 -> hàng 0 "披风01" ... Cao Cấp Vô Cực 12 -> hàng 10), khớp số ảnh vật phẩm pifeng_01..11.
+GOLD_RES_GROUP = {0: "weapon", 1: "weapon", 2: "armor", 7: "helm", 12: "mantle"}
 
 
 def gold_res_map():
     """GoldEquipRes.txt (KItemChangeRes::GetGoldItemRes): mã hình riêng của đồ hoàng kim, tra theo số hàng gốc + 1.
-    Chỉ giữ vũ khí/áo/mũ -> {row: mã hình}."""
+    Chỉ giữ vũ khí/áo/mũ/phi phong -> {row: mã hình}."""
     rows = read_res_lines("GoldEquipRes.txt")
     by_id = {}
     for line in rows[1:]:
@@ -249,7 +254,7 @@ def gold_res_map():
     out = {}
     for item in gold:
         row = item.get("row", -1)
-        if item["detail"] in (0, 1, 2, 7) and row >= 0 and row + 1 in by_id:
+        if item["detail"] in GOLD_RES_GROUP and row >= 0 and row + 1 in by_id:
             out[str(row)] = by_id[row + 1]
     return out
 
@@ -433,6 +438,10 @@ def build(gender):
         ## mã không có thì game lùi về hình gần nhất thay vì mất hẳn lớp.
         "exported": {g: [r for r in export[g] if any(str(r) in sprites.get(part, {}) for part in MAIN_PART[g])]
                      for g in export},
+        ## Áo "có phi phong" KIỂU CŨ (Phi Phong 6-1-15 ép vào áo): lớp vai CHỈ có hình ở động tác cưỡi ngựa = phi phong.
+        ## Đeo phi phong mới (ô Phi phong) thì game ẩn lớp vai này — chỉ hiện phi phong mới.
+        "ride_cape_armor": sorted(int(r) for r, acts in sprites.get("shoulder", {}).items()
+                                  if acts and all(a.startswith("Ride") for a in acts)),
     }
     os.makedirs(os.path.dirname(out_json), exist_ok=True)
     if os.path.isfile(cache_path):

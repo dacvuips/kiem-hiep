@@ -193,6 +193,9 @@ func get_display_name() -> String:
 		if misc_id == "6_1_147" and item_level > 0:
 			n = "Huyền Tinh Cấp %d" % item_level
 		return "%s x%d" % [n, count] if count > 1 else n
+	## Phi phong hoàng kim gốc không có hệ (Series 5) — tên gốc không kèm hệ.
+	if is_gold() and int(get_base().get("detail", -1)) == ItemDatabase.Detail.MANTLE:
+		return str(get_base().get("name", "?"))
 	return "%s (%s)" % [get_base().get("name", "?"), ElementTypes.ELEMENT_NAME.get(series, "?")]
 
 ## Thường trắng, có dòng magic xanh lam (đồ xanh VLTK), hoàng kim vàng.

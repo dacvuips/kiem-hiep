@@ -63,6 +63,8 @@ var _gold_types: Array = []
 var _gold_indices: Array[int] = []
 ## Nhóm vật phẩm khác (Quality.POTION/PURPLE/KILLER/FERRY) -> [mã misc_items.json].
 var _misc_types: Dictionary = {}
+## Nhóm Phi phong: mỗi dòng "Loại" -> {"level": cấp} (phi phong tự dựng) hoặc {"gold": chỉ số hoàng kim} (phi phong gốc).
+var _mantle_choices: Array[Dictionary] = []
 
 static func open(parent: Node, profile: PlayerProfile, on_changed: Callable) -> ItemCreatorPopup:
 	var popup := ItemCreatorPopup.new()
@@ -291,11 +293,19 @@ func _on_quality_changed() -> void:
 			_rows[k].visible = false
 		_equip_button.visible = true
 		_type.clear()
+		_mantle_choices.clear()
 		for lv in ItemDatabase.get_levels(ItemDatabase.Detail.MANTLE, 0):
 			var base := ItemDatabase.get_base(ItemDatabase.find_base(ItemDatabase.Detail.MANTLE, 0, lv))
 			var label: String = "%s (Cấp %d)" % [str(base.get("name", "Phi phong")), lv]
 			var icon := ItemDatabase.get_icon(base, true)
 			_add_option_item(_type, label, icon)
+			_mantle_choices.append({"level": int(lv)})
+		## Phi phong hoàng kim bản 15 phái (11 bậc Lăng Vân .. Cao Cấp Vô Cực, 3 biến thể kỹ năng).
+		for i in ItemDatabase.get_gold_count():
+			var g := ItemDatabase.get_gold(i)
+			if int(g.get("detail", -1)) == ItemDatabase.Detail.MANTLE:
+				_add_option_item(_type, "[HK] %s" % str(g.get("name", "Phi phong")), ItemDatabase.get_icon(g, true))
+				_mantle_choices.append({"gold": i})
 		_type.select(0)
 		_rebuild_preview()
 		return
@@ -413,8 +423,11 @@ func _rebuild_preview() -> void:
 			var particular := _type.selected if _type.selected >= 0 else 0
 			_preview = ItemGenerator.generate(ItemDatabase.Detail.MASK, particular, 1, 0, [])
 		Quality.MANTLE:
-			var level := _type.selected + 1 if _type.selected >= 0 else 1
-			_preview = ItemGenerator.generate(ItemDatabase.Detail.MANTLE, 0, level, 0, [])
+			var choice: Dictionary = _mantle_choices[_type.selected] if _type.selected >= 0 and _type.selected < _mantle_choices.size() else {"level": 1}
+			if choice.has("gold"):
+				_preview = ItemGenerator.generate_gold(int(choice["gold"]), 10)
+			else:
+				_preview = ItemGenerator.generate(ItemDatabase.Detail.MANTLE, 0, int(choice["level"]), 0, [])
 		Quality.POTION, Quality.PURPLE, Quality.KILLER, Quality.FERRY, Quality.OLD_MANTLE:
 			var level := _level.get_item_id(_level.selected) if _rows["level"].visible and _level.selected >= 0 else 0
 			_preview = ItemGenerator.generate_misc(_misc_id(), level, _series.selected, AMOUNTS[_amount.selected])

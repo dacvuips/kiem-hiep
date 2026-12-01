@@ -140,6 +140,13 @@ func res_for_item(kind: String, particular: int, level: int) -> int:
 		return horses[0] if not horses.is_empty() else -1
 	return default_res(group)
 
+## Áo "có phi phong" kiểu cũ (Phi Phong 6-1-15 ép vào áo): lớp vai chỉ có hình lúc cưỡi ngựa (ride_cape_armor do importer ghi).
+func is_ride_cape_armor(armor_res: int) -> bool:
+	for r in data.get("ride_cape_armor", []):
+		if int(r) == armor_res:
+			return true
+	return false
+
 ## Phi phong -> mã hình (hàng bảng phi phong gốc) theo cấp món (item_res.mantle do importer chọn theo màu).
 ## Cấp chưa có hình: lùi về cấp thấp hơn gần nhất đã xuất; không có gì -> -1 (không vẽ).
 func res_for_mantle(level: int) -> int:
