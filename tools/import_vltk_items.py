@@ -132,6 +132,12 @@ def attrib_columns(path: Path) -> tuple[int, int]:
     return header.index("基础属性1类型"), header.index("需求属性1类型")
 
 
+## Áo mã loại 14..27 là bản "có phi phong" của áo 0..13 (cùng tên/cấp/giá): ArmorRes trỏ vào hàng áo 21..41, hàng này
+## thêm lớp vai = phi phong khi CƯỠI NGỰA (MA_SH_001..003 / FM_SH_001..003). Gắn hậu tố để người chơi phân biệt.
+CAPE_ARMOR_PARTICULARS = range(14, 28)
+CAPE_SUFFIX = " (có phi phong)"
+
+
 def import_equipment(enum: dict[int, str]) -> list[dict]:
     items = []
     for stem, detail in EQUIP_FILES.items():
@@ -144,8 +150,11 @@ def import_equipment(enum: dict[int, str]) -> list[dict]:
             r += [""] * (req_col + 12 - len(r))
             base = parse_attribs(r, magic_col, 7, enum)
             req = parse_requires(r, req_col, enum)
+            name = r[0].strip()
+            if detail == 2 and to_int(r[3]) in CAPE_ARMOR_PARTICULARS and not name.endswith(CAPE_SUFFIX):
+                name += CAPE_SUFFIX
             items.append({
-                "name": r[0].strip(), "detail": detail, "particular": to_int(r[3]), "level": to_int(r[11]),
+                "name": name, "detail": detail, "particular": to_int(r[3]), "level": to_int(r[11]),
                 "series": to_int(r[9], -1), "price": to_int(r[10]), "width": to_int(r[6], 1),
                 "height": to_int(r[7], 1), "intro": clean_text(r[8].strip()), "image": r[4].strip(),
                 "base": base, "require": req,

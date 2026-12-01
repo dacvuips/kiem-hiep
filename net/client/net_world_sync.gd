@@ -143,6 +143,9 @@ func _on_profile_applied() -> void:
 	profile_synced = true
 	if player and is_instance_valid(player):
 		player.refresh_combat_stats()
+		## Trang bị đổi do server (ép Phi Phong, sửa đồ tháo món hỏng...) -> vẽ lại nhân vật; không đổi gì thì không làm gì.
+		if player.has_method("refresh_appearance"):
+			player.refresh_appearance()
 		if player.has_method("_refresh_aura_sprite"):
 			player._refresh_aura_sprite()
 		if player.has_method("refresh_nameplate"):

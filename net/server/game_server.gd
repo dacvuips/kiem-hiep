@@ -2627,6 +2627,14 @@ func _on_item_op(c: Conn, text: String) -> void:
 			err = c.profile.split_stack(str(a.get("uid", "")).left(32), clampi(int(a.get("n", 0)), 0, 1_000_000))
 		"merge":
 			err = c.profile.merge_stack(str(a.get("from", "")).left(32), str(a.get("to", "")).left(32))
+		"mantle":
+			## Phi Phong 6-1-15 ép vào áo đang mặc (KItemList::Mantle gốc) — đổi trang bị nên tính lại ngoại hình + lưu ngay.
+			var r := MantlePress.apply(c.profile, str(a.get("uid", "")).left(32))
+			if r.get("ok", false):
+				profile_changed(c)
+				_save(c)
+			notice(c, str(r.get("message", "")))
+			return
 		_:
 			return
 	if err != "":

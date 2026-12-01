@@ -834,6 +834,30 @@
       "how": [
         "Phiên bản hiện tại CHƯA có chức năng dùng trực tiếp cho món này — hãy giữ lại, tính năng sẽ được mở trong bản cập nhật sau."
       ]
+    },
+    {
+      "ids": [
+        "6_1_15"
+      ],
+      "category": "Trang trí trang phục",
+      "effect": "Khoác phi phong lên chiếc áo đang mặc: áo biến thành bản \"(có phi phong)\", cưỡi ngựa sẽ hiện phi phong sau lưng. Chỉ số áo giữ nguyên.",
+      "how": [
+        "Mặc chiếc áo muốn khoác phi phong vào ô Áo.",
+        "Mở Hành trang, bấm vào {name} rồi chọn [Khoác Lên Áo] (máy tính: bấm chuột phải vào {name}).",
+        "Lên ngựa để thấy phi phong."
+      ],
+      "combine": [
+        "Màu phi phong theo cấp áo: cấp 1-4 vàng nhạt, cấp 5-7 đen hoa văn, cấp 8-10 đỏ thêu rồng (nhân vật nữ: cam / tím / đỏ viền vàng).",
+        "Áo đồ tím vẫn khoác được; áo hoàng kim thì không."
+      ],
+      "source": [
+        "Hiện nhận qua phần thưởng GM phát (bản gốc bán ở cửa hàng và có trong rương quà, lì xì, thưởng sự kiện / nhiệm vụ)."
+      ],
+      "tips": [
+        "Phải đang MẶC áo — áo nằm trong túi không khoác được.",
+        "Khoác xong là vĩnh viễn, không gỡ phi phong ra được; áo đã có phi phong thì không khoác thêm.",
+        "Cấp, hệ, dòng thuộc tính, độ bền và khảm của áo giữ nguyên — chỉ đổi hình."
+      ]
     }
   ]
 }

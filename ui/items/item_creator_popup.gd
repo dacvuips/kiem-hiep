@@ -9,9 +9,12 @@ class_name ItemCreatorPopup
 ##     (script/global/nobitaxd/npc/npcthunghiem.lua: TrangBiTim, HuyenTinh, KhoangThach, ThuyTinh, PhucDuyen, HoTro_CapSatThuGian,
 ##     itemPLD) + các lệnh bài Sát thủ / Phong Lăng Độ khác trong magicscript.txt, questkey.txt gốc,
 ##     chọn cấp / hệ (món có cấp, hệ) + số lượng — sinh bằng ItemGenerator.generate_misc.
+##   - Phi phong cũ (ép vào áo): vật phẩm "Phi Phong" 6-1-15 (cùng khung vật phẩm khác) — mặc áo thường rồi dùng để thử phi phong khi cưỡi ngựa.
 ## Mỗi lần đổi lựa chọn sinh lại bản xem trước; "Tạo" thêm đúng món đang xem trước.
 
-enum Quality { NORMAL, MAGIC, GOLD, MASK, MANTLE, POTION, PURPLE, KILLER, FERRY, MONEY }
+enum Quality { NORMAL, MAGIC, GOLD, MASK, MANTLE, POTION, PURPLE, KILLER, FERRY, MONEY, OLD_MANTLE }
+## Phi phong KIỂU CŨ: vật phẩm "Phi Phong" 6-1-15 — dùng khi đang mặc áo thường thì áo thành bản "(có phi phong)" (MantlePress).
+const OLD_MANTLE_ITEMS := [MantlePress.ITEM_ID]
 ## Nhóm "Ngân lượng": cộng thẳng vào tiền mang theo (profile.gold), không phải vật phẩm.
 const MONEY_AMOUNTS := [10000, 100000, 1000000, 10000000, 100000000]
 const MONEY_MAX := 2000000000  ## int32 gốc — không cho tiền vượt quá
@@ -99,7 +102,7 @@ func _ready() -> void:
 	body.add_child(form)
 
 	_quality = _add_option(form, "quality", "Nhóm", ["Thường", "Xanh (magic)", "Hoàng kim", "Mặt nạ", "Phi phong", "Thuốc",
-		"Huyền Tinh - ép đồ tím", "Sát thủ (lệnh bài)", "Phong Lăng Độ (lệnh bài)", "Ngân lượng"])
+		"Huyền Tinh - ép đồ tím", "Sát thủ (lệnh bài)", "Phong Lăng Độ (lệnh bài)", "Ngân lượng", "Phi phong cũ (ép vào áo)"])
 	_type = _add_option(form, "type", "Loại", [])
 	_level = _add_option(form, "level", "Cấp đồ", [])
 	_series = _add_option(form, "series", "Hệ", ElementTypes.ELEMENT_NAME.values())
@@ -250,7 +253,7 @@ func _build_type_lists() -> void:
 			seen[m["name"]] = true
 			potions.append(str(m["id"]))
 	_misc_types = {Quality.POTION: potions, Quality.PURPLE: PURPLE_ITEMS, Quality.KILLER: KILLER_ITEMS,
-		Quality.FERRY: FERRY_ITEMS}
+		Quality.FERRY: FERRY_ITEMS, Quality.OLD_MANTLE: OLD_MANTLE_ITEMS}
 
 func _is_misc_mode() -> bool:
 	return _misc_types.has(_quality.selected)
@@ -412,7 +415,7 @@ func _rebuild_preview() -> void:
 		Quality.MANTLE:
 			var level := _type.selected + 1 if _type.selected >= 0 else 1
 			_preview = ItemGenerator.generate(ItemDatabase.Detail.MANTLE, 0, level, 0, [])
-		Quality.POTION, Quality.PURPLE, Quality.KILLER, Quality.FERRY:
+		Quality.POTION, Quality.PURPLE, Quality.KILLER, Quality.FERRY, Quality.OLD_MANTLE:
 			var level := _level.get_item_id(_level.selected) if _rows["level"].visible and _level.selected >= 0 else 0
 			_preview = ItemGenerator.generate_misc(_misc_id(), level, _series.selected, AMOUNTS[_amount.selected])
 		Quality.GOLD:
