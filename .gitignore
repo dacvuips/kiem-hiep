@@ -5,6 +5,9 @@
 # Tạm của editor / python
 *.tscn*.tmp
 __pycache__/
+*.pyc
+# File thử tạm (scratch/<tên>_tmp.gd / .tscn)
+scratch/*_tmp.*
 server/.env
 
 # Bản cài game cho APK launcher (tools/build_client_update.py)
