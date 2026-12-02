@@ -419,6 +419,14 @@ func _enter_main_map() -> void:
 
 			add_child(ttt)
 
+	## Ải Tư Quá Nhai Thạch Quật (Map 985)
+	elif field.get("tu_qua_nhai", false):
+		var tqn_script: GDScript = load("res://systems/challenge/tu_qua_nhai_challenge.gd")
+		if tqn_script != null:
+			var tqn = tqn_script.new()
+			tqn.name = "TuQuaNhaiChallenge"
+			add_child(tqn)
+
 	## Trận Công Thành Chiến (20 vs 20 trên map 378 - 20 phút)
 	if field.get("city_war", false):
 		var cw_match := CityWarMatch.new()

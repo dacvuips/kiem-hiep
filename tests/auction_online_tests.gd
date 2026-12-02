@@ -98,7 +98,7 @@ func test_auction_online() -> void:
 		return
 	## Ngoài Hub thì không thao tác được
 	var r0 := await _do(w, "bid", {"id": "x", "amount": 5})
-	check("Đấu giá: ở map (không phải Hub) bị chặn", not bool(r0.get("ok", true)) and str(r0.get("msg", "")).contains("Hub"), r0)
+	check("Đấu giá: ở map (không phải Hub) bị chặn", not bool(r0.get("ok", true)) and str(r0.get("msg", "")).contains("Trang chính"), r0)
 	## Rao: khởi điểm 10 KNB, mua đứt 40, 6 giờ. Phí 1 KNB.
 	var s_jade0 := _jade(s)
 	var r1 := await _do(s, "sell", {"uid": uid, "start": 10, "buyout": 40, "cur": 1, "hours": 6, "note": "thử đấu giá"})
@@ -107,6 +107,14 @@ func test_auction_online() -> void:
 	check("Rao: trừ 1 KNB phí", _jade(s) == s_jade0 - 1, [_jade(s), s_jade0])
 	check("Rao: món rời hành trang", not (s.profile.get("inventory", []) as Array).any(func(it: Dictionary) -> bool: return str(it.get("uid", "")) == uid))
 	check("Rao: KNB đã lưu DB ngay", await _db_matches(si, s))
+	## Như game: rao xong hỏi lại "mine" NGAY (không chờ) -> server không được chặn "quá nhanh", phiên mới phải có trong danh sách
+	var r1b := await _do(s, "note", {"id": "khong-co", "note": "x"})
+	var n_now := s.auction_msgs.size()
+	s.auction("mine")
+	var m_now := await _ar(s, n_now, "mine", 3.0)
+	check("Rao: hỏi lại danh sách ngay sau thao tác không bị chặn", str(m_now.get("op", "")) == "mine", [r1b, s.auction_msgs.slice(n_now)])
+	check("Rao: phiên vừa rao có trong Tôi Rao Bán", (m_now.get("selling", []) as Array).any(func(x: Dictionary) -> bool: \
+		return str(x.get("item", {}).get("uid", "")) == uid), m_now.get("selling", []))
 	## Thiết bị mới (tài khoản vừa tạo): giá > 500 KNB bị chặn
 	if uid2 != "":
 		var r2 := await _do(s, "sell", {"uid": uid2, "start": 600, "buyout": 0, "cur": 1, "hours": 6, "note": ""})

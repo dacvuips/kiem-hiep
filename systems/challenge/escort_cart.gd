@@ -231,12 +231,13 @@ func heal(amount: int) -> void:
 	hp_changed.emit(current_hp, max_hp)
 
 func _show_damage_number(amount: int, is_crit: bool) -> void:
-	if DamageNumberScene:
+	var parent_node := get_parent()
+	if DamageNumberScene and parent_node != null:
 		var d = DamageNumberScene.instantiate()
 		d.position = global_position + Vector2(randf_range(-15, 15), -40)
+		parent_node.add_child(d)
 		if d.has_method("setup"):
 			d.setup(amount, is_crit)
-		get_parent().add_child(d)
 
 func _update_hp_bar() -> void:
 	if _hp_bar == null:

@@ -1881,8 +1881,8 @@ func _on_room_item_pressed(item: ItemInstance) -> void:
 			_refresh_inventory_view())
 	if not split.is_empty():
 		actions.append(split)
-	if PubgManager.discard_block_reason(item, PubgManager.is_pubg_active()) == "":
-		actions.append(["Vứt bỏ", func() -> void: _drop_item_from_inv(index)])   ## đồ Hoàng Kim: chỉ vứt trong trận PUBG
+	if PubgManager.discard_block_reason(item, PubgManager.gold_discard_allowed_here()) == "":
+		actions.append(["Vứt bỏ", func() -> void: _drop_item_from_inv(index)])   ## đồ Hoàng Kim: chỉ vứt trong trận PUBG / Lộn Xộn
 	if _current_view == "crafting" and _crafting_view and is_instance_valid(_crafting_view):
 		actions.insert(0, ["Đặt vào chế tạo", func() -> void: _crafting_view._put(item)])
 
@@ -1932,7 +1932,7 @@ func _drop_item_from_inv(index: int) -> void:
 	if blocked == "" and item.lock_drop:
 		blocked = "Vật phẩm khoá, không thể vứt ra đất."
 	if blocked == "":
-		blocked = PubgManager.discard_block_reason(item, PubgManager.is_pubg_active())
+		blocked = PubgManager.discard_block_reason(item, PubgManager.gold_discard_allowed_here())
 	if blocked != "":
 		_show_toast(blocked, true)
 		return

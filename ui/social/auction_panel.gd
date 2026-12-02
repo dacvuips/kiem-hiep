@@ -204,6 +204,12 @@ func _on_msg(d: Dictionary) -> void:
 		"hint":
 			_show_hint(d)
 		"done":
+			## Lệnh chỉ đọc bị server bản cũ chặn "quá nhanh" (gửi ngay sau thao tác trước): lặng lẽ hỏi lại, không báo lỗi,
+			## không đụng trạng thái thao tác đang chạy.
+			if str(d.get("act", "")) in ["list", "mine", "hint"] and not bool(d.get("ok", false)):
+				if str(d.get("msg", "")).contains("quá nhanh"):
+					_refresh_later(0.3)
+				return
 			if str(d.get("req_id", "")) == _last_req or str(d.get("req_id", "")) == "":
 				_end_busy()
 				if bool(d.get("ok", false)):
@@ -215,7 +221,7 @@ func _on_msg(d: Dictionary) -> void:
 			if d.has("inbox"):
 				_set_badge(int(d["inbox"]))
 			if bool(d.get("ok", false)):
-				refresh()
+				_refresh_later(0.25)
 		"event":
 			if d.has("inbox"):
 				_set_badge(int(d["inbox"]))
@@ -225,6 +231,15 @@ func _on_msg(d: Dictionary) -> void:
 				else:
 					_load(_page)
 			_maybe_auto_claim(str(d.get("kind", "")))
+
+## Tải lại danh sách sau `delay` giây: server (bản đang chạy trên VPS) chặn lệnh cách thao tác trước < 0,15s,
+## gửi ngay sau "done" thì bị từ chối -> rao / trả giá xong không thấy phiên mới.
+func _refresh_later(delay: float) -> void:
+	if not is_inside_tree():
+		return   ## bảng đang đóng: mở lại tab sẽ tự refresh()
+	get_tree().create_timer(delay).timeout.connect(func() -> void:
+		if is_inside_tree():
+			refresh())
 
 func _set_badge(n: int) -> void:
 	_sub_buttons[Sub.INBOX].text = tr("Hòm Nhận") + (" ●%d" % n if n > 0 else "")
@@ -485,8 +500,7 @@ func _bid_dialog(a: Dictionary) -> void:
 	var info := SocialUi.label("%s: %s   ·   %s: %s" % [tr("Trả tối thiểu"), _price(min_v, cur), tr("Túi"), _price(have, cur)],
 		SocialUi.TEXT, 13, HORIZONTAL_ALIGNMENT_CENTER)
 	win.body.add_child(info)
-	var edit := SocialUi.line_edit("Số %s muốn trả" % AuctionBook.cur_name(cur))
-	edit.max_length = 10
+	var edit := GameUi.make_numeric(SocialUi.line_edit("Số %s muốn trả" % AuctionBook.cur_name(cur)), 10)
 	edit.text = str(min_v)
 	win.body.add_child(edit)
 	var quick := HBoxContainer.new()
@@ -706,14 +720,25 @@ func _list_dialog(item: ItemInstance, start_value := 0) -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cur_row.add_child(b)
 	win.body.add_child(cur_row)
-	var start := SocialUi.line_edit("Giá khởi điểm")
-	start.max_length = 10
+	# Nhãn cố định trên mỗi ô (placeholder biến mất khi đã gõ) + lỗi đỏ ngay dưới ô khởi điểm.
+	var start_lbl := SocialUi.label("", SocialUi.TEXT, 12, HORIZONTAL_ALIGNMENT_LEFT)
+	win.body.add_child(start_lbl)
+	var start := GameUi.make_numeric(SocialUi.line_edit("Giá khởi điểm"), 10)
 	if start_value > 0:
 		start.text = str(start_value)
 	win.body.add_child(start)
-	var buy := SocialUi.line_edit("Giá mua đứt (bỏ trống = không đặt)")
-	buy.max_length = 10
+	var start_err := SocialUi.label("", SocialUi.LABEL_RED, 12, HORIZONTAL_ALIGNMENT_LEFT)
+	start_err.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	start_err.visible = false
+	win.body.add_child(start_err)
+	var buy_lbl := SocialUi.label("", SocialUi.TEXT, 12, HORIZONTAL_ALIGNMENT_LEFT)
+	win.body.add_child(buy_lbl)
+	var buy := GameUi.make_numeric(SocialUi.line_edit("Giá mua đứt (bỏ trống = không đặt)"), 10)
 	win.body.add_child(buy)
+	var buy_err := SocialUi.label("", SocialUi.LABEL_RED, 12, HORIZONTAL_ALIGNMENT_LEFT)
+	buy_err.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	buy_err.visible = false
+	win.body.add_child(buy_err)
 	var dur_row := HBoxContainer.new()
 	dur_row.add_theme_constant_override("separation", 6)
 	var dur_btns: Array[Button] = []
@@ -751,7 +776,14 @@ func _list_dialog(item: ItemInstance, start_value := 0) -> void:
 		var c: int = cur[0]
 		var fee := AuctionBook.fee_of(maxi(s, 0), c)
 		var problems := []
-		if s < int(AuctionBook.MIN_START[c]):
+		var min_s := int(AuctionBook.MIN_START[c])
+		start_lbl.text = tr("Giá khởi điểm (tối thiểu %s)") % _price(min_s, c)
+		start_err.text = tr("Khởi điểm dưới %s — chưa rao được, hãy nhập từ %s trở lên.") % [_price(min_s, c), _price(min_s, c)]
+		start_err.visible = s < min_s
+		buy_lbl.text = tr("Giá mua đứt (không bắt buộc, từ khởi điểm x 1,5)")
+		buy_err.text = tr("Mua đứt phải từ %s trở lên, hoặc để trống.") % _price(AuctionBook.min_buyout(s), c)
+		buy_err.visible = bo > 0 and bo < AuctionBook.min_buyout(s)
+		if s < min_s:
 			problems.append(tr("Khởi điểm tối thiểu %s.") % _price(int(AuctionBook.MIN_START[c]), c))
 		if bo > 0 and bo < AuctionBook.min_buyout(s):
 			problems.append(tr("Mua đứt phải từ %s (khởi điểm x 1,5).") % _price(AuctionBook.min_buyout(s), c))

@@ -266,9 +266,11 @@ func flush_online() -> void:
 	var profile := _pending_profile
 	_pending_profile = null
 	if NetClient.is_in_world():
+		## Cả map lẫn SẢNH: game server đang giữ nhân vật và tự lưu (C_PROFILE -> gộp -> lưu theo version của nó).
+		## KHÔNG lưu thẳng HTTP thêm nữa: lần lưu đó tăng version trong DB -> mọi lần lưu của game server bị "lưu từ máy khác"
+		## (stale_save) tới khi vào lại -> mất tiến trình, Đấu Giá / Chợ (cần lưu trước) báo lỗi.
 		NetClient.send_profile(profile.to_dict())
-		if not NetClient.is_hub:
-			return
+		return
 	if _version_unknown:
 		await _refresh_version()
 	_online_saving = true

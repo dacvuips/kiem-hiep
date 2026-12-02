@@ -101,11 +101,11 @@ func _refresh() -> void:
 	var has_pw := SecurityLock.has_password(_profile)
 	var locked := SecurityLock.is_locked(_profile)
 	if not has_pw:
-		SocialUi.set_banner(_state, "Chưa đặt mật mã bảo vệ", false)
+		SocialUi.set_banner(_state, "Chưa đặt mật mã bảo vệ", false, 0.0)
 	elif locked:
-		SocialUi.set_banner(_state, "🔒 Khoá bảo vệ đang BẬT", true)
+		SocialUi.set_banner(_state, "🔒 Khoá bảo vệ đang BẬT", true, 0.0)
 	else:
-		SocialUi.set_banner(_state, "🔓 Khoá bảo vệ đang TẮT", false)
+		SocialUi.set_banner(_state, "🔓 Khoá bảo vệ đang TẮT", false, 0.0)
 	_btn_set.disabled = has_pw
 	_btn_change.disabled = not has_pw
 	_btn_clear.disabled = not has_pw

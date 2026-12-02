@@ -479,11 +479,9 @@ func _setup_drag_window(win: Control) -> void:
 		elif event is InputEventMouseMotion and is_dragging[0]:
 			win.accept_event()
 			var delta: Vector2 = event.global_position - drag_start_mouse[0]
-			var new_pos: Vector2 = drag_start_win_pos[0] + delta
-			var vp := win.get_viewport_rect().size
-			if vp.x > 0 and vp.y > 0:
-				new_pos.x = clampf(new_pos.x, 0.0, maxf(0.0, vp.x - win.size.x))
-				new_pos.y = clampf(new_pos.y, 0.0, maxf(0.0, vp.y - win.size.y))
+			var new_pos: Vector2 = DraggableWindow.clamp_drag_position(
+				drag_start_win_pos[0] + delta, win.size, win.get_viewport_rect().size
+			)
 			win.position = new_pos
 	)
 

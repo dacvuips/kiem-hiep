@@ -16,46 +16,31 @@ var _window_subtitle_key: String = ""
 func _init(window_title: String = "", sub: String = "", min_width := 420.0) -> void:
 	super._init(window_title, true)             ## frameless: không vẽ thanh tiêu đề mặc định, ta tự vẽ
 	custom_minimum_size.x = min_width
-	add_theme_stylebox_override("panel", WuxiaStyle.create_panel_box())
+	add_theme_stylebox_override("panel", GameUi.window_style())
 
 	var root: VBoxContainer = get_child(0) as VBoxContainer
 	if root:
 		root.add_theme_constant_override("separation", 0)
 		header_panel = Panel.new()
-		header_panel.custom_minimum_size.y = 32
-		header_panel.add_theme_stylebox_override("panel", WuxiaStyle.create_header_bar())
+		header_panel.custom_minimum_size.y = GameUi.TITLE_BAR_HEIGHT
+		header_panel.theme_type_variation = GameUi.TITLE_BAR
 		header_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 		header_panel.mouse_default_cursor_shape = Control.CURSOR_MOVE
 		header_panel.gui_input.connect(_on_header_input)
 		root.add_child(header_panel)
 		root.move_child(header_panel, 0)
 
-		var h_box := HBoxContainer.new()
-		h_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		h_box.offset_left = 12
-		h_box.offset_right = -8
-		header_panel.add_child(h_box)
-
-		title_label = Label.new()
+		title_label = GameUi.title(window_title)
 		_window_title_key = window_title
-		title_label.text = TranslationServer.translate(window_title)
-		title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		title_label.add_theme_color_override("font_color", WuxiaStyle.COLOR_TEXT_GOLD)
 		title_label.add_theme_font_size_override("font_size", 15)
-		h_box.add_child(title_label)
-
-		var btn_x := Button.new()
-		btn_x.text = "✕"
-		btn_x.flat = true
-		btn_x.focus_mode = Control.FOCUS_NONE
+		var btn_x := GameUi.close_button()
 		btn_x.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		btn_x.add_theme_color_override("font_color", Color(0.85, 0.8, 0.7))
-		btn_x.add_theme_color_override("font_hover_color", Color(0.95, 0.3, 0.25))
-		btn_x.add_theme_font_size_override("font_size", 16)
 		btn_x.pressed.connect(func() -> void: close_requested.emit())
-		h_box.add_child(btn_x)
 		close_button = btn_x
+		## Biển đá tiêu đề nằm giữa + nút ✕ bên phải (GameUi.title_row).
+		var h_box := GameUi.title_row(title_label, btn_x)
+		h_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		header_panel.add_child(h_box)
 
 		if get_child_count() > 1:
 			var overlay: Control = get_child(1) as Control
@@ -150,6 +135,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func set_docked(docked: bool, full_width: bool = false, custom_width: float = 0.0, custom_pos: Vector2 = Vector2(-1, -1)) -> void:
 	is_docked = docked
+	queue_redraw()
 	set_draggable(not is_docked)
 	is_full_width = full_width
 	docked_width = custom_width
@@ -169,6 +155,11 @@ func set_docked(docked: bool, full_width: bool = false, custom_width: float = 0.
 			close_button.visible = false
 		set_deferred("size", Vector2(target_width, 585))
 		set_deferred("position", docked_pos)
+
+## Bảng CỐ ĐỊNH (docked trong Hub) lót nền gấm hoa gốc; popup kéo được giữ lòng đen trơn.
+func _draw() -> void:
+	if is_docked:
+		GameUi.draw_brocade(self, size)
 
 func _on_header_input(event: InputEvent) -> void:
 	if is_docked:

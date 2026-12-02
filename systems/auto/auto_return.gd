@@ -24,7 +24,7 @@ static var _arrive_seen_ms := 0
 
 ## Các loại bản đồ KHÔNG quay lại được (trận PK, chiến trường, sự kiện, ải thử thách, boss...) — chỉ map luyện công / Địa Ngục.
 const NO_RETURN_KEYS := ["pk", "battle", "arena", "pubg", "pubg_online", "lonxon_online", "brawl", "boss", "thu_thanh_mode",
-	"challenge", "city_war", "tong_kim_lol", "linh_lung_thap", "linh_lung_prep", "phong_lang_do", "escort", "viem_de", "da_tau"]
+	"challenge", "city_war", "tong_kim_lol", "linh_lung_thap", "linh_lung_prep", "phong_lang_do", "escort", "viem_de", "da_tau", "tu_qua_nhai"]
 
 ## Bản đồ đang đứng có quay lại được không (map luyện công thường / Địa Ngục).
 static func can_return_here() -> bool:

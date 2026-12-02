@@ -12,6 +12,7 @@ class_name GameUi
 const BG := Color(0.055, 0.060, 0.058, 0.97)        ## nền khung
 const BG_INNER := Color(0.035, 0.040, 0.040)          ## nền ô/khung con bên trong
 const BORDER := Color(0.24, 0.24, 0.21)               ## viền mảnh
+const BORDER_LIGHT := Color(0.78, 0.78, 0.75)         ## viền trắng nhạt cho thẻ item, khung con và nút tab
 const BORDER_ACTIVE := Color(0.96, 0.78, 0.25)        ## viền khi hover / đang chọn / focus
 const TITLE := Color(0.96, 0.78, 0.25)                ## vàng tiêu đề
 const SUBTITLE := Color(0.62, 0.64, 0.62)
@@ -84,7 +85,8 @@ static func get_camera_icon() -> Texture2D:
 
 # ================================================================ Tên biến thể theme (theme_type_variation)
 const WINDOW := &"GameWindow"          ## PanelContainer: khung cửa sổ/popup
-const TITLE_BAR := &"GameTitleBar"     ## PanelContainer: thanh tiêu đề (vùng kéo)
+const TITLE_BAR := &"GameTitleBar"     ## PanelContainer: thanh tiêu đề (vùng kéo, trong suốt)
+const TITLE_PLAQUE := &"GameTitlePlaque" ## PanelContainer: ô chứa chữ tiêu đề (GameUi.title_row), không nền
 const PANEL := &"GameInnerPanel"       ## PanelContainer: khung con nền tối bên trong popup
 const SECTION := &"GameSection"        ## PanelContainer: hộp mục xanh lục
 const INFO := &"GameInfo"              ## PanelContainer: hộp xanh dương
@@ -110,8 +112,91 @@ static func box(bg: Color, border: Color, radius := RADIUS_PANEL, border_w := 1,
 	s.set_content_margin_all(margin)
 	return s
 
-static func window_style() -> StyleBoxFlat:
-	return WuxiaStyle.create_panel_box()
+## ---------------------------------------------------------------- Ảnh khung GỐC VLTK (tools/import_vltk_ui_frames.py)
+## Chỉ khung cửa sổ dùng ảnh gốc: window = viền ngọc dài + 4 góc hoa văn, kéo giãn 9 ô cho popup cỡ bất kỳ.
+## Nút / tiêu đề giữ kiểu vẽ bằng màu (người dùng chốt 2026-12-02: không dùng nền ảnh cho nút, tiêu đề không nền).
+## Thiếu ảnh (chưa chạy importer) thì quay về khung vẽ bằng màu như cũ.
+const FRAME_DIR := "res://assets/ui/frame/"
+
+## StyleBox từ ảnh khung gốc. `tex_margin` = [trái, trên, phải, dưới] phần viền giữ nguyên khi kéo giãn,
+## `content` = [trái, trên, phải, dưới] lề nội dung. `tile` = lặp hoa văn thay vì kéo giãn (mặc định KÉO GIÃN — lặp mảnh nhỏ lộ hoa văn lặp, khác gốc).
+static func frame_box(file: String, tex_margin: Array, content: Array, tile := false, modulate := Color.WHITE) -> StyleBox:
+	var path := FRAME_DIR + file
+	if not ResourceLoader.exists(path):
+		return null
+	var s := StyleBoxTexture.new()
+	s.texture = load(path)
+	s.texture_margin_left = tex_margin[0]
+	s.texture_margin_top = tex_margin[1]
+	s.texture_margin_right = tex_margin[2]
+	s.texture_margin_bottom = tex_margin[3]
+	s.content_margin_left = content[0]
+	s.content_margin_top = content[1]
+	s.content_margin_right = content[2]
+	s.content_margin_bottom = content[3]
+	if tile:
+		s.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+		s.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+	s.modulate_color = modulate
+	return s
+
+static func _or(a: StyleBox, b: StyleBox) -> StyleBox:
+	return a if a != null else b
+
+## Khung cửa sổ/popup: viền ngọc + góc hoa văn gốc.
+static func window_style() -> StyleBox:
+	return _or(frame_box("window.png", [18, 18, 18, 18], [18, 14, 18, 16]), WuxiaStyle.create_panel_box())
+
+## Nền gấm hoa vàng gốc (游戏提示框) cho các bảng CỐ ĐỊNH (docked) trong Hub — popup kéo được giữ lòng đen trơn.
+## Lát kín phần lòng bên trong viền ngọc (BROCADE_INSET = trái, trên, phải, dưới).
+const BROCADE_INSET := [17.0, 9.0, 17.0, 9.0]
+static var _brocade: Texture2D
+static var _brocade_checked := false
+
+static func brocade_texture() -> Texture2D:
+	if not _brocade_checked:
+		_brocade_checked = true
+		if ResourceLoader.exists(FRAME_DIR + "brocade.png"):
+			_brocade = load(FRAME_DIR + "brocade.png")
+	return _brocade
+
+## Vẽ nền gấm vào lòng khung của `ci` (gọi trong _draw — vẽ sau ảnh khung, trước các node con).
+static func draw_brocade(ci: CanvasItem, size: Vector2) -> void:
+	var tex := brocade_texture()
+	if tex == null:
+		return
+	var r := Rect2(BROCADE_INSET[0], BROCADE_INSET[1], size.x - BROCADE_INSET[0] - BROCADE_INSET[2], size.y - BROCADE_INSET[1] - BROCADE_INSET[3])
+	if r.size.x > 0 and r.size.y > 0:
+		ci.draw_texture_rect(tex, r, true)
+
+const TITLE_BAR_HEIGHT := 30.0
+
+## Hàng tiêu đề chuẩn: [chỗ trống cân nút ✕] [chữ tiêu đề, nằm giữa — không nền] [nút ✕]. Trả về HBox để bỏ vào thanh kéo.
+static func title_row(title_label: Label, close: Control) -> HBoxContainer:
+	apply()
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.custom_minimum_size.y = TITLE_BAR_HEIGHT
+	var pad := Control.new()
+	pad.custom_minimum_size.x = CLOSE_SIZE.x if close != null else 0.0
+	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(pad)
+	var plaque := PanelContainer.new()
+	plaque.theme_type_variation = TITLE_PLAQUE
+	plaque.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plaque.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
+	plaque.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	plaque.custom_minimum_size.y = TITLE_BAR_HEIGHT
+	title_label.size_flags_horizontal = Control.SIZE_FILL
+	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plaque.add_child(title_label)
+	row.add_child(plaque)
+	if close != null:
+		close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(close)
+	return row
 
 # ================================================================ Theme
 static var _theme: Theme
@@ -259,8 +344,10 @@ static func _build_theme() -> Theme:
 	var t := Theme.new()
 	## Khung
 	_panel(t, WINDOW, window_style())
-	_panel(t, TITLE_BAR, WuxiaStyle.create_header_bar())
-	_panel(t, PANEL, box(BG_INNER, BORDER, RADIUS_PANEL, 1, 12))
+	## Tiêu đề không có nền (người dùng chốt 2026-12-02): chỉ chữ vàng giữa + nút ✕.
+	_panel(t, TITLE_BAR, StyleBoxEmpty.new())
+	_panel(t, TITLE_PLAQUE, StyleBoxEmpty.new())
+	_panel(t, PANEL, box(BG_INNER, BORDER_LIGHT, RADIUS_PANEL, 1, 12))
 	_panel(t, SECTION, box(SECTION_BG, SECTION_BG, 4, 0, 10))
 	_panel(t, INFO, box(INFO_BG, INFO_BORDER, 8, 1, 12))
 	_panel(t, BANNER_OK, box(OK_BG, OK_BORDER, 8, 1, 10))
@@ -270,14 +357,14 @@ static func _build_theme() -> Theme:
 	_label(t, SUBTITLE_LABEL, SUBTITLE, FONT_SUBTITLE)
 	## Nút phụ
 	_button(t, BUTTON, FONT_SMALL_BUTTON,
-		box(BUTTON_BG, BORDER, RADIUS_BUTTON, 1, 6),
+		box(BUTTON_BG, BORDER_LIGHT, RADIUS_BUTTON, 1, 6),
 		box(BUTTON_BG_HOVER, BORDER_ACTIVE, RADIUS_BUTTON, 1, 6),
 		box(ACTIVE_BG, BORDER_ACTIVE, RADIUS_BUTTON, 1, 6),
 		box(DISABLED_BG, DISABLED_BORDER, RADIUS_BUTTON, 1, 6),
 		TITLE, ACTIVE_TEXT, ACTIVE_TEXT)
 	## Thẻ/tab: giống nút phụ, chữ thường màu xám khi chưa chọn, đang chọn = vàng sáng + nền vàng đậm
 	_button(t, TAB, FONT_SMALL_BUTTON,
-		box(BUTTON_BG, BORDER, RADIUS_BUTTON, 1, 8),
+		box(BUTTON_BG, BORDER_LIGHT, RADIUS_BUTTON, 1, 8),
 		box(BUTTON_BG_HOVER, BORDER_ACTIVE, RADIUS_BUTTON, 1, 8),
 		box(ACTIVE_BG, BORDER_ACTIVE, RADIUS_BUTTON, 2, 8),
 		box(DISABLED_BG, DISABLED_BORDER, RADIUS_BUTTON, 1, 8),
@@ -447,6 +534,45 @@ static func line_edit(placeholder := "", secret := false) -> LineEdit:
 	e.secret = secret
 	e.theme_type_variation = INPUT
 	return e
+
+static func _count_digits(text: String) -> int:
+	var count := 0
+	for c in text:
+		if c >= "0" and c <= "9":
+			count += 1
+	return count
+
+## Giới hạn LineEdit chỉ cho phép nhập chữ số (0-9) và bật bàn phím số trên mobile/web.
+static func make_numeric(le: LineEdit, max_len: int = 0) -> LineEdit:
+	if le == null:
+		return null
+	le.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
+	if max_len > 0:
+		le.max_length = max_len
+	if not le.has_meta(&"_numeric_bound"):
+		le.set_meta(&"_numeric_bound", true)
+		le.text_changed.connect(func(new_text: String) -> void:
+			var clean := ""
+			for c in new_text:
+				if c >= "0" and c <= "9":
+					clean += c
+			if clean != new_text:
+				var prev_caret := le.caret_column
+				var before_caret := new_text.substr(0, mini(prev_caret, new_text.length()))
+				var removed_before := before_caret.length() - _count_digits(before_caret)
+				le.text = clean
+				le.caret_column = clampi(prev_caret - removed_before, 0, clean.length())
+		)
+	return le
+
+static func numeric_line_edit(placeholder := "", max_len: int = 0) -> LineEdit:
+	return make_numeric(line_edit(placeholder, false), max_len)
+
+## Chặn nhập chữ vào ô LineEdit bên trong SpinBox số nguyên không âm.
+static func make_numeric_spinbox(sb: SpinBox) -> SpinBox:
+	if sb != null and sb.min_value >= 0.0 and is_equal_approx(sb.step, roundf(sb.step)):
+		make_numeric(sb.get_line_edit())
+	return sb
 
 ## Nền tối phủ toàn màn hình phía sau popup modal.
 static func dim_rect() -> ColorRect:

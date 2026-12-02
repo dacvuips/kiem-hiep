@@ -308,9 +308,16 @@ func remove_active_state(source_id: String) -> void:
 ## Tổng % tăng kinh nghiệm (expenhance_p) của nhân vật: dòng trên đồ đang mặc (chỉ dòng đã kích hoạt, như chỉ số)
 ## + thuốc / trạng thái đang có (Tiên Thảo Lộ...). Server dùng khi cộng kinh nghiệm giết quái.
 func get_exp_enhance_p() -> int:
-	var total := get_active_exp_enhance_p()
+	return _sum_attrib_x("expenhance_p", get_active_exp_enhance_p())
+
+## Tổng điểm may mắn (lucky_v) từ toàn bộ trang bị đang mặc (đã kích hoạt) + thuốc / trạng thái đang có.
+func get_lucky_v() -> int:
+	return _sum_attrib_x("lucky_v", _get_active_attrib_x("lucky_v"))
+
+func _sum_attrib_x(attrib_key: String, initial: int = 0) -> int:
+	var total := initial
 	for source in Equipment.get_attrib_sources(equipment, int(get_element())):
-		var v: Variant = source.get("expenhance_p")
+		var v: Variant = source.get(attrib_key)
 		if v is Vector3i:
 			total += v.x
 	return total
@@ -342,13 +349,16 @@ func remove_expired_items(at: int = -1) -> Array[String]:
 	return gone
 
 func get_active_exp_enhance_p() -> int:
+	return _get_active_attrib_x("expenhance_p")
+
+func _get_active_attrib_x(attrib_key: String) -> int:
 	var total := 0
 	for st in active_states:
 		if not st is Dictionary or float(st.get("time", 0.0)) <= 0.0:
 			continue
 		var attr: Variant = st.get("attribs", {})
-		if attr is Dictionary and attr.has("expenhance_p"):
-			var v: Variant = attr["expenhance_p"]
+		if attr is Dictionary and attr.has(attrib_key):
+			var v: Variant = attr[attrib_key]
 			if v is Array and not v.is_empty():
 				total += int(v[0])
 			elif v is Vector3i:

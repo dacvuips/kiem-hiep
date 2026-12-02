@@ -167,11 +167,11 @@ func _refresh() -> void:
 		GameUi.set_active(_bag_tabs[i], i == _bag)
 	_bag_view.setup(_profile)
 	if _profile.stall_open:
-		SocialUi.set_banner(_state, "🏷 Quầy đang MỞ: \"%s\"" % _profile.stall_title, true)
+		SocialUi.set_banner(_state, "🏷 Quầy đang MỞ: \"%s\"" % _profile.stall_title, true, 0.0)
 	elif _profile.trade_open:
-		SocialUi.set_banner(_state, "🤝 Đang MỞ GIAO DỊCH", true)
+		SocialUi.set_banner(_state, "🤝 Đang MỞ GIAO DỊCH", true, 0.0)
 	else:
-		SocialUi.set_banner(_state, "Quầy đang đóng", false)
+		SocialUi.set_banner(_state, "Quầy đang đóng", false, 0.0)
 	_stall_btn.text = "Dọn quầy" if _profile.stall_open else "Mở quầy"
 	_trade_btn.text = "Tắt mở giao dịch" if _profile.trade_open else "Mở giao dịch"
 	for c in _goods_box.get_children():

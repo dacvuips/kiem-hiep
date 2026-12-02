@@ -546,16 +546,31 @@ func _fill_mine() -> void:
 		row.add_theme_constant_override("separation", 10)
 		var panel := GameUi.panel(GameUi.PANEL)
 		panel.add_child(row)
-		row.add_child(_icon_box(item, 48))
+		var info_btn := Button.new()
+		info_btn.flat = true
+		info_btn.focus_mode = Control.FOCUS_NONE
+		info_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info_btn.custom_minimum_size = Vector2(0, 52)
+		info_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		info_btn.pressed.connect(_inspect.bind(l))
+		var info_h := HBoxContainer.new()
+		info_h.add_theme_constant_override("separation", 10)
+		info_h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		info_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		info_btn.add_child(info_h)
+		info_h.add_child(_icon_box(item, 48))
 		var v := VBoxContainer.new()
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var nm := _short_name(item) if item else str(l.get("name", "?"))
 		var name_l := SocialUi.label(nm, Color.html(ItemText.name_color_of(item)) if item else SocialUi.TEXT, 14)
 		name_l.clip_text = true
+		name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(name_l)
 		v.add_child(_price_row(int(l.get("price", 0)), int(l.get("cur", 0))))
-		row.add_child(v)
+		info_h.add_child(v)
+		row.add_child(info_btn)
 		var sold := str(l.get("state", "")) == MarketBook.STATE_SOLD
 		var live := MarketBook.is_live(l, _now)
 		var right := VBoxContainer.new()
@@ -597,8 +612,7 @@ func _on_bag_item(item: ItemInstance) -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cur_row.add_child(b)
 	win.body.add_child(cur_row)
-	var edit := SocialUi.line_edit("Giá bán")
-	edit.max_length = 10
+	var edit := GameUi.make_numeric(SocialUi.line_edit("Giá bán"), 10)
 	win.body.add_child(edit)
 	var preview := SocialUi.label("", SocialUi.GOLD, 14, HORIZONTAL_ALIGNMENT_CENTER)
 	win.body.add_child(preview)
@@ -691,7 +705,7 @@ func _build_trade() -> Control:
 	box[1].add_child(_my_id_row())
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
-	_id_edit = SocialUi.line_edit(tr("Nhập ID người cần giao dịch"))
+	_id_edit = GameUi.make_numeric(SocialUi.line_edit(tr("Nhập ID người cần giao dịch")))
 	_id_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_id_edit.text_submitted.connect(func(_t: String) -> void: _trade_by_id())
 	row.add_child(_id_edit)
@@ -770,7 +784,9 @@ func _refresh_nearby() -> void:
 		if not NetClient.is_in_world():
 			_near_box.add_child(SocialUi.label(tr("Chưa kết nối máy chủ game."), SocialUi.MUTED, 13))
 			return
-		var players := NetWorldSync.current.nearby_players() if NetWorldSync.current != null else []
+		var players: Array[MockPlayer] = []
+		if NetWorldSync.current != null:
+			players = NetWorldSync.current.nearby_players()
 		if players.is_empty():
 			_near_box.add_child(SocialUi.label(tr("Không có ai ở gần."), SocialUi.MUTED, 13))
 			return

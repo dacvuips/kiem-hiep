@@ -10,15 +10,21 @@ func _ready() -> void:
 	z_index = 100
 	_setup_label()
 
+func _ensure_label() -> Label:
+	if text == null:
+		text = get_node_or_null("Text") as Label
+	return text
+
 func _setup_label() -> void:
-	if not text:
+	var lbl := _ensure_label()
+	if not lbl:
 		return
 	# Căn giữa label quanh gốc tọa độ (0, 0) để khi giật scale không bị lệch góc
-	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	text.custom_minimum_size = Vector2(160, 32)
-	text.size = Vector2(160, 32)
-	text.position = Vector2(-80, -16)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.custom_minimum_size = Vector2(160, 32)
+	lbl.size = Vector2(160, 32)
+	lbl.position = Vector2(-80, -16)
 
 func _on_pool_acquire() -> void:
 	_reset_state()
@@ -69,51 +75,66 @@ func _start_float(initial_scale: float = 1.0, jump_height: float = 24.0) -> void
 	_tween.chain().tween_callback(func(): ObjectPool.release(self))
 
 func set_damage(amount: float, is_crit: bool = false) -> void:
+	var lbl := _ensure_label()
+	if not lbl:
+		return
 	var val := int(amount)
 	# Tự động nhận diện bạo kích nếu sát thương đột biến hoặc có cờ is_crit
 	if is_crit:
-		text.text = str(val) + "!"
-		text.add_theme_color_override("font_color", Color(1.0, 0.88, 0.15)) # Vàng kim rực
-		text.add_theme_color_override("font_outline_color", Color(0.5, 0.05, 0.05)) # Viền đỏ đậm
-		text.add_theme_constant_override("outline_size", 7)
-		text.add_theme_font_size_override("font_size", 24)
+		lbl.text = str(val) + "!"
+		lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.15)) # Vàng kim rực
+		lbl.add_theme_color_override("font_outline_color", Color(0.5, 0.05, 0.05)) # Viền đỏ đậm
+		lbl.add_theme_constant_override("outline_size", 7)
+		lbl.add_theme_font_size_override("font_size", 24)
 		_start_float(1.25, 32.0)
 	else:
-		text.text = str(val)
-		text.add_theme_color_override("font_color", Color(1.0, 0.2, 0.2)) # Đỏ chuẩn VLTK
-		text.add_theme_color_override("font_outline_color", Color.BLACK)
-		text.add_theme_constant_override("outline_size", 5)
-		text.add_theme_font_size_override("font_size", 20)
+		lbl.text = str(val)
+		lbl.add_theme_color_override("font_color", Color(1.0, 0.2, 0.2)) # Đỏ chuẩn VLTK
+		lbl.add_theme_color_override("font_outline_color", Color.BLACK)
+		lbl.add_theme_constant_override("outline_size", 5)
+		lbl.add_theme_font_size_override("font_size", 20)
 		_start_float(1.0, 24.0)
 
 ## Hiện "Miss" khi đòn tấn công bị né (CombatFormulas.roll_hit trả false)
 func set_miss() -> void:
-	text.text = "Miss"
-	text.add_theme_color_override("font_color", Color(0.9, 0.9, 0.9))
-	text.add_theme_color_override("font_outline_color", Color(0.2, 0.2, 0.2))
-	text.add_theme_constant_override("outline_size", 4)
-	text.add_theme_font_size_override("font_size", 18)
+	var lbl := _ensure_label()
+	if not lbl:
+		return
+	lbl.text = "Miss"
+	lbl.add_theme_color_override("font_color", Color(0.9, 0.9, 0.9))
+	lbl.add_theme_color_override("font_outline_color", Color(0.2, 0.2, 0.2))
+	lbl.add_theme_constant_override("outline_size", 4)
+	lbl.add_theme_font_size_override("font_size", 18)
 	_start_float(0.9, 20.0)
 
 ## Hỗ trợ sát thương độc sát (xanh lá cây ngọc đặc trưng Ngũ Độc / Đường Môn)
 func set_poison(amount: float) -> void:
-	text.text = str(int(amount))
-	text.add_theme_color_override("font_color", Color(0.2, 0.95, 0.3))
-	text.add_theme_color_override("font_outline_color", Color(0.0, 0.25, 0.05))
-	text.add_theme_constant_override("outline_size", 5)
-	text.add_theme_font_size_override("font_size", 18)
+	var lbl := _ensure_label()
+	if not lbl:
+		return
+	lbl.text = str(int(amount))
+	lbl.add_theme_color_override("font_color", Color(0.2, 0.95, 0.3))
+	lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.25, 0.05))
+	lbl.add_theme_constant_override("outline_size", 5)
+	lbl.add_theme_font_size_override("font_size", 18)
 	_start_float(0.9, 18.0)
 
 func set_text(msg: String, color: Color = Color.GOLD) -> void:
-	text.text = msg
-	text.add_theme_color_override("font_color", color)
-	text.add_theme_color_override("font_outline_color", Color.BLACK)
-	text.add_theme_constant_override("outline_size", 5)
-	text.add_theme_font_size_override("font_size", 20)
+	var lbl := _ensure_label()
+	if not lbl:
+		return
+	lbl.text = msg
+	lbl.add_theme_color_override("font_color", color)
+	lbl.add_theme_color_override("font_outline_color", Color.BLACK)
+	lbl.add_theme_constant_override("outline_size", 5)
+	lbl.add_theme_font_size_override("font_size", 20)
 	_start_float(1.0, 24.0)
 
 ## Tương thích các hệ thống gọi theo dạng setup(amount, is_crit) hoặc setup(amount, pos, color)
 func setup(amount: Variant, arg2: Variant = false, arg3: Variant = null) -> void:
+	var lbl := _ensure_label()
+	if not lbl:
+		return
 	if arg2 is Vector2:
 		global_position = arg2
 	elif arg2 is bool and bool(arg2):
@@ -121,11 +142,11 @@ func setup(amount: Variant, arg2: Variant = false, arg3: Variant = null) -> void
 		return
 
 	if arg3 is Color:
-		text.text = str(int(amount))
-		text.add_theme_color_override("font_color", arg3)
-		text.add_theme_color_override("font_outline_color", Color.BLACK)
-		text.add_theme_constant_override("outline_size", 5)
-		text.add_theme_font_size_override("font_size", 20)
+		lbl.text = str(int(amount))
+		lbl.add_theme_color_override("font_color", arg3)
+		lbl.add_theme_color_override("font_outline_color", Color.BLACK)
+		lbl.add_theme_constant_override("outline_size", 5)
+		lbl.add_theme_font_size_override("font_size", 20)
 		_start_float(1.0, 24.0)
 		return
 

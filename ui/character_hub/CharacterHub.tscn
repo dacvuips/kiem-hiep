@@ -2367,6 +2367,42 @@ mouse_filter = 2
 expand_mode = 1
 stretch_mode = 3
 
+[node name="PkValueLabel" type="Label" parent="Stage/CenterPanel/EquipBox/EquipBackground"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 308.0
+offset_top = 53.0
+offset_right = 397.0
+offset_bottom = 87.0
+mouse_filter = 1
+theme_override_colors/font_color = Color(0.98, 0.78, 0.12, 1)
+theme_override_colors/font_outline_color = Color(0.1, 0.05, 0.02, 1)
+theme_override_constants/outline_size = 4
+theme_override_fonts/font = ExtResource("font")
+theme_override_font_sizes/font_size = 20
+text = "0"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="MaskVisualCheck" type="Button" parent="Stage/CenterPanel/EquipBox/EquipBackground"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 64.0
+offset_top = 11.0
+offset_right = 94.0
+offset_bottom = 43.0
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_styles/normal = SubResource("slot_interactive_empty")
+theme_override_styles/hover = SubResource("slot_interactive_hover")
+theme_override_styles/pressed = SubResource("slot_interactive_empty")
+theme_override_styles/disabled = SubResource("slot_interactive_empty")
+theme_override_styles/focus = SubResource("slot_interactive_empty")
+toggle_mode = true
+flat = true
+icon_alignment = 1
+expand_icon = true
+
 [node name="RightPanel" type="Control" parent="Stage"]
 anchors_preset = 0
 offset_left = 1060.0

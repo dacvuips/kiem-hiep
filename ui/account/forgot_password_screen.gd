@@ -38,6 +38,7 @@ func _ready() -> void:
 	_back.pressed.connect(_on_back_pressed)
 	_user.text_submitted.connect(func(_t: String) -> void: _email.grab_focus())
 	_email.text_submitted.connect(func(_t: String) -> void: _on_send_pressed())
+	_code.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
 	_code.text_changed.connect(_on_code_changed)
 	_code.text_submitted.connect(func(_t: String) -> void: _password.grab_focus())
 	_password.text_submitted.connect(func(_t: String) -> void: _password2.grab_focus())

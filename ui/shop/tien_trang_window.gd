@@ -166,7 +166,7 @@ func _build_transfer_tab() -> void:
 	var input_lbl := SocialUi.label("Số Xu muốn đổi:", SocialUi.LABEL_BLUE, 14)
 	input_row.add_child(input_lbl)
 
-	_xu_input = GameUi.line_edit(tr("Nhập số Xu..."))
+	_xu_input = GameUi.numeric_line_edit(tr("Nhập số Xu..."))
 	_xu_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_xu_input.text_changed.connect(_on_xu_input_changed)
 	input_row.add_child(_xu_input)

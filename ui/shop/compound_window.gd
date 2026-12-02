@@ -88,6 +88,7 @@ var _message: Label
 var _action_button: Button
 var _toast: Label
 var _toast_tween: Tween
+var _message_tween: Tween
 
 # ---------------------------------------------------------------- Khung phụ vẽ ô
 
@@ -1250,13 +1251,26 @@ func _validate_item_for_alt(item: ItemInstance, from_source: String = "", from_a
 	return ""
 
 func _show_error(msg: String, slot_btn: Control = null) -> void:
+	_message.z_as_relative = false
+	_message.z_index = 500
 	_message.text = "✖ %s" % msg
 	_message.add_theme_color_override("font_color", Color(1.0, 0.35, 0.35))
+	if _message_tween != null and _message_tween.is_valid():
+		_message_tween.kill()
+	if is_inside_tree():
+		_message_tween = create_tween()
+		_message_tween.tween_interval(5.0)
+		_message_tween.tween_callback(func() -> void:
+			if is_instance_valid(_message):
+				_message.text = ""
+		)
 	_show_toast(msg)
 	if slot_btn and is_instance_valid(slot_btn):
 		_flash_error_slot(slot_btn)
 
 func _clear_error() -> void:
+	if _message_tween != null and _message_tween.is_valid():
+		_message_tween.kill()
 	_message.text = ""
 
 func _flash_error_slot(slot_btn: Control) -> void:
@@ -1287,7 +1301,8 @@ func _show_toast(msg: String) -> void:
 		tbox.set_content_margin_all(6)
 		_toast.add_theme_stylebox_override("panel", tbox)
 		_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_toast.z_index = 50
+		_toast.z_as_relative = false
+		_toast.z_index = 500
 		_slot_container.add_child(_toast)
 
 	_toast.text = "⚠️ " + msg

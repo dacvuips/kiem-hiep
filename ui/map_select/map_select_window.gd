@@ -28,6 +28,7 @@ const THUMB_SIZE := Vector2(168, 104)
 const LIST_SIZE := Vector2(1040, 500)
 const LinhLungThapScript = preload("res://systems/challenge/linh_lung_thap_challenge.gd")
 const ThienTamThapScript = preload("res://systems/challenge/thien_tam_thap_challenge.gd")
+const TuQuaNhaiScript = preload("res://systems/challenge/tu_qua_nhai_challenge.gd")
 
 var _profile: PlayerProfile
 var _on_play: Callable
@@ -288,6 +289,7 @@ func _build_ai() -> void:
 	scroll.add_child(list)
 	TouchScrollHelperScript.attach(scroll, scroll)
 	_ai_cards["thien_tam_thap"] = _build_thien_tam_thap(list)
+	_ai_cards["tu_qua_nhai"] = _build_tu_qua_nhai(list)
 	_ai_cards["linh_lung_thap"] = _build_linh_lung_thap(list)
 	_ai_cards["honor_defense"] = _build_honor_defense(list)
 	_ai_cards["stages_challenge"] = _build_stages_challenge(list)
@@ -475,6 +477,161 @@ func _build_linh_lung_thap(parent: Control) -> Control:
 	claim_btn.pressed.connect(_claim_linh_lung_thap_token)
 	row.add_child(claim_btn)
 	return card
+
+## Thẻ Ải "Tư Quá Nhai Thạch Quật" (Map 985)
+func _build_tu_qua_nhai(parent: Control) -> Control:
+	var card := GameUi.panel(GameUi.PANEL)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(card)
+
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	card.add_child(box)
+
+	box.add_child(SocialUi.label("🪨 " + tr("Tư Quá Nhai Thạch Quật"), SocialUi.TITLE, 20, HORIZONTAL_ALIGNMENT_CENTER))
+	var quote := SocialUi.label(tr("Tô Phóng: \"Tư Quá Nhai thạch quật chướng khí âm u, mỗi ngày đại hiệp chỉ được lưu lại nhận lợi ích 2 giờ; vật phẩm thu thập phải xử lý trong vòng 10 phút, nếu không sẽ tan biến mất.\""),
+			SocialUi.MUTED, 13, HORIZONTAL_ALIGNMENT_CENTER)
+	quote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(quote)
+	box.add_child(SocialUi.divider())
+
+	var middle := HBoxContainer.new()
+	middle.add_theme_constant_override("separation", 16)
+	box.add_child(middle)
+
+	var map_entry: Dictionary = TuQuaNhaiScript.map_entry()
+	var map_frame := _minimap_frame(map_entry)
+	map_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	middle.add_child(map_frame)
+
+	var info := VBoxContainer.new()
+	info.add_theme_constant_override("separation", 6)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.alignment = BoxContainer.ALIGNMENT_CENTER
+	middle.add_child(info)
+
+	var lines := [
+		tr("Vào thẳng bản đồ: Không cần mảnh bản đồ Tư Quá Nhai hay lệ phí."),
+		tr("Vùng An Toàn (218/212 · Tô Phóng): Rời vùng bắt đầu đếm ngược xử lý 10:00; quay lại 218/212 đồng hồ quay lại 10:00."),
+		tr("Thu thập Phòng Phong Thảo trong Thạch Quật giúp giảm 30 giây thời gian xử lý để mảnh sớm thành Đã Kiểm Định."),
+		tr("Quái bản gốc (Linh Điệp, Kiêu Điệp, Mê Điệp, Tinh Anh & Đăng Điệp) tung kỹ năng môn phái của người chơi."),
+	]
+	for t in lines:
+		var l := SocialUi.label(t, SocialUi.TEXT, 13)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		info.add_child(l)
+
+	var rem := TuQuaNhaiScript.benefit_remaining(_profile)
+	var submitted := TuQuaNhaiScript.total_fragments_submitted(_profile)
+	info.add_child(SocialUi.label(tr("Thời gian nhận lợi ích còn lại hôm nay: %s   ·   Tổng mảnh đã giao nộp: %d") % [
+			TuQuaNhaiScript.format_hms(rem),
+			submitted
+		],
+		SocialUi.WARN if rem <= 0 else SocialUi.LABEL_BLUE, 14))
+
+	box.add_child(SocialUi.divider())
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 16)
+	box.add_child(row)
+
+	var npc_btn := SocialUi.stone_button(tr("💬 Phong Thái Linh"), Vector2(220, 44))
+	npc_btn.tooltip_text = tr("Đối thoại với NPC Phong Thái Linh: vào thạch quật, kiểm tra thời gian, số lượng mảnh, kiểm định & giao nộp mảnh")
+	npc_btn.pressed.connect(func() -> void:
+		_open_phong_thai_linh_dialog(map_entry)
+	)
+	row.add_child(npc_btn)
+	return card
+
+## Popup đối thoại NPC Phong Thái Linh (Tư Quá Nhai Thạch Quật)
+func _open_phong_thai_linh_dialog(map_entry: Dictionary) -> void:
+	var overlay := CanvasLayer.new()
+	overlay.layer = 120
+	add_child(overlay)
+
+	var dim := ColorRect.new()
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.0, 0.0, 0.0, 0.65)
+	overlay.add_child(dim)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.add_child(center)
+
+	var panel := GameUi.panel(GameUi.PANEL)
+	panel.custom_minimum_size = Vector2(600, 0)
+	center.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 10)
+	panel.add_child(vbox)
+
+	vbox.add_child(SocialUi.label("👤 " + tr("Phong Thái Linh"), SocialUi.TITLE, 20, HORIZONTAL_ALIGNMENT_CENTER))
+	vbox.add_child(SocialUi.divider())
+
+	var speech := SocialUi.label(
+		tr("Gần đây võ lâm rộ lên tin đồn mảnh Sơn Hà Xã Tắc xuất hiện tại Hoa Sơn, các phái đổ xô nhau đến đây để tìm. Tư Quá Nhai thạch quật vốn là mật cảnh của bổn phái, trong thạch quật chướng khí âm u, mỗi ngày đại hiệp chỉ được lưu lại đó 2 giờ, vật phẩm thu thập được phải xử lý tại thạch quật trong vòng 10 phút mới được mang đi, nếu không sẽ tan biến mất."),
+		SocialUi.TEXT, 14)
+	speech.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	speech.custom_minimum_size = Vector2(560, 0)
+	vbox.add_child(speech)
+
+	vbox.add_child(SocialUi.divider())
+
+	var opts := VBoxContainer.new()
+	opts.add_theme_constant_override("separation", 6)
+	vbox.add_child(opts)
+
+	var make_opt := func(text: String, cb: Callable) -> Button:
+		var b := SocialUi.stone_button(tr(text), Vector2(540, 36))
+		b.pressed.connect(cb)
+		opts.add_child(b)
+		return b
+
+	make_opt.call("Vào thạch quật", func() -> void:
+		overlay.queue_free()
+		_play(map_entry)
+	)
+	make_opt.call("Kiểm tra thời gian còn lại", func() -> void:
+		var rem := TuQuaNhaiScript.benefit_remaining(_profile)
+		speech.text = tr("Thời gian nhận lợi ích còn lại hôm nay: [%s]\n(Mỗi ngày tối đa 02:00:00 trong Tư Quá Nhai Thạch Quật; ngoài Vùng An Toàn 218/212 thời gian xử lý là 10:00).") % TuQuaNhaiScript.format_hms(rem)
+	)
+	make_opt.call("Kiểm tra số lượng mảnh", func() -> void:
+		var f := TuQuaNhaiScript.get_fragments(_profile)
+		speech.text = tr("Số mảnh thần bí đang xử lý: %d\nSố mảnh Sơn Hà Xã Tắc đã kiểm định: %d\nSố mảnh Tư Quá Nhai đang xử lý: %d\nSố mảnh Tư Quá Nhai đã kiểm định: %d") % [
+			int(f["pending_than_bi"]),
+			int(f["verified_shxt"]),
+			int(f["pending_tu_qua"]),
+			int(f["verified_tu_qua"]),
+		]
+	)
+	make_opt.call("Kiểm định mảnh", func() -> void:
+		var f := TuQuaNhaiScript.get_fragments(_profile)
+		var ver_cnt := int(f["verified_than_bi"]) + int(f["verified_tu_qua"]) + int(f["verified_shxt"])
+		var pen_cnt := int(f["pending_than_bi"]) + int(f["pending_tu_qua"]) + int(f["pending_shxt"])
+		if ver_cnt > 0:
+			speech.text = tr("Đích thị là mảnh Tư Quá Nhai mà chúng tôi đang tìm kiếm, sẽ ra giá cao để thu mua! (Hiện có %d mảnh đã kiểm định sẵn sàng giao nộp).") % ver_cnt
+		elif pen_cnt > 0:
+			speech.text = tr("Hiện còn %d mảnh đang xử lý chưa qua 10 phút trong Thạch Quật. Đại hiệp hãy vào Thạch Quật chờ xử lý xong (hoặc thu thập Phòng Phong Thảo) rồi quay lại!" ) % pen_cnt
+		else:
+			speech.text = tr("Đại hiệp hiện chưa có mảnh nào. Hãy vào Tư Quá Nhai Thạch Quật tiêu diệt quái Điệp để thu thập mảnh!")
+	)
+	make_opt.call("Giao nộp mảnh", func() -> void:
+		var res := TuQuaNhaiScript.submit_verified_fragments(_profile)
+		if res.get("ok", false):
+			speech.text = tr("Đúng là thứ chúng tôi đang tìm, sẽ trả giá cao để mua!\nĐã giao nộp %d mảnh đã kiểm định: +%d EXP · +%d lượng · +%d Phúc duyên.") % [
+				int(res.get("count", 0)),
+				int(res.get("exp", 0)),
+				int(res.get("gold", 0)),
+				int(res.get("fuyuan", 0)),
+			]
+			select_tab_name("Ải")
+		else:
+			speech.text = tr("Đại hiệp chưa có mảnh đã kiểm định nào để giao nộp.")
+	)
+	make_opt.call("Kết thúc đối thoại", func() -> void:
+		overlay.queue_free()
+	)
 
 func _start_linh_lung_thap() -> void:
 	var reason := LinhLungThapScript.check_entry(_profile)
@@ -1635,8 +1792,7 @@ func _build_join_row() -> void:
 	_join_row = row
 	body.add_child(row)
 	row.add_child(SocialUi.label(tr("ID phòng:"), SocialUi.LABEL_BLUE, 14))
-	_join_edit = SocialUi.line_edit(tr("6 số ID phòng của bạn bè"))
-	_join_edit.max_length = 6
+	_join_edit = GameUi.make_numeric(SocialUi.line_edit(tr("6 số ID phòng của bạn bè")), 6)
 	_join_edit.custom_minimum_size.x = 300
 	_join_edit.text_submitted.connect(func(_t: String) -> void: _join_by_id())
 	row.add_child(_join_edit)

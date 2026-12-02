@@ -444,11 +444,9 @@ static func open_chest(parent: Node, default_tab: int = 0, initial_pos: Vector2 
 				is_dragging[0] = false
 		elif event is InputEventMouseMotion and is_dragging[0]:
 			var delta = event.global_position - drag_start_mouse[0]
-			var new_pos = drag_start_win_pos[0] + delta
-			var screen = win.get_viewport_rect().size
-			if screen.x > 0 and screen.y > 0:
-				new_pos.x = clampf(new_pos.x, 0.0, maxf(0.0, screen.x - win.size.x))
-				new_pos.y = clampf(new_pos.y, 0.0, maxf(0.0, screen.y - win.size.y))
+			var new_pos = DraggableWindow.clamp_drag_position(
+				drag_start_win_pos[0] + delta, win.size, win.get_viewport_rect().size
+			)
 			win.position = new_pos
 
 	win.mouse_filter = Control.MOUSE_FILTER_STOP

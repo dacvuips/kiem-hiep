@@ -180,11 +180,13 @@ static func _trigger_web_input(line_edit: LineEdit, title: String) -> void:
 		return
 	_active_web_input = line_edit
 	var is_pwd: bool = line_edit.secret
+	var is_num: bool = line_edit.virtual_keyboard_type == LineEdit.KEYBOARD_TYPE_NUMBER
 	var cur_val: String = line_edit.text
-	var js: String = "if(window.openMobileInput){window.openMobileInput(%s, %s, %s);}" % [
+	var js: String = "if(window.openMobileInput){window.openMobileInput(%s, %s, %s, %s);}" % [
 		JSON.stringify(title),
 		JSON.stringify(cur_val),
-		"true" if is_pwd else "false"
+		"true" if is_pwd else "false",
+		"true" if is_num else "false"
 	]
 	JavaScriptBridge.eval(js)
 
@@ -199,6 +201,12 @@ static func _ensure_web_callback() -> void:
 static func _on_web_input_received(args: Array) -> void:
 	if args.size() > 0 and _active_web_input != null and is_instance_valid(_active_web_input):
 		var text_val: String = str(args[0])
+		if _active_web_input.virtual_keyboard_type == LineEdit.KEYBOARD_TYPE_NUMBER:
+			var digits := ""
+			for c in text_val:
+				if c >= "0" and c <= "9":
+					digits += c
+			text_val = digits
 		_active_web_input.text = text_val
 		_active_web_input.text_changed.emit(text_val)
 		_active_web_input.release_focus()

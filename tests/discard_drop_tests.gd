@@ -39,13 +39,18 @@ func _ready() -> void:
 	check("Online: vật rớt có uid vừa vứt -> discarded", g2.discarded and online_item.uid != "")
 	g2.free()
 
-	# Đồ Hoàng Kim chỉ vứt được trong trận PUBG
+	# Đồ Hoàng Kim chỉ vứt được trong trận PUBG / Lộn Xộn
 	var gold := ItemGenerator.generate_gold(0)
 	check("Tạo được đồ Hoàng Kim để thử", gold != null and gold.is_gold())
 	check("Ngoài PUBG: chặn vứt đồ Hoàng Kim", PubgManager.discard_block_reason(gold, false) == PubgManager.GOLD_DISCARD_BLOCKED)
 	check("Trong PUBG: vứt được đồ Hoàng Kim", PubgManager.discard_block_reason(gold, true) == "")
 	check("Đồ thường vứt được ở mọi nơi", PubgManager.discard_block_reason(normal, false) == "")
 	check("Hub ngoài trận -> không phải PUBG", not PubgManager.is_pubg_active())
+	check("Hub ngoài trận -> không cho vứt Hoàng Kim", not PubgManager.gold_discard_allowed_here())
+	LonXonManager.is_active = true
+	check("Trong Lộn Xộn: cho vứt Hoàng Kim", PubgManager.gold_discard_allowed_here()
+		and PubgManager.discard_block_reason(gold, PubgManager.gold_discard_allowed_here()) == "")
+	LonXonManager.is_active = false
 
 	print("RESULT fail=", _fail)
 	get_tree().quit(1 if _fail > 0 else 0)

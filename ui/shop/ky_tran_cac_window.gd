@@ -576,11 +576,10 @@ func _open_buy_dialog(it_data: Dictionary) -> void:
 	btn_minus.custom_minimum_size = Vector2(32, 28)
 	row.add_child(btn_minus)
 
-	var qty_input := SocialUi.line_edit("1")
+	var qty_input := GameUi.make_numeric(SocialUi.line_edit("1"), 3)
 	qty_input.text = "1"
 	qty_input.custom_minimum_size = Vector2(60, 28)
 	qty_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	qty_input.max_length = 3
 	row.add_child(qty_input)
 
 	var btn_plus := SocialUi.small_button("+")

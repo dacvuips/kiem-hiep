@@ -1,7 +1,8 @@
 extends PanelContainer
 class_name DraggableWindow
 ## Khung cửa sổ dùng chung (Hành trang, Nhân vật...): thanh tiêu đề để KÉO DI CHUYỂN khung, nút X để
-## đóng. Nội dung đặt vào `body`. Khung luôn bị giới hạn trong màn hình.
+## đóng. Nội dung đặt vào `body`. Cho phép kéo khung vượt ra khỏi rìa màn hình (chừa tối thiểu một
+## phần để luôn kéo lại hoặc đóng được).
 ##
 ## Bấm vào khung nào thì khung đó nổi lên trên (đổi `layer` của CanvasLayer cha giữa WINDOW_LAYER và
 ## WINDOW_LAYER + 1) — vẫn nằm dưới popup chi tiết món (61) / tạo đồ (62) để popup con không bị che.
@@ -10,6 +11,7 @@ signal close_requested
 
 const WINDOW_LAYER := 55
 const GROUP := "draggable_windows"
+const MIN_VISIBLE_DRAG_MARGIN := 48.0
 
 var title: String = ""
 var body: VBoxContainer
@@ -75,15 +77,10 @@ func _init(window_title: String = "", frameless: bool = false) -> void:
 	bar.mouse_default_cursor_shape = Control.CURSOR_MOVE if draggable else Control.CURSOR_ARROW
 	bar.gui_input.connect(_on_bar_input)
 	root.add_child(bar)
-	var bar_row := HBoxContainer.new()
-	bar_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.add_child(bar_row)
+	## Biển đá tiêu đề nằm giữa + nút ✕ bên phải (GameUi.title_row).
 	_title_label = GameUi.title(title)
-	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar_row.add_child(_title_label)
 	close_button = _make_close_button()
-	bar_row.add_child(close_button)
+	bar.add_child(GameUi.title_row(_title_label, close_button))
 	root.add_child(body)
 
 func _make_close_button() -> Button:
@@ -166,7 +163,7 @@ func _on_bar_input(event: InputEvent) -> void:
 			bring_to_front()
 	elif event is InputEventMouseMotion and _dragging:
 		position += event.relative
-		_clamp_to_screen()
+		position = clamp_drag_position(position, size, get_viewport_rect().size, not _frameless)
 
 func bring_to_front() -> void:
 	if not is_inside_tree() or get_tree() == null:
@@ -178,6 +175,25 @@ func bring_to_front() -> void:
 	var own := get_parent() as CanvasLayer
 	if own:
 		own.layer = WINDOW_LAYER + 1
+
+## Giới hạn vị trí khi kéo cửa sổ: cho phép kéo vượt ra khỏi rìa màn hình (cắt màn hình),
+## nhưng vẫn chừa lại tối thiểu `min_visible` px trong màn hình để người chơi luôn nắm kéo lại hoặc đóng được.
+static func clamp_drag_position(
+	pos: Vector2,
+	win_size: Vector2,
+	screen_size: Vector2,
+	keep_top_on_screen: bool = false,
+	min_visible: float = MIN_VISIBLE_DRAG_MARGIN
+) -> Vector2:
+	if screen_size.x <= 0.0 or screen_size.y <= 0.0:
+		return pos
+	var vis_x := minf(min_visible, win_size.x) if win_size.x > 0.0 else 0.0
+	var vis_y := minf(min_visible, win_size.y) if win_size.y > 0.0 else 0.0
+	var min_x := -win_size.x + vis_x
+	var max_x := screen_size.x - vis_x
+	var min_y := 0.0 if keep_top_on_screen else (-win_size.y + vis_y)
+	var max_y := maxf(0.0, screen_size.y - vis_y) if keep_top_on_screen else (screen_size.y - vis_y)
+	return Vector2(clampf(pos.x, min_x, max_x), clampf(pos.y, min_y, max_y))
 
 func _clamp_to_screen() -> void:
 	var screen := get_viewport_rect().size

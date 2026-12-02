@@ -229,6 +229,10 @@ func _collect_states(items: Array) -> void:
 		## Trạng thái loại "Foot" (vòng dưới chân) là hình VẼ TRÊN MẶT ĐẤT: nằm phẳng CẢ VÒNG (không tách đứng / nằm)
 		## -> xoay camera vòng vẫn liền; nửa sau bị thân người đứng che như 2D.
 		tmp[0]["ground"] = str((c as VltkStateSprite)._state.get("type", "")) == "Foot"
+		## Ảnh vòng dưới chân là hình 2D VẼ SẴN góc nhìn nghiêng (vòng + lửa bốc lên): nằm cố định theo trục bản đồ thì
+		## xoay camera thấy vòng xô thành hình bình hành, lửa kéo lê dọc đất -> tấm nằm QUAY THEO hướng camera (vòng đối
+		## xứng nên vẫn đúng), chỉ dẹt theo độ nghiêng.
+		tmp[0]["face_cam"] = tmp[0]["ground"]
 		if (c as Node2D).z_index < 0:
 			items.insert(0, tmp[0])
 		else:
@@ -280,11 +284,14 @@ func _apply(items: Array, ground: Vector2) -> void:
 		_flat.append(_new_sprite(true))
 	## Hướng ngang về phía camera: lớp sau trong thứ tự vẽ nhích lên trước 1 chút (không nhấp nháy khi chồng nhau).
 	var toward := Vector3.ZERO
+	var cam_yaw := 0.0
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if cam != null:
 		toward = cam.global_basis.z
 		toward.y = 0.0
 		toward = toward.normalized() if toward.length_squared() > 0.0001 else Vector3.ZERO
+		if toward != Vector3.ZERO:
+			cam_yaw = atan2(toward.x, toward.z)
 	var hi := 0.0
 	var lo_x := INF
 	var hi_x := -INF
@@ -332,6 +339,7 @@ func _apply(items: Array, ground: Vector2) -> void:
 			fl.scale = Vector3(sc.x, sc.y * 2.0, 1.0)
 			fl.offset = Vector2(tl.x / sc.x, -(tl.y + rows_up * sc.y) / sc.y - rows_down)
 			fl.position = Vector3(0.0, 0.004 + 0.0015 * i, 0.0)
+			fl.rotation = Vector3(-PI * 0.5, cam_yaw if it.get("face_cam", false) else 0.0, 0.0)
 			fl.visible = true
 		hi = maxf(hi, -tl.y * PX / Z_SCREEN)
 		lo_x = minf(lo_x, tl.x * PX)

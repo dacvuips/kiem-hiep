@@ -116,10 +116,14 @@ func on_auction(c, b: StreamPeerBuffer) -> void:
 	if now_s < float(_blocked.get(sid, 0.0)):
 		_done(c, op, req_id, "Thao tác đấu giá quá nhiều — tạm khoá 1 phút.")
 		return
-	if now_s - float(_last_op.get(sid, -10.0)) < MIN_OP_GAP:
-		_done(c, op, req_id, "Thao tác quá nhanh, xin chờ giây lát.")
-		return
-	_last_op[sid] = now_s
+	## Giãn cách chỉ áp cho thao tác đổi tiền / đồ. Lệnh chỉ đọc (list / mine / hint) game gửi NGAY sau "done" để tải lại
+	## danh sách — chặn chúng thì rao xong không thấy phiên (ghi DB nhanh < MIN_OP_GAP). Vẫn tính vào cửa sổ chống spam bên dưới.
+	var read_only := op in ["list", "mine", "hint"]
+	if not read_only:
+		if now_s - float(_last_op.get(sid, -10.0)) < MIN_OP_GAP:
+			_done(c, op, req_id, "Thao tác quá nhanh, xin chờ giây lát.")
+			return
+		_last_op[sid] = now_s
 	var w: Array = _window.get(sid, [now_s, 0])
 	if now_s - float(w[0]) > WINDOW_SECONDS:
 		w = [now_s, 0]

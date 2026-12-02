@@ -408,8 +408,8 @@ func _on_item_pressed(item: ItemInstance) -> void:
 			_commit())
 	if not split.is_empty():
 		actions.append(split)
-	if PubgManager.discard_block_reason(item, PubgManager.is_pubg_active()) == "":
-		actions.append(["Vứt bỏ", _drop.bind(index)])   ## đồ Hoàng Kim: chỉ có nút Vứt bỏ trong trận PUBG
+	if PubgManager.discard_block_reason(item, PubgManager.gold_discard_allowed_here()) == "":
+		actions.append(["Vứt bỏ", _drop.bind(index)])   ## đồ Hoàng Kim: chỉ có nút Vứt bỏ trong trận PUBG / Lộn Xộn
 
 	if QuickItemBar.is_quick_item(item):
 		## Bản thường có 4 ô thuốc nhanh; bản web có 9 ô vật phẩm trên thanh dưới gốc.
@@ -666,7 +666,7 @@ func _drop(index: int) -> void:
 	if blocked == "" and item.lock_drop:
 		blocked = "Vật phẩm khoá, không thể vứt ra đất."
 	if blocked == "":
-		blocked = PubgManager.discard_block_reason(item, PubgManager.is_pubg_active())
+		blocked = PubgManager.discard_block_reason(item, PubgManager.gold_discard_allowed_here())
 	if blocked != "":
 		_show_message(blocked)
 		return
@@ -746,11 +746,12 @@ func _commit() -> void:
 	if _on_changed.is_valid():
 		_on_changed.call()
 
-## Kéo thanh tiêu đề để di chuyển khung (giữ trong màn hình).
+## Kéo thanh tiêu đề để di chuyển khung (cho phép kéo ra khỏi rìa màn hình, giữ thanh tiêu đề trong tầm với).
 func _on_title_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		_dragging = event.pressed
 	elif event is InputEventMouseMotion and _dragging:
 		var frame: Control = %Frame
-		var screen := frame.get_viewport_rect().size
-		frame.position = (frame.position + event.relative).clamp(Vector2.ZERO, (screen - frame.size).max(Vector2.ZERO))
+		frame.position = DraggableWindow.clamp_drag_position(
+			frame.position + event.relative, frame.size, frame.get_viewport_rect().size, true
+		)

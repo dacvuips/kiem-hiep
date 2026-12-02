@@ -278,13 +278,17 @@ static func match_capacity(mode: int) -> int:
 	var m := clampi(mode, 1, 4)
 	return (MATCH_PLAYERS / m) * m
 
-## Đồ HOÀNG KIM chỉ được vứt bỏ trong trận PUBG (đồ trong trận vốn mất hết khi hết trận); ngoài PUBG thì giữ lại.
-## Trả "" = được vứt, ngược lại là câu báo. Server online gọi với in_pubg = false (chưa có máy chủ PUBG online).
-const GOLD_DISCARD_BLOCKED := "Đồ Hoàng Kim chỉ vứt bỏ được trong trận PUBG."
-static func discard_block_reason(item: ItemInstance, in_pubg: bool) -> String:
-	if item != null and item.is_gold() and not in_pubg:
+## Đồ HOÀNG KIM chỉ được vứt bỏ trong trận PUBG hoặc Lộn Xộn (hồ sơ tạm, đồ trong trận vốn mất hết khi hết trận); nơi khác giữ lại.
+## Trả "" = được vứt, ngược lại là câu báo. in_temp_match = đang trong trận PUBG / Lộn Xộn (server tự tính, không tin máy).
+const GOLD_DISCARD_BLOCKED := "Đồ Hoàng Kim chỉ vứt bỏ được trong trận PUBG hoặc Lộn Xộn."
+static func discard_block_reason(item: ItemInstance, in_temp_match: bool) -> String:
+	if item != null and item.is_gold() and not in_temp_match:
 		return GOLD_DISCARD_BLOCKED
 	return ""
+
+## Máy người chơi: đang ở chế độ cho vứt đồ Hoàng Kim (PUBG hoặc Lộn Xộn)?
+static func gold_discard_allowed_here() -> bool:
+	return is_pubg_active() or LonXonManager.is_active
 
 ## Mã phòng PUBG-xxxx không trùng với phòng đang có.
 static func new_room_id() -> String:

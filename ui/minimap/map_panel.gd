@@ -178,9 +178,8 @@ func _build() -> void:
 	_view.add_child(_toast)
 
 func _make_coord_input(hint: String) -> LineEdit:
-	var le := GameUi.line_edit(hint)
+	var le := GameUi.numeric_line_edit(hint, 5)
 	le.custom_minimum_size = Vector2(64, 38)
-	le.max_length = 5
 	le.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	le.add_theme_font_size_override("font_size", 20)
 	le.text_submitted.connect(func(_t: String) -> void: _on_go_pressed())

@@ -35,6 +35,7 @@ func _ready() -> void:
 	(%Remaining as Label).text = "Điểm tiềm năng còn: %d" % _profile.potential_points
 	var amount: SpinBox = %Amount
 	GameUi.style(amount.get_line_edit(), GameUi.INPUT)
+	GameUi.make_numeric_spinbox(amount)
 	amount.max_value = maxi(_profile.potential_points, 1)
 	amount.value = 1
 	amount.value_changed.connect(func(_v: float) -> void: _update_preview())

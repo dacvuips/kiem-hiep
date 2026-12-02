@@ -310,8 +310,8 @@ func _cast_bar_skill(i: int) -> void:
 	if skill == null or _player == null or not is_instance_valid(_player):
 		return
 	var controller: SectSkillController = _player.skill_controller
-	if controller != null:
-		controller.try_cast_loop(skill, _player, _player.get_cast_target(skill))
+	if controller != null and controller.try_cast_loop(skill, _player, _player.get_cast_target(skill)):
+		_player.play_cast()
 
 func _get_bar_drag(_at: Vector2, i: int) -> Variant:
 	var skill := _bar_skill(i)
@@ -344,14 +344,13 @@ func _drop_bar(at: Vector2, data: Variant, i: int) -> void:
 		_items._drop(at, data, i)
 		_item_refresh = 0.0
 
-## Bấm trái ô 1..9: nếu đang gắn skill -> thi triển; ngược lại -> chọn vật phẩm cho ô.
+## Bấm trái ô 1..9: nếu đang gắn skill -> thi triển; nếu có vật phẩm -> sử dụng vật phẩm.
 func _on_item_up(i: int) -> void:
 	_item_down_at = -1.0
 	if _bar_skill(i) != null:
 		_cast_bar_skill(i)
-		return
-	if _items != null:
-		_items._open_picker(i)
+	elif _items != null and _items._mid(i) != "":
+		_items.use_slot(i)
 
 ## Phím 1..9 = thi triển skill hoặc dùng vật phẩm ô 1..9; Q E R Y U H = phím tắt skill (ShortcutSkill 0..5).
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -432,5 +431,5 @@ func _refresh_items(profile: PlayerProfile) -> void:
 		_icons[i].texture = ItemDatabase.get_icon(rec) if not rec.is_empty() else null
 		_icons[i].visible = n > 0
 		_counts[i].text = str(n) if n > 0 else ""
-		_slots[i].tooltip_text = ("%s — phím %d / chuột phải: dùng · bấm trái: đổi" % [str(rec.get("name", "")), i + 1]) if mid != "" \
-				else "Ô trống — bấm để chọn vật phẩm hoặc kéo kỹ năng vào"
+		_slots[i].tooltip_text = ("%s — phím %d / chuột phải: dùng" % [str(rec.get("name", "")), i + 1]) if mid != "" \
+				else "Ô trống — kéo kỹ năng vào (bảng Kỹ Năng hoặc thẳng vào ô)"

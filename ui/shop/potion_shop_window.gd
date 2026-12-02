@@ -180,11 +180,10 @@ func _open_buy(mid: String) -> void:
 	var minus := SocialUi.small_button("−")
 	minus.custom_minimum_size = Vector2(32, 30)
 	row.add_child(minus)
-	var qty := SocialUi.line_edit("1")
+	var qty := GameUi.make_numeric(SocialUi.line_edit("1"), 2)
 	qty.text = "1"
 	qty.custom_minimum_size = Vector2(70, 30)
 	qty.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	qty.max_length = 2
 	row.add_child(qty)
 	var plus := SocialUi.small_button("+")
 	plus.custom_minimum_size = Vector2(32, 30)

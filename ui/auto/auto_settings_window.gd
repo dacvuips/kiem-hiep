@@ -87,6 +87,7 @@ func _process(_delta: float) -> void:
 # ------------------------------------------------------------------ thẻ / trang
 
 func _set_mode(mode: int) -> void:
+	_commit_pending_inputs()
 	if mode == profile.auto_mode:
 		_refresh_tabs()  # bấm lại thẻ đang chọn: thẻ toggle tự nhả ra → đặt lại trạng thái chọn
 		return
@@ -97,6 +98,7 @@ func _set_mode(mode: int) -> void:
 	_rebuild()
 
 func _set_page(page: int) -> void:
+	_commit_pending_inputs()
 	_page = page
 	_refresh_tabs()
 	_rebuild()
@@ -138,12 +140,22 @@ func _notification(what: int) -> void:
 		_refresh_tabs()
 		_rebuild()
 
+func _commit_pending_inputs(node: Node = _content) -> void:
+	if node == null or not is_instance_valid(node) or node.is_queued_for_deletion():
+		return
+	if node is SpinBox:
+		(node as SpinBox).apply()
+		return
+	for c in node.get_children():
+		_commit_pending_inputs(c)
+
 func _changed() -> void:
 	var p := _player()
 	if p != null:
 		p.auto.apply_settings()
 
 func _save() -> void:
+	_commit_pending_inputs()
 	_changed()
 	SaveManager.save_profile(profile)
 
@@ -523,6 +535,7 @@ func _build_movement() -> void:
 	var anchor_radius_spin := _num("anchor_radius", 100, 800, 50)
 	var save_anchor := SocialUi.small_button(tr("Lưu toạ độ"))
 	save_anchor.pressed.connect(func() -> void:
+		_commit_pending_inputs()
 		var feet: Variant = _player_feet()
 		if feet == null:
 			return
@@ -791,7 +804,9 @@ func _check(text: String, key: String) -> CheckBox:
 
 func _num(key: String, min_v: int, max_v: int, step := 1) -> SpinBox:
 	var sb := _spin(min_v, max_v, step, int(_s.get(key)))
-	sb.value_changed.connect(func(v: float) -> void: _s.set(key, int(v)))
+	sb.value_changed.connect(func(v: float) -> void:
+		_s.set(key, int(v))
+		_changed())
 	return sb
 
 func _spin(min_v: int, max_v: int, step: int, value: int) -> SpinBox:
@@ -803,6 +818,7 @@ func _spin(min_v: int, max_v: int, step: int, value: int) -> SpinBox:
 	sb.custom_minimum_size.x = NUM_WIDTH
 	sb.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sb.get_line_edit().add_theme_color_override("font_color", SocialUi.GOLD)
+	GameUi.make_numeric_spinbox(sb)
 	return sb
 
 func _option(key: String, names: Array) -> OptionButton:

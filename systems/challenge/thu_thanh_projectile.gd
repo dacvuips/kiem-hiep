@@ -391,7 +391,8 @@ func _apply_damage_and_effects_to(node2d: Node2D, dmg_val: float, is_direct: boo
 			node2d.die()
 
 	# Hiển thị số sát thương nhảy lên
-	if DamageNumberScene:
+	var parent_node := get_parent()
+	if DamageNumberScene and parent_node != null:
 		var dmg_node = DamageNumberScene.instantiate()
 		var dmg_pos = node2d.position + Vector2(randf_range(-15, 15), -40)
 		var dmg_col := Color(1.0, 0.4, 0.15)
@@ -406,11 +407,9 @@ func _apply_damage_and_effects_to(node2d: Node2D, dmg_val: float, is_direct: boo
 		elif projectile_type in ["sound_wave"]:
 			dmg_col = Color(0.9, 0.7, 1.0)
 
+		parent_node.add_child(dmg_node)
 		if dmg_node.has_method("setup"):
 			dmg_node.setup(int(dmg_val), dmg_pos, dmg_col)
-		var parent_node := get_parent()
-		if parent_node != null:
-			parent_node.add_child(dmg_node)
 
 	# Áp dụng hiệu ứng
 	if slow_ratio > 0.0 and node2d.has_method("apply_slow"):

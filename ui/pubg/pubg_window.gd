@@ -477,6 +477,7 @@ func _create_stat_row(grid: GridContainer, stat_name: String, key: String) -> vo
 	grid.add_child(lbl_name)
 
 	var edit_val := LineEdit.new()
+	edit_val.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
 	edit_val.text = str(_stat_allocated.get(key, 0))
 	edit_val.custom_minimum_size = Vector2(75, 32)
 	edit_val.alignment = HORIZONTAL_ALIGNMENT_CENTER

@@ -56,6 +56,14 @@ var _arrange_drag_slot := NO_DRAG
 const MAIN_SLOT := SkillBarUI.MAIN_SLOT
 const FROM_BOOK := SkillBarUI.FROM_BOOK
 
+const WEB_T := -200
+const WEB_P := -201
+const WEB_BAR_COUNT := 9
+const WEB_MOUSE_SLOT := 46.0
+const WEB_BAR_SLOT := 32.0
+var _web_slots: Dictionary = {}
+var _web_names: Dictionary = {}
+
 var _profile: PlayerProfile
 ## Lưới chỉ hiện skill KHÔNG ẩn; _all_skills gồm cả skill ẩn (skill con nhúng vào chi tiết skill cha, tính hỗ trợ).
 var _skills: Array[SkillDefinition] = []
@@ -104,7 +112,10 @@ func _ready() -> void:
 	_bind_setting(%FaceDirectionCheck, "face_direction")
 	_bind_setting(%TapReleaseCheck, "tap_release")
 	_build_grid()
-	_build_wheel()
+	if WebHudBar.enabled():
+		_build_web_keys_panel()
+	else:
+		_build_wheel()
 	_refresh()
 	_select(_skills[0] if not _skills.is_empty() else null)
 	if SaveManager != null and SaveManager.has_signal("profile_changed"):
@@ -206,7 +217,10 @@ func _refresh() -> void:
 		var border: Color = GameUi.BORDER_ACTIVE if selected else (GameUi.SECTION_ACCENT if lv > 0 else GameUi.BORDER)
 		(b.get_node("Frame") as Panel).add_theme_stylebox_override("panel",
 				GameUi.box(GameUi.BG_INNER, border, 4, 3 if selected else 2, 0))
-	_refresh_wheel()
+	if WebHudBar.enabled():
+		_refresh_web_keys()
+	else:
+		_refresh_wheel()
 
 # ---------------------------------------------------------------- chi tiết (giữa)
 
@@ -373,6 +387,182 @@ func _build_stat_lines(skill: SkillDefinition, at_level: int) -> Array[String]:
 	lines.append("%s sát: %d điểm/lần" % [ElementTypes.ELEMENT_NAME.get(skill.element, "?"),
 			int(skill.get_damage_at_level(at_level))])
 	return lines
+
+# ==============================================================================
+# BẢN WEB: Ô PHÍM SỐ 1-9 + T / P (thay cụm Wheel, đồng bộ với SkillBookView)
+# ==============================================================================
+func _build_web_keys_panel() -> void:
+	var wheel: Control = %Wheel
+	wheel.visible = false
+	var right_box := wheel.get_parent()
+	var box := VBoxContainer.new()
+	box.name = "WebKeysBox"
+	box.add_theme_constant_override("separation", 8)
+	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right_box.add_child(box)
+
+	var title := Label.new()
+	title.text = tr("Phím tắt trong trận (Kéo thả)")
+	title.tooltip_text = "Kéo kỹ năng vào ô để gắn · Kéo ô ra ngoài để gỡ · Kéo giữa các ô để đổi chỗ"
+	title.add_theme_color_override("font_color", COLOR_GOLD)
+	title.add_theme_font_size_override("font_size", 13)
+	box.add_child(title)
+
+	var mouse_row := HBoxContainer.new()
+	mouse_row.add_theme_constant_override("separation", 8)
+	box.add_child(mouse_row)
+	for k in 2:
+		var slot := WEB_T if k == 0 else WEB_P
+		var cell := HBoxContainer.new()
+		cell.add_theme_constant_override("separation", 6)
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mouse_row.add_child(cell)
+		cell.add_child(_make_web_slot(slot, WEB_MOUSE_SLOT, "T" if k == 0 else "P"))
+		var info := VBoxContainer.new()
+		info.add_theme_constant_override("separation", 0)
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.add_child(info)
+		info.add_child(GameUi.label("Chuột trái" if k == 0 else "Chuột phải", COLOR_GOLD, 12))
+		var name_label := GameUi.label("", GameUi.TEXT, 11)
+		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		info.add_child(name_label)
+		_web_names[slot] = name_label
+
+	var bar_title := GameUi.label(tr("Ô phím số 1 – 9"), COLOR_GOLD, 12)
+	box.add_child(bar_title)
+	var bar_row := HBoxContainer.new()
+	bar_row.add_theme_constant_override("separation", 3)
+	bar_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_child(bar_row)
+	for i in WEB_BAR_COUNT:
+		bar_row.add_child(_make_web_slot(WebHudBar.WEB_BAR_SLOT_BASE + i, WEB_BAR_SLOT, str(i + 1)))
+
+	var hint := GameUi.label("· Phím 1–9: ra chiêu gắn ở ô (ô có vật phẩm sẽ bị thay bằng kỹ năng).\n"
+			+ "· T: bấm trái vào địch = đuổi + đánh liên tục; Shift + trái = ra tại con trỏ.\n"
+			+ "· P: giữ chuột phải = ra chiêu về phía con trỏ; hào quang ở P = bật hào quang.\n"
+			+ "· Kéo ô ra ngoài để gỡ (T / P về đòn vũ khí).", GameUi.MUTED, 11)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(hint)
+	_refresh_web_keys()
+
+func _make_web_slot(slot: int, side: float, key: String) -> Control:
+	var holder := Panel.new()
+	holder.custom_minimum_size = Vector2(side, side)
+	holder.mouse_filter = Control.MOUSE_FILTER_STOP
+	holder.set_drag_forwarding(_get_web_drag_data.bind(slot), _can_drop_web.bind(slot), _drop_web.bind(slot))
+	var icon := TextureRect.new()
+	icon.name = "Icon"
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	icon.offset_left = 2
+	icon.offset_top = 2
+	icon.offset_right = -2
+	icon.offset_bottom = -2
+	holder.add_child(icon)
+	var key_label := Label.new()
+	key_label.text = key
+	key_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	key_label.position = Vector2(side - 11, side - 17)
+	key_label.add_theme_font_size_override("font_size", 11)
+	key_label.add_theme_color_override("font_color", COLOR_GOLD)
+	key_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	key_label.add_theme_constant_override("outline_size", 3)
+	holder.add_child(key_label)
+	_web_slots[slot] = holder
+	return holder
+
+func _web_skill(slot: int) -> SkillDefinition:
+	if slot == WEB_T:
+		var s := _find_skill(WebMouseSkills.left_skill_id())
+		return s if s != null and WebMouseSkills.is_eligible(s, true) else SectRegistry.basic_attack_for(_profile.equipment)
+	if slot == WEB_P:
+		return _main_skill()
+	return _find_skill(WebMouseSkills.bar_skill_id(slot - WebHudBar.WEB_BAR_SLOT_BASE))
+
+func _refresh_web_keys() -> void:
+	for slot in _web_slots:
+		var holder: Panel = _web_slots[slot]
+		var skill := _web_skill(slot)
+		var icon := holder.get_node("Icon") as TextureRect
+		icon.texture = skill.icon if skill else null
+		icon.modulate = Color.WHITE
+		var border: Color = GameUi.SECTION_ACCENT if skill else GameUi.BORDER
+		holder.add_theme_stylebox_override("panel", GameUi.box(GameUi.BG_INNER, border, 3, 2, 0))
+		if slot == WEB_T or slot == WEB_P:
+			holder.tooltip_text = (skill.skill_name if skill else "") + " — kéo kỹ năng vào đây để đổi"
+			if _web_names.has(slot):
+				(_web_names[slot] as Label).text = skill.skill_name if skill else "—"
+			continue
+		var i: int = slot - WebHudBar.WEB_BAR_SLOT_BASE
+		if skill:
+			holder.tooltip_text = "Phím %d: %s" % [i + 1, skill.skill_name]
+			continue
+		var mid := str(_profile.quick_items[i]) if i < _profile.quick_items.size() else ""
+		var rec := ItemDatabase.get_misc(mid) if mid != "" else {}
+		icon.texture = ItemDatabase.get_icon(rec) if not rec.is_empty() else null
+		icon.modulate = Color(1, 1, 1, 0.45)
+		holder.tooltip_text = ("Phím %d: vật phẩm %s — kéo kỹ năng vào để thay" % [i + 1, str(rec.get("name", ""))]) \
+				if not rec.is_empty() else ("Phím %d: trống — kéo kỹ năng vào đây" % (i + 1))
+
+func _get_web_drag_data(_pos: Vector2, slot: int) -> Variant:
+	var skill := _web_skill(slot)
+	if skill == null:
+		return null
+	if slot != WEB_T and slot != WEB_P and WebMouseSkills.bar_skill_id(slot - WebHudBar.WEB_BAR_SLOT_BASE) == "":
+		return null
+	_dragged_wheel_slot = slot
+	(_web_slots[slot] as Control).set_drag_preview(SkillBarUI.make_drag_preview(skill))
+	return SkillBarUI.make_drag_data(skill.id, slot)
+
+func _can_drop_web(_pos: Vector2, data: Variant, slot: int) -> bool:
+	if not (data is Dictionary and data.get("type") == SkillBarUI.DRAG_TYPE):
+		return false
+	var skill := _find_skill(str(data.get("skill_id", "")))
+	if skill == null:
+		skill = SectRegistry.basic_attack_for(_profile.equipment)
+		if skill == null or skill.id != str(data.get("skill_id", "")):
+			return false
+	if slot == WEB_T:
+		return skill.is_basic_attack or WebMouseSkills.is_eligible(skill, true)
+	if slot == WEB_P:
+		return skill.is_basic_attack or WebMouseSkills.is_eligible(skill, false)
+	return not skill.is_basic_attack and skill.can_assign_to_hotbar()
+
+func _drop_web(_pos: Vector2, data: Variant, slot: int) -> void:
+	var skill_id := str(data.get("skill_id", ""))
+	var from_slot := int(data.get("from_slot", FROM_BOOK))
+	_dragged_wheel_slot = NO_DRAG
+	if skill_id == "" or from_slot == slot:
+		return
+	var base := WebHudBar.WEB_BAR_SLOT_BASE
+	var is_bar := func(s: int) -> bool: return s >= base and s < base + WEB_BAR_COUNT
+	if is_bar.call(slot) and is_bar.call(from_slot):
+		WebMouseSkills.swap_bar_slots(from_slot - base, slot - base)
+	else:
+		_set_web_slot(slot, skill_id)
+	_refresh_web_keys()
+
+func _set_web_slot(slot: int, skill_id: String) -> void:
+	var skill := _find_skill(skill_id)
+	if slot == WEB_T:
+		WebMouseSkills.set_left(null if skill == null or skill.is_basic_attack else skill)
+	elif slot == WEB_P:
+		var s := skill if skill != null else SectRegistry.basic_attack_for(_profile.equipment)
+		if s != null:
+			WebMouseSkills.set_right(get_tree().get_first_node_in_group("player") if is_inside_tree() else null, s)
+	else:
+		WebMouseSkills.set_bar_skill(slot - WebHudBar.WEB_BAR_SLOT_BASE, skill_id)
+
+func _web_drag_out(slot: int) -> bool:
+	if slot != WEB_T and slot != WEB_P and not (slot >= WebHudBar.WEB_BAR_SLOT_BASE
+			and slot < WebHudBar.WEB_BAR_SLOT_BASE + WEB_BAR_COUNT):
+		return false
+	_set_web_slot(slot, "")
+	_show_toast("Đã gỡ — ô T / P về đòn vũ khí" if slot == WEB_T or slot == WEB_P else "Đã gỡ kỹ năng khỏi ô")
+	_refresh_web_keys()
+	return true
 
 # ---------------------------------------------------------------- thanh kỹ năng (phải)
 
@@ -736,6 +926,9 @@ func _notification(what: int) -> void:
 	if what != NOTIFICATION_DRAG_END:
 		return
 	if _dragged_wheel_slot != NO_DRAG and not get_viewport().gui_is_drag_successful():
+		if _web_drag_out(_dragged_wheel_slot):
+			_dragged_wheel_slot = NO_DRAG
+			return
 		if _dragged_wheel_slot >= LOOP_BASE:
 			_profile.set_loop_slot(_dragged_wheel_slot - LOOP_BASE, "")
 			var player: Node = get_tree().get_first_node_in_group("player") if get_tree() else null
@@ -750,7 +943,10 @@ func _notification(what: int) -> void:
 
 func _save_hotbar() -> void:
 	SaveManager.save_profile(_profile)
-	_refresh_wheel()
+	if WebHudBar.enabled():
+		_refresh_web_keys()
+	else:
+		_refresh_wheel()
 
 # ---------------------------------------------------------------- khác
 

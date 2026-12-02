@@ -38,6 +38,11 @@ const BOSS_LINES := [[1, 2], [0, 0], [2, 3], [2, 3], [2, 3], [2, 4], [2, 4], [2,
 const BOSS_DROPS := 5                 ## dropnum: boss xanh rớt 5 lần
 const BLUE_BOSS_CHANCE := 0.005       ## 0,5% mỗi lần quái sinh / sinh lại (gốc: RANDOM(150) < 2, chú thích "xác suất 2%" — giảm theo yêu cầu)
 const BLUE_ITEM_ONE_IN := 30
+## Mốc may mắn (tổng lucky_v trên đồ đang mặc + bùa/thuốc):
+##   - Từ 11% trở lên: đồ rớt ra toàn là đồ xanh (tối thiểu 1 dòng magic).
+##   - Tỉ lệ ra trang bị 5–6 dòng: 11% -> 10%, 21% -> 30%, 31% -> 90%, 41%+ -> 100%.
+const LUCK_BLUE_THRESHOLD := 11
+const LUCK_HIGH_LINE_CHANCES := [[41, 1.0], [31, 0.9], [21, 0.3], [11, 0.1]]
 ## Mã vật phẩm Dã Tẩu / Mật đồ trong misc_items.json (magicscript.txt gốc):
 const MISC_MAT_DO := "6_1_196"        ## Mật đồ thần bí
 const MISC_DIA_DO_CHI := "6_1_206"    ## Thần bí đồ chí (Địa đồ chí — tasklink_goods.lua)
@@ -173,7 +178,7 @@ static func roll_blue_boss(monster_level: int, series: int, extra_luck: int = 0)
 			continue   ## (6x+) 9 = bí kíp, 10 = chìa khoá nhiệm vụ — không có trong game
 		else:
 			var lines: Array = BOSS_LINES[tier]
-			var item := _roll_blue_item(t, series, randi_range(lines[0], lines[1]), extra_luck)
+			var item := _roll_blue_item(t, series, _luck_lines(extra_luck, int(lines[0]), int(lines[1])), extra_luck)
 			if item != null:
 				out.append({"type": "item", "item": item})
 	return out
@@ -350,24 +355,36 @@ static func _hell_lines(stars: int, normal: Array) -> int:
 		return ItemInstance.MAX_MAGIC
 	return randi_range(int(normal[0]), int(normal[1]))
 
+## Số dòng magic theo mốc may mắn: 41%+ -> 100%, 31% -> 90%, 21% -> 30%, 11% -> 10% ra 5–6 dòng; trượt thì dùng [default_min, default_max].
+static func _luck_lines(extra_luck: int, default_min: int, default_max: int) -> int:
+	for entry in LUCK_HIGH_LINE_CHANCES:
+		if extra_luck >= int(entry[0]):
+			if randf() < float(entry[1]):
+				return randi_range(5, ItemInstance.MAX_MAGIC)
+			break
+	return randi_range(default_min, default_max)
+
 static func _roll_blue_item(t: Array, series: int, lines: int = -1, extra_luck: int = 0) -> ItemInstance:
 	var level := randi_range(t[2], t[3])
 	if lines < 0:
-		lines = randi_range(t[5], t[6])
+		lines = _luck_lines(extra_luck, int(t[5]), int(t[6]))
+	if extra_luck >= LUCK_BLUE_THRESHOLD:
+		lines = maxi(1, lines)
 	var magic_levels := []
 	for i in lines:
 		magic_levels.append(level)
-	## Một số loại cụ thể trong KindItem không có món ở cấp này trong bảng đồ của game -> thử vài lần. Đòi ĐỦ dòng (Địa Ngục):
-	## bộ sinh có thể dừng sớm khi không bốc được dòng hợp lệ -> sinh lại tới khi đủ (giữ món nhiều dòng nhất phòng khi không được).
-	var full := lines >= ItemInstance.MAX_MAGIC
+	## Một số loại cụ thể trong KindItem không có món ở cấp này trong bảng đồ của game -> thử vài lần.
+	## Khi mốc may mắn >= 11% hoặc cần đủ 5–6 dòng: bộ sinh có thể dừng sớm nếu không bốc được dòng hợp lệ -> thử lại tới khi đạt (giữ món nhiều dòng nhất phòng khi không được).
+	var min_required := lines if lines >= 5 else (1 if extra_luck >= LUCK_BLUE_THRESHOLD else 0)
+	var attempts := 60 if lines >= 5 else (24 if extra_luck >= LUCK_BLUE_THRESHOLD else 12)
 	var best: ItemInstance = null
-	for attempt in (60 if full else 12):
+	for attempt in attempts:
 		var kind: Array = KIND_ITEM[randi_range(0, KIND_ITEM.size() - 1)]
 		var particular := randi_range(kind[1], kind[2])
 		var item := ItemGenerator.generate(kind[0], particular, level, series, magic_levels, t[4] + extra_luck)
 		if item == null:
 			continue
-		if not full or item.magic.size() >= lines:
+		if item.magic.size() >= min_required:
 			return item
 		if best == null or item.magic.size() > best.magic.size():
 			best = item

@@ -1121,16 +1121,15 @@ func play_cast() -> void:
 	avatar.play("cast")
 
 # ------------------------------------------------------------ Tiếp cận & Thi triển Skill Đánh Chính
-const CHASE_SEARCH_MAX_RADIUS := 3000.0
-
 var _chase_main_target: Node2D = null
 var _chase_main_skill: SkillDefinition = null
 var _chase_replan_timer: float = 0.0
 var _chase_elapsed_time: float = 0.0
 
 ## Sử dụng Skill Đánh Chính (bấm phím attack_skill hoặc nhấp nút chính trên SkillBarUI):
-##   - Nếu có quái trong phạm vi thi triển skill chính -> thi triển ngay vào quái gần nhất.
-##   - Nếu không có quái trong phạm vi thi triển -> tự động tiến tới quái gần nhất cho đến khi vào phạm vi rồi đánh.
+##   - Chỉ tìm quái nằm trong phạm vi thi triển của skill chính (vòng tròn đứt khúc).
+##   - Nếu không có quái trong phạm vi -> thi triển theo hướng mặt (điểm ảo phía trước), không tự tìm/đuổi quái ngoài vòng.
+##   - Việc tìm quái ngoài vòng theo phạm vi Auto chỉ thực hiện khi bật Auto (AutoController).
 func use_main_skill() -> void:
 	if _dead or _is_jumping or status_controller.is_stunned:
 		return
@@ -1191,21 +1190,12 @@ func use_main_skill() -> void:
 	if GameModeManager.is_offline() and (GameManager.game_mode == GameManager.GameMode.STAGE or GameManager.field_map.get("survivor_mode", false)):
 		return
 
-	# 2. Không có quái trong phạm vi thi triển: tìm quái gần nhất trên bản đồ để tiến tới
-	var target_to_chase: Node2D = null
-	if chosen != null and _is_valid_target(chosen) and chosen.is_in_group("enemies"):
-		target_to_chase = chosen
-	else:
-		target_to_chase = get_nearest_enemy(CHASE_SEARCH_MAX_RADIUS)
-
-	if target_to_chase != null:
-		_start_chase_main(target_to_chase, main_skill)
-	else:
-		# Không có quái nào trên bản đồ: thi triển điểm ảo phía trước mặt (nếu có đạn)
-		_clear_chase_main()
-		var pt := _make_cast_point(main_skill)
-		if skill_controller.try_cast_main(self, pt):
-			play_cast()
+	# 2. Không có quái trong phạm vi thi triển (vòng tròn đứt khúc): không tìm ra ngoài vòng,
+	# thi triển điểm ảo phía trước mặt (nếu có đạn).
+	_clear_chase_main()
+	var pt := _make_cast_point(main_skill)
+	if skill_controller.try_cast_main(self, pt):
+		play_cast()
 
 func _start_chase_main(target: Variant, skill: SkillDefinition) -> void:
 	if target == null or not is_instance_valid(target) or not (target is Node2D):
@@ -1340,10 +1330,6 @@ func get_cast_target(skill: SkillDefinition = null) -> Node2D:
 	if profile and profile.get_skill_setting("face_direction"):
 		return _make_cast_point(skill)
 	var target := get_nearest_enemy(get_skill_radius(skill) if skill != null else -1.0)
-	## Skill CẬN CHIẾN (tầm ngắn): không có quái trong tầm thì nhắm quái gần nhất trong vùng quét — nhân vật sẽ chạy tới đó rồi mới
-	## đánh (VltkSkillRunner._melee_approach), thay vì đánh vào khoảng không.
-	if target == null and skill != null and skill.vltk_skill_id > 0 			and VltkSkillRunner.is_melee_supported(VltkSkillData.skill(skill.vltk_skill_id, 1)):
-		target = get_nearest_enemy(AUTO_CHASE_RADIUS)
 	if target == null:
 		return _make_cast_point(skill)
 	return target

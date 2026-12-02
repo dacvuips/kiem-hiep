@@ -33,7 +33,7 @@ const DISABLED_TEXT := GameUi.DISABLED_TEXT
 static func box(bg: Color, border: Color, radius := 6, border_w := 1, margin := 10) -> StyleBoxFlat:
 	return GameUi.box(bg, border, radius, border_w, margin)
 
-static func window_style() -> StyleBoxFlat:
+static func window_style() -> StyleBox:
 	return GameUi.window_style()
 
 static func get_camera_icon() -> Texture2D:
@@ -101,15 +101,38 @@ static func banner(text: String, good := true) -> PanelContainer:
 	panel.add_child(l)
 	return panel
 
-static func set_banner(panel: PanelContainer, text: String, good: bool) -> void:
+static func set_banner(panel: PanelContainer, text: String, good: bool, auto_hide_sec := 5.0) -> void:
+	if panel == null or not is_instance_valid(panel):
+		return
+	var old_tw: Variant = panel.get_meta(&"_banner_hide_tween", null)
+	if old_tw is Tween and (old_tw as Tween).is_valid():
+		(old_tw as Tween).kill()
+	panel.remove_meta(&"_banner_hide_tween")
+
 	panel.theme_type_variation = GameUi.BANNER_OK if good else GameUi.BANNER_BAD
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var l := panel.get_child(0) as Label
+	var l := panel.get_child(0) as Label if panel.get_child_count() > 0 else null
 	if l:
 		l.text = text
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l.add_theme_color_override("font_color", LABEL_GREEN if good else LABEL_RED)
+
+	if auto_hide_sec > 0.0 and text != "":
+		panel.z_as_relative = false
+		panel.z_index = 500
+	if auto_hide_sec > 0.0 and text != "" and panel.is_inside_tree():
+		var tw := panel.create_tween()
+		panel.set_meta(&"_banner_hide_tween", tw)
+		tw.tween_interval(auto_hide_sec)
+		tw.tween_callback(func() -> void:
+			if is_instance_valid(panel):
+				panel.visible = false
+				panel.remove_meta(&"_banner_hide_tween")
+				var lbl := panel.get_child(0) as Label if panel.get_child_count() > 0 else null
+				if lbl != null:
+					lbl.text = ""
+		)
 
 ## Nút chính "đá" màu be.
 static func stone_button(text: String, min_size := Vector2(0, 40)) -> Button:

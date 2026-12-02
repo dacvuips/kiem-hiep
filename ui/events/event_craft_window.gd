@@ -100,6 +100,7 @@ func _init(ev: Dictionary = {}, profile: PlayerProfile = null) -> void:
 	_times.min_value = 1
 	_times.max_value = SeasonalEvents.MAX_BATCH
 	_times.value = 1
+	GameUi.make_numeric_spinbox(_times)
 	_times.value_changed.connect(func(_v: float) -> void: _refresh())
 	_times_row.add_child(_times)
 	right[1].add_child(_times_row)

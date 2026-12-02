@@ -445,6 +445,7 @@ func _build_use() -> void:
 	var drow := HBoxContainer.new()
 	drow.add_theme_constant_override("separation", 8)
 	var amt := SocialUi.line_edit("Số tiền quyên góp (tối đa 2 tỷ)")
+	amt.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
 	amt.max_length = 10
 	amt.text_changed.connect(func(t: String) -> void:
 		var filtered := "".join(Array(t.split("")).filter(func(ch: String) -> bool: return ch.is_valid_int()))

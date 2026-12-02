@@ -170,7 +170,7 @@ func is_training_stage() -> bool:
 		return false
 	if field_map.has("hell") or field_map.has("boss") or field_map.has("pk") or field_map.has("arena"):
 		return false
-	if field_map.get("challenge", false) or field_map.get("phong_lang_do", false) or field_map.has("battle") or field_map.get("escort", false) or field_map.get("viem_de", false) or field_map.get("brawl", false) or field_map.get("tong_kim_lol", false) or field_map.get("city_war", false) or field_map.get("linh_lung_thap", false) or field_map.get("linh_lung_prep", false):
+	if field_map.get("challenge", false) or field_map.get("phong_lang_do", false) or field_map.has("battle") or field_map.get("escort", false) or field_map.get("viem_de", false) or field_map.get("brawl", false) or field_map.get("tong_kim_lol", false) or field_map.get("city_war", false) or field_map.get("linh_lung_thap", false) or field_map.get("linh_lung_prep", false) or field_map.get("tu_qua_nhai", false):
 		return false
 	return true
 

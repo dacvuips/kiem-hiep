@@ -65,6 +65,7 @@ var combat_stats: CombatantStats
 var health: float = 1.0
 var max_health: float = 1.0
 var drop_multiplier: int = 1
+var disable_drops: bool = false
 var exp_multiplier: float = 1.0
 var damage_multiplier: float = 1.0
 var damage_range_override: Vector2 = Vector2.ZERO
@@ -131,6 +132,8 @@ var _avoid_timer: float = 0.0
 var _avoid_dir: Vector2 = Vector2.ZERO
 var _replan_cooldown: float = 0.0
 var _ghost_timer: float = 0.0
+var allow_ghost_unstuck: bool = true
+var force_ranged_skills: bool = false
 var _nav_path: PackedVector2Array = PackedVector2Array()
 var _nav_goal: Vector2 = Vector2.ZERO
 
@@ -642,7 +645,7 @@ func _tick_walk(frames: float) -> void:
 				to_dest = _walk_dest - here
 
 	# Nếu bị kẹt góc hẹp > 0.8s: kích hoạt chế độ ghost 0.4s để trượt thoát khỏi mép vật cản
-	if _stuck_time >= 0.8:
+	if allow_ghost_unstuck and _stuck_time >= 0.8:
 		_ghost_timer = 0.4
 
 	# Bỏ qua waypoint nếu bị kẹt vật cản quá 1.5 giây (dành cho lính hành quân is_lane_creep)
@@ -786,7 +789,7 @@ func _skill_radius(slot: int) -> float:
 	var is_melee_anim := anim_id in [9, 10]
 	var has_missile := int(s.get("child", 0)) > 0 or int(s.get("by_missle", 0)) == 1
 	# Chiêu cận chiến, hoặc động tác chém cận chiến (attack1/2), hoặc không có đạn bay: bắt buộc cự ly áp sát <= 75 logic px
-	if is_melee_skill or is_melee_anim or not has_missile:
+	if is_melee_skill or (not force_ranged_skills and is_melee_anim) or not has_missile:
 		rad = minf(rad, 75.0)
 	return rad
 
@@ -991,7 +994,7 @@ func _ai_think() -> void:
 		else:
 			# Tầm duy trì mục tiêu có độ trễ (hysteresis), không ngắt ngay ở mép tầm đánh gây giật lùi
 			var vis_range := float(data.get("vision", 400))
-			var keep_range := maxf(vis_range * 1.6, 750.0)
+			var keep_range := vis_range * 1.6 if vis_range < 400.0 else maxf(vis_range * 1.6, 750.0)
 			if here.distance_to(VltkMath.logic_of(target)) <= keep_range:
 				enemy = target
 			else:
@@ -1028,7 +1031,7 @@ func _ai_think() -> void:
 	var ready: Array = []
 	for i in MonsterSkillAi.SLOT_COUNT:
 		ready.append(_game_time >= _skill_ready[i])
-	var slot := MonsterSkillAi.pick(dist, radii, ready, p.slice(1, 5), _opened_target == enemy, vis_range)
+	var slot := MonsterSkillAi.pick(dist, radii, ready, p.slice(1, 5), false if force_ranged_skills else (_opened_target == enemy), vis_range)
 	if slot == MonsterSkillAi.APPROACH:
 		if _has_melee_skill():
 			_active_slot = MonsterSkillAi.BASIC_SLOT
@@ -1536,7 +1539,7 @@ func _trigger_kill_explosion() -> void:
 func grant_rewards(with_drops := true) -> void:
 	if _state != State.DEAD:
 		die()
-	if with_drops and net_eid == 0:   ## online: đồ rơi do server tung (S_DROPS)
+	if with_drops and net_eid == 0 and not disable_drops and not GameManager.field_map.get("tu_qua_nhai", false):   ## online: đồ rơi do server tung (S_DROPS); Tư Quá Nhai không rớt tiền/vật phẩm
 		var luck := 0
 		var loop := Engine.get_main_loop()
 		var player_node: Node = (loop as SceneTree).get_first_node_in_group("player") if loop is SceneTree else null

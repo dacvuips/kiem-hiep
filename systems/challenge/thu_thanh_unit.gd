@@ -281,11 +281,12 @@ func _heal_support_pulse() -> void:
 			c.repair(heal_val)
 
 	# Hiệu ứng số hồi máu xanh lá
-	if DamageNumberScene:
+	var parent_node := get_parent()
+	if DamageNumberScene and parent_node != null:
 		var num = DamageNumberScene.instantiate()
+		parent_node.add_child(num)
 		if num.has_method("setup"):
 			num.setup(int(heal_val), global_position + Vector2(0, -45), Color(0.2, 1.0, 0.4))
-		get_parent().add_child(num)
 
 func _explode_bomb() -> void:
 	_is_exploding = true

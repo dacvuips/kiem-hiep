@@ -230,8 +230,8 @@ func _build_player_tab() -> void:
 	mass_row.add_theme_constant_override("h_separation", 8)
 	mass_row.add_theme_constant_override("v_separation", 6)
 	mass_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var x_input := SocialUi.line_edit("X: 200")
-	var y_input := SocialUi.line_edit("Y: 200")
+	var x_input := GameUi.numeric_line_edit("X: 200")
+	var y_input := GameUi.numeric_line_edit("Y: 200")
 	x_input.text = "200"
 	y_input.text = "200"
 	x_input.custom_minimum_size.x = 80
@@ -827,7 +827,7 @@ func _build_self_tab() -> void:
 	var pts_input_row := HBoxContainer.new()
 	pts_input_row.add_theme_constant_override("separation", 10)
 
-	var pts_input := SocialUi.line_edit("Số điểm...")
+	var pts_input := GameUi.numeric_line_edit("Số điểm...")
 	pts_input.text = "500"
 	pts_input.custom_minimum_size.x = 140
 	pts_input_row.add_child(SocialUi.label("Nhập số điểm:", SocialUi.TEXT, 13))
@@ -1116,7 +1116,7 @@ func _build_dispenser_tab() -> void:
 	rep_custom_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rep_custom_row.add_child(SocialUi.label("Nhập số điểm:", SocialUi.MUTED, 13))
 
-	var custom_input := LineEdit.new()
+	var custom_input := GameUi.make_numeric(LineEdit.new())
 	custom_input.placeholder_text = "VD: 300 hoặc 500"
 	custom_input.text = "300"
 	custom_input.custom_minimum_size = Vector2(140, 30)

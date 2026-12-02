@@ -356,4 +356,20 @@ func test_window(profile: PlayerProfile) -> void:
 	await get_tree().process_frame
 	check("đổi thẻ PK đổi bộ dùng", profile.auto_mode == AutoSettings.Mode.PK and win._s == profile.auto_presets[1])
 	check("khung có nội dung", win._content.get_child_count() > 0)
+	win._set_page(2)
+	await get_tree().process_frame
+	var spin := _find_first_spinbox(win._content)
+	check("tab Di chuyển có SpinBox", spin != null)
+	if spin != null:
+		spin.get_line_edit().text = "350"
 	win.close_requested.emit()
+	check("đóng modal vẫn lưu số vừa gõ vào SpinBox chưa nhấn Enter", profile.auto_presets[1].anchor_radius == 350)
+
+func _find_first_spinbox(node: Node) -> SpinBox:
+	if node is SpinBox:
+		return node as SpinBox
+	for c in node.get_children():
+		var found := _find_first_spinbox(c)
+		if found != null:
+			return found
+	return null

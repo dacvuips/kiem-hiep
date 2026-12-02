@@ -71,15 +71,16 @@ func _ready() -> void:
 	_refresh_list()
 	visibility_changed.connect(_on_visibility_changed)
 
-## Kéo thanh tiêu đề để dời bảng; luôn giữ trong màn hình.
+## Kéo thanh tiêu đề để dời bảng; cho phép kéo ra khỏi rìa màn hình (giữ thanh tiêu đề trong tầm với).
 var _dragging := false
 
 func _on_title_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		_dragging = event.pressed
 	elif event is InputEventMouseMotion and _dragging:
-		var limit := get_viewport_rect().size - size
-		position = (position + event.relative).clamp(Vector2.ZERO, limit.max(Vector2.ZERO))
+		position = DraggableWindow.clamp_drag_position(
+			position + event.relative, size, get_viewport_rect().size, true
+		)
 
 func _build() -> void:
 	var root := VBoxContainer.new()

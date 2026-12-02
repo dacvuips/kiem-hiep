@@ -107,6 +107,10 @@ static func left_skill(controller: SectSkillController) -> SkillDefinition:
 		return controller.get_default_main_skill() if controller else null
 	return s
 
+## Id skill chuột trái đã lưu ("" = đòn vũ khí đang cầm) — bảng Kỹ năng đọc khi không có controller.
+static func left_skill_id() -> String:
+	return str(_config().get_value(_section(), "left", ""))
+
 static func right_skill(controller: SectSkillController) -> SkillDefinition:
 	return controller.get_main_skill() if controller else null
 

@@ -525,6 +525,7 @@ func apply_layout() -> void:
 		_page_swap.scale = Vector2.ONE
 
 	_apply_survivor_mode_visibility()
+	_apply_web_mode()
 	layout_applied.emit()
 
 func is_survivor_mode() -> bool:
@@ -545,6 +546,7 @@ func is_survivor_mode() -> bool:
 func enable_survivor_mode(enabled: bool) -> void:
 	_is_survivor_mode = enabled
 	_apply_survivor_mode_visibility()
+	_apply_web_mode()
 
 func _apply_survivor_mode_visibility() -> void:
 	if not is_inside_tree():
@@ -702,6 +704,12 @@ func setup(player: Node) -> void:
 	refresh_sub_skills()
 
 	_refresh_auto_button_style()
+	if SaveManager != null and SaveManager.has_signal("profile_changed") and not SaveManager.profile_changed.is_connected(_on_profile_changed):
+		SaveManager.profile_changed.connect(_on_profile_changed)
+
+func _on_profile_changed(_p: PlayerProfile) -> void:
+	if is_instance_valid(self) and _player != null:
+		refresh_sub_skills()
 
 ## Gắn lại skill vào nút chính + 4 nút phụ theo PlayerProfile (main_skill_id, hotbar_skill_ids) hiện
 
@@ -746,6 +754,7 @@ func refresh_sub_skills() -> void:
 		_page_buttons[p].set_pressed_no_signal(p == page)
 
 	_apply_survivor_mode_visibility()
+	_apply_web_mode()
 
 ## Chỉ số hotbar của ô đầu trang đang chọn.
 
@@ -981,30 +990,23 @@ func _process(_delta: float) -> void:
 	## Chuột phải giữ trên bản đồ (PC/Web): thi triển skill nút chính về phía con trỏ, gần/xa theo vị trí chuột (tối đa tầm skill).
 	## Bản web: skill chuột phải (ô P) là hào quang -> hào quang đã bật khi chọn, bấm phải không ra chiêu (KPlayer::ProcessMouse
 	## gốc: IsAura -> return).
-	elif _player.right_cast_held and web_mode and _main_button.skill != null and _main_button.skill.is_aura:
-		_player.right_cast_held = false
-
-	elif _player.right_cast_held and not editing_hotbar:
-
-		## Ngắm + đánh ÍT NHẤT 1 lần kể cả khi nhấp nhanh (nhấn và nhả trong cùng khung hình) — cờ chỉ tắt ở đây, Player không tự tắt.
-
-		if not _player.is_dead():
-
-			_right_aiming = true
-
-			var aim: Array = _player.aim_toward(World3DView.mouse_world(_player), _main_button.skill)
-
-			_player.set_aim(aim[0], aim[1], false)   ## chuột phải: không hiện mũi tên xanh
-
-			if aim[0] != Vector2.ZERO and _player.skill_controller.try_cast_main(_player, _player.make_aim_target(_main_button.skill)):
-
-				_player.play_cast()
-
-		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or _player.is_dead():
-
+	elif _player.right_cast_held:
+		var right_sk: SkillDefinition = WebMouseSkills.right_skill(_player.skill_controller) if web_mode else _main_button.skill
+		if web_mode and right_sk != null and right_sk.is_aura:
 			_player.right_cast_held = false
-
-			_stop_aim()
+		elif not editing_hotbar and right_sk != null:
+			## Ngắm + đánh ÍT NHẤT 1 lần kể cả khi nhấp nhanh (nhấn và nhả trong cùng khung hình) — cờ chỉ tắt ở đây, Player không tự tắt.
+			if not _player.is_dead():
+				_right_aiming = true
+				var aim: Array = _player.aim_toward(World3DView.mouse_world(_player), right_sk)
+				_player.set_aim(aim[0], aim[1], false)   ## chuột phải: không hiện mũi tên xanh
+				if aim[0] != Vector2.ZERO and _player.skill_controller.try_cast_main(_player, _player.make_aim_target(right_sk)):
+					_player.play_cast()
+			if not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or _player.is_dead():
+				_player.right_cast_held = false
+				_stop_aim()
+		else:
+			_player.right_cast_held = false
 
 	elif _right_aiming:
 

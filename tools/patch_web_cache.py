@@ -1100,14 +1100,16 @@ window.forceClearCacheAndReload = async function () {
 };
 
 // Hộp thoại nhập liệu Native cho Mobile Web (bàn phím ảo điện thoại gõ tiếng Việt mượt mà)
-window.openMobileInput = function (title, currentVal, isSecret) {
+window.openMobileInput = function (title, currentVal, isSecret, isNumeric) {
 	const modal = document.getElementById('mobile-input-modal');
 	const titleEl = document.getElementById('mobile-input-title');
 	const inputEl = document.getElementById('mobile-input-field');
 	if (!modal || !inputEl) return;
 	if (titleEl && title) titleEl.textContent = title;
 	inputEl.type = isSecret ? 'password' : 'text';
-	inputEl.value = currentVal || '';
+	inputEl.inputMode = isNumeric ? 'numeric' : 'text';
+	inputEl.dataset.numeric = isNumeric ? '1' : '0';
+	inputEl.value = isNumeric ? String(currentVal || '').replace(/[^0-9]/g, '') : (currentVal || '');
 	modal.style.display = 'flex';
 	setTimeout(function () {
 		inputEl.focus();
@@ -1137,6 +1139,12 @@ window.cancelMobileInput = function () {
 document.addEventListener('DOMContentLoaded', function () {
 	const inputEl = document.getElementById('mobile-input-field');
 	if (inputEl) {
+		inputEl.addEventListener('input', function () {
+			if (inputEl.dataset.numeric === '1') {
+				const clean = inputEl.value.replace(/[^0-9]/g, '');
+				if (clean !== inputEl.value) inputEl.value = clean;
+			}
+		});
 		inputEl.addEventListener('keydown', function (e) {
 			if (e.key === 'Enter') {
 				e.preventDefault();

@@ -1,5 +1,25 @@
 {
 	"_comment": "Hướng dẫn nút ? trong cửa sổ Sự Kiện (EventGuidePopup). Khoá = id sự kiện trong EventScheduleWindow.EVENTS_DATA; '_seasonal' = phần chung cho mọi Sự kiện Năm. Sửa luật / thưởng của sự kiện thì sửa cả ở đây cho khớp.",
+	"tu_qua_nhai": {
+		"conditions": [
+			"Vào thẳng bản đồ, không cần mảnh bản đồ Tư Quá Nhai hay lệ phí.",
+			"Mỗi ngày có 2 giờ (02:00:00) nhận lợi ích."
+		],
+		"rules": [
+			"Vùng An Toàn (Tô Phóng) tại tọa độ 218/212. Rời Vùng An Toàn bắt đầu đếm ngược thời gian xử lý 10 phút (10:00).",
+			"Quay lại Vùng An Toàn (218/212) đồng hồ xử lý tự động quay lại 10:00.",
+			"Thu thập Phòng Phong Thảo trong Thạch Quật giúp giảm 30 giây thời gian xử lý. Hết 10 phút, mảnh đang xử lý chuyển thành Đã Kiểm Định.",
+			"Quái bản gốc (Linh Điệp, Kiêu Điệp, Mê Điệp, Tinh Anh, Đăng Điệp) đều tung kỹ năng môn phái của người chơi."
+		],
+		"how": [
+			"Mở Vượt Ải → tab Ải → Tư Quá Nhai Thạch Quật → Vào Tư Quá Nhai Thạch Quật.",
+			"Đánh quái thu thập Mảnh Thần Bí, Mảnh Tư Quá Nhai, Mảnh Sơn Hà Xã Tắc.",
+			"Quay về Vùng An Toàn bấm Kiểm định & Nộp để nhận thưởng."
+		],
+		"rewards": [
+			"Kinh nghiệm (EXP), Bạc (Lượng) và điểm Phúc duyên theo số lượng & loại mảnh đã kiểm định."
+		]
+	},
 	"battle": {
 		"conditions": [
 			"Cấp 40 trở lên.",

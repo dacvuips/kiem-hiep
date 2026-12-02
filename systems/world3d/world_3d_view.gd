@@ -443,12 +443,12 @@ func _fade_occluders() -> void:
 		if not now.has(k):
 			var m: MeshInstance3D = _faded[k]
 			if is_instance_valid(m):
-				m.set_surface_override_material(int(m.get_meta("vsurf")), _card_material(m.get_meta("tex")))
+				m.set_surface_override_material(int(m.get_meta("vsurf")), _vert_material(m, false))
 			_faded.erase(k)
 	for k in now:
 		if not _faded.has(k):
 			var m: MeshInstance3D = now[k]
-			m.set_surface_override_material(int(m.get_meta("vsurf")), _tex_soft_material(m.get_meta("tex"), FADE_ALPHA))
+			m.set_surface_override_material(int(m.get_meta("vsurf")), _vert_material(m, true))
 			_faded[k] = m
 
 ## Tấm hình phủ lên nhân vật trên MÀN HÌNH (khung chiếu 8 góc chứa điểm thân / đầu / chân) và đứng GẦN camera hơn
@@ -687,15 +687,18 @@ func make_structure(h: Node2D, above: bool) -> Node3D:
 		return root
 	var model := _structure_model(h)
 	if model != null:
-		var base := _card_base(sprites[0], h)
+		var base := _card_base(sprites[0], h, (sprites[0] as Sprite2D).global_transform)
 		model.position = base["pivot"]
 		root.add_child(model)
 		return root
-	var color := _avg_color((sprites[0] as Sprite2D).texture)
+	var plant := is_plant_image(str(h.get_meta("img", "")))
+	var color := _avg_color((sprites[0] as Sprite2D).texture) if not plant else Color.BLACK
 	var cards: Array = []
 	for sp in sprites:
 		var sheared := absf((sp as Sprite2D).global_transform.x.y) > 0.01
-		var is_tree := not above and not sheared and color.g > color.r * 1.04 and color.g > color.b * 1.1
+		## Cây cỏ: theo danh sách ảnh (tools/export_tree_sprites.py). Ảnh ngoài danh sách (map xuất sau danh mục): đoán
+		## theo màu xanh như cũ (chỉ ảnh không xô nghiêng).
+		var is_tree := plant or (not above and not sheared and color.g > color.r * 1.04 and color.g > color.b * 1.1)
 		var card := _make_card(sp, h, is_tree)
 		if card != null:
 			root.add_child(card)
@@ -728,11 +731,37 @@ static func _structure_model(h: Node2D) -> Node3D:
 		return n if n is Node3D else null
 	return Model3DLoader._load_scene(file)
 
+## Ảnh CÂY CỎ? Ảnh vật thể map tên băm sprites/<crc32 tên spr gốc>_<frame>.png -> tra mã băm trong
+## data/maps/tree_sprites.json (tools/export_tree_sprites.py lọc từ tên spr gốc: cây, hoa cỏ, lau sậy, tre...).
+const TREE_LIST := "res://data/maps/tree_sprites.json"
+static var _tree_hashes: Dictionary = {}
+static var _tree_loaded := false
+static func is_plant_image(img: String) -> bool:
+	if not _tree_loaded:
+		_tree_loaded = true
+		var d = JSON.parse_string(JsonFile.read_text(TREE_LIST)) if JsonFile.exists(TREE_LIST) else null
+		if d is Dictionary:
+			for k in d.get("hashes", []):
+				_tree_hashes[str(k)] = true
+	if img == "":
+		return false
+	return _tree_hashes.has(img.get_file().get_basename().get_slice("_", 0))
+
+## Cây trong map VLTK hay vẽ XÔ NGHIÊNG (ma trận 2x2, cột ảnh lệch dọc theo bề ngang) -> dựng thẳng lại trước khi quay
+## theo camera, không thì tấm hình bị kéo xiên. Giữ đúng cột giữa ảnh (cùng chỗ đứng, cùng chiều cao như 2D).
+static func _upright(xf: Transform2D, rect: Rect2) -> Transform2D:
+	if absf(xf.x.y) <= 0.01 and absf(xf.y.x) <= 0.01:
+		return xf
+	var mid := (rect.position.x + rect.end.x) * 0.5
+	var sx := xf.x.length()
+	var sy := absf(xf.y.y)
+	var anchor := xf * Vector2(mid, 0.0)
+	return Transform2D(Vector2(sx, 0.0), Vector2(0.0, sy), anchor - Vector2(sx * mid, 0.0))
+
 ## Hàng ảnh làm CHÂN ĐẾ (toạ độ trong ảnh) + điểm giữa chân đế (3D). Ảnh xô nghiêng (tường chéo): hàng dưới cùng của
 ## ảnh nằm đúng chân tường. Ảnh thường: đường sắp độ sâu của holder (y của holder) là mép đất phía trước.
-func _card_base(sp: Sprite2D, h: Node2D) -> Dictionary:
+func _card_base(sp: Sprite2D, h: Node2D, xf: Transform2D) -> Dictionary:
 	var rect := sp.get_rect()
-	var xf := sp.global_transform
 	var vb := rect.end.y
 	if absf(xf.x.y) <= 0.01 and absf(xf.y.y) > 0.0001:
 		vb = clampf((h.global_position.y - xf.origin.y) / xf.y.y, rect.position.y, rect.end.y)
@@ -753,7 +782,9 @@ func _make_card(sp: Sprite2D, h: Node2D, billboard: bool) -> MeshInstance3D:
 	if rect.size.x < 2.0 or rect.size.y < 2.0:
 		return null
 	var xf := sp.global_transform
-	var base := _card_base(sp, h)
+	if billboard:
+		xf = _upright(xf, rect)
+	var base := _card_base(sp, h, xf)
 	var pivot: Vector3 = base["pivot"]
 	var ky := xf.y.length() / Z_SCREEN   ## 1 px ảnh theo chiều dọc -> px chiều cao 3D
 	var tsz := Vector2(tex.get_size())
@@ -810,11 +841,14 @@ func _make_card(sp: Sprite2D, h: Node2D, billboard: bool) -> MeshInstance3D:
 	mi.mesh = mesh
 	mi.position = pivot
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for i in mesh.get_surface_count():
-		mi.set_surface_override_material(i, _card_material(tex) if i == vsurf else _tex_soft_material(tex, 1.0))
+	mi.set_meta("tex", tex)
 	if billboard:
 		mi.rotation.y = cam_yaw
 		mi.set_meta("billboard", true)
+		## Cây lắc: mở rộng khung bao để không bị cắt khỏi khung nhìn khi ngọn lệch ra.
+		mi.extra_cull_margin = 0.5
+	for i in mesh.get_surface_count():
+		mi.set_surface_override_material(i, _vert_material(mi, false) if i == vsurf else _tex_soft_material(tex, 1.0))
 	## Làm mờ khi che nhân vật: đường chân đế gấp khúc (so với pivot) + chiều cao phần đứng (m).
 	var feet := PackedVector3Array()
 	for i in n + 1:
@@ -822,7 +856,6 @@ func _make_card(sp: Sprite2D, h: Node2D, billboard: bool) -> MeshInstance3D:
 	mi.set_meta("feet", feet)
 	mi.set_meta("h", height)
 	mi.set_meta("vsurf", vsurf)
-	mi.set_meta("tex", tex)
 	return mi
 
 ## Điểm (u, v) trong ảnh -> 3D so với pivot. Phần đứng: thẳng trên điểm chân (u, vb) của cùng cột; phần nằm: đất.
@@ -891,6 +924,30 @@ static func _card_material(tex: Texture2D) -> StandardMaterial3D:
 	if not _mat_cache.has(key):
 		var m := (_tex_material(tex, true)).duplicate() as StandardMaterial3D
 		m.alpha_scissor_threshold = 0.7
+		_mat_cache[key] = m
+	return _mat_cache[key]
+
+## CÂY LẮC THEO GIÓ: phần đứng của tấm hình cây dùng shader gió (tree_wind*.gdshader, tính trên GPU, lệch pha theo
+## vị trí cây). tree_wind = false: cây đứng yên như cũ (StandardMaterial3D).
+static var tree_wind := true
+const WIND_SHADER := preload("res://systems/world3d/tree_wind.gdshader")
+const WIND_FADED_SHADER := preload("res://systems/world3d/tree_wind_faded.gdshader")
+
+## Vật liệu phần đứng của tấm hình: cây (billboard) -> shader gió, còn lại -> _card_material. faded = bản làm mờ khi che.
+static func _vert_material(mi: MeshInstance3D, faded: bool) -> Material:
+	var tex: Texture2D = mi.get_meta("tex")
+	if tree_wind and mi.has_meta("billboard"):
+		return _wind_material(tex, faded)
+	return _tex_soft_material(tex, FADE_ALPHA) if faded else _card_material(tex)
+
+static func _wind_material(tex: Texture2D, faded: bool) -> ShaderMaterial:
+	var key := "w%d_%s" % [tex.get_rid().get_id(), faded]
+	if not _mat_cache.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = WIND_FADED_SHADER if faded else WIND_SHADER
+		m.set_shader_parameter("tex", tex)
+		if faded:
+			m.set_shader_parameter("fade_alpha", FADE_ALPHA)
 		_mat_cache[key] = m
 	return _mat_cache[key]
 

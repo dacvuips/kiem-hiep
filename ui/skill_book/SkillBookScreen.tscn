@@ -83,18 +83,6 @@ custom_minimum_size = Vector2(380, 0)
 layout_mode = 2
 theme_override_constants/separation = 0
 
-[node name="TabRow" type="HBoxContainer" parent="Center/Frame/Root/Body/Left"]
-layout_mode = 2
-
-[node name="Tab" type="Button" parent="Center/Frame/Root/Body/Left/TabRow"]
-layout_mode = 2
-mouse_filter = 2
-focus_mode = 0
-theme_type_variation = &"TabButton"
-toggle_mode = true
-button_pressed = true
-text = "Kỹ năng"
-
 [node name="GridPanel" type="PanelContainer" parent="Center/Frame/Root/Body/Left"]
 layout_mode = 2
 size_flags_vertical = 3

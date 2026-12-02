@@ -23,8 +23,10 @@ static func reset() -> void:
 
 static func players(profile: PlayerProfile) -> Array[MockPlayer]:
 	if NetWorldSync.is_online_mode() or NetClient.is_in_world():
+		if NetWorldSync.current != null:
+			return NetWorldSync.current.nearby_players()
 		var none: Array[MockPlayer] = []
-		return NetWorldSync.current.nearby_players() if NetWorldSync.current != null else none
+		return none
 	var key := "%s|%d" % [profile.display_name, profile.level / 10]
 	if _owner_key != key or _players.is_empty():
 		_owner_key = key
@@ -83,7 +85,8 @@ static func guild_members(profile: PlayerProfile, guild_name: String) -> Array[M
 
 static func _generate(profile: PlayerProfile) -> Array[MockPlayer]:
 	if NetWorldSync.is_online_mode() or NetClient.is_in_world():
-		return []
+		var empty: Array[MockPlayer] = []
+		return empty
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(profile.display_name) ^ 0x5EED
 	var sects := SectRegistry.load_all()

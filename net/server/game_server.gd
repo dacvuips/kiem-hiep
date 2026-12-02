@@ -1441,13 +1441,14 @@ func _on_monster_killed(m: ServerMonster) -> void:
 	## Rớt đồ: server tung xúc xắc theo bảng gốc, đồ thuộc người hạ đòn cuối (DROP_OWNER_SECONDS giây đầu).
 	## Đồ Hoàng Kim / thuốc / ngựa CHỈ rơi trong PUBG và Lộn Xộn (bảng riêng, kể cả boss trong trận);
 	## mọi map / chế độ khác dùng bảng gốc DropTable.
+	var killer: Conn = _players_by_eid.get(m.last_hitter)
+	var killer_luck := killer.profile.get_lucky_v() if (killer and killer.profile) else 0
 	var rolls: Array
 	if pubg and pubg.has_room(m.room_id):   ## quái trong trận PUBG
 		rolls = PubgServer.roll_drops()
 	elif lonxon and lonxon.has_room(m.room_id):   ## quái trong host Lộn Xộn: theo cấp người hạ + người hạ +5 cấp
-		var lx_killer: Conn = _players_by_eid.get(m.last_hitter)
-		rolls = lonxon.roll_drops(lx_killer)
-		lonxon.on_monster_killed(lx_killer)
+		rolls = lonxon.roll_drops(killer)
+		lonxon.on_monster_killed(killer)
 	elif m.is_boss or bool(m.data.get("is_boss", false)):
 		var bt := str(m.data.get("boss_type", "gold"))
 		if bt == "small_gold":
@@ -1459,7 +1460,7 @@ func _on_monster_killed(m: ServerMonster) -> void:
 	elif m.hell_stars > 0:   ## quái phòng Địa Ngục
 		rolls = DropTable.roll_hell(m.level, m.series, m.hell_stars, m.blue_boss)
 	else:
-		rolls = DropTable.roll_blue_boss(m.level, m.series) if m.blue_boss else DropTable.roll(m.level, m.series)
+		rolls = DropTable.roll_blue_boss(m.level, m.series, killer_luck) if m.blue_boss else DropTable.roll(m.level, m.series, killer_luck)
 	## Sự kiện năm đang diễn ra: mọi quái (trừ PUBG / Lộn Xộn) rơi Hộp sự kiện — CHỈ online, offline không rơi.
 	if not (pubg and pubg.has_room(m.room_id)) and not (lonxon and lonxon.has_room(m.room_id)):
 		rolls = rolls + SeasonalEvents.roll_monster_drops()
@@ -1469,7 +1470,6 @@ func _on_monster_killed(m: ServerMonster) -> void:
 		var d: Dictionary = rolls[i]
 		placed.append(_add_drop(m.pos + off, m.last_hitter, int(d.get("amount", 0)) if str(d.type) == "money" else 0,
 			(d.item as ItemInstance).to_dict() if str(d.type) == "item" else {}, m))
-	var killer: Conn = _players_by_eid.get(m.last_hitter)
 	if test_mode and killer and killer.entity:   ## kiểm thử: luôn có 1 túi tiền + 1 món đồ ngay dưới chân người hạ quái
 		placed.append(_add_drop(killer.entity.pos, m.last_hitter, 7, {}, m))
 		placed.append(_add_drop(killer.entity.pos, m.last_hitter, 0, ItemGenerator.random_equipment(maxi(1, m.level)).to_dict(), m))
@@ -1889,8 +1889,8 @@ func _on_discard(c: Conn, uid: String) -> void:
 		if it.uid == uid:
 			if not it.can_drop():   ## khoá bảo hiểm / vật phẩm khoá (bLockDrop)
 				return
-			## Đồ Hoàng Kim chỉ vứt được trong trận PUBG (hồ sơ tạm) — ngoài trận luôn chặn (không tin client).
-			if PubgManager.discard_block_reason(it, c.pubg_match != 0 or c.lonxon_host != 0) != "":
+			## Đồ Hoàng Kim chỉ vứt được trong trận PUBG / Lộn Xộn (hồ sơ tạm) — ngoài trận luôn chặn (không tin client).
+			if PubgManager.discard_block_reason(it, c.pubg_match != 0 or c.lonxon_host > 0) != "":
 				return
 			c.profile.inventory.remove_at(i)
 			c.data = c.profile.to_dict()
