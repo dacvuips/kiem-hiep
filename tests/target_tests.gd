@@ -38,5 +38,16 @@ func _ready() -> void:
 		if ch is TargetRing:
 			ring = ch
 	check("vòng mục tiêu nằm ở chân (get_ground_position)", ring != null and ring.global_position.is_equal_approx(c.get_ground_position()))
+	## Người chơi khác CÙNG PHE / chưa PK (không ở nhóm "enemies") đang được chọn + gần hơn quái: skill vẫn nhắm QUÁI.
+	check("chọn người cùng phe vẫn được", player.get_selected_target() == c)
+	check("skill bỏ qua người cùng phe, đánh quái", player.get_nearest_enemy(400.0) == a)
+	player.mark_cast_target(c)
+	player.set_target(a)
+	player.mark_cast_target(c)
+	check("đòn trúng không tự chọn người cùng phe", player.get_selected_target() == a)
+	## Thành đối thủ PK (RemotePlayer.set_pk_enemy -> vào nhóm "enemies") thì đánh được.
+	c.add_to_group("enemies")
+	player.set_target(c)
+	check("đối thủ PK đang chọn -> đánh", player.get_nearest_enemy(400.0) == c)
 	print("RESULT fail=", _fail)
 	get_tree().quit(1 if _fail > 0 else 0)

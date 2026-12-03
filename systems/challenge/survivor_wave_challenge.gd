@@ -12,7 +12,6 @@ class_name SurvivorWaveChallenge
 
 const StageVictoryPopup = preload("res://ui/hud/stage_victory_popup.gd")
 const StageRewards = preload("res://systems/stage_rewards.gd")
-const SelectedSkillsWindow = preload("res://ui/hud/selected_skills_window.gd")
 
 const WAVE_TARGETS := {
 	1: 300,

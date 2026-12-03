@@ -238,7 +238,7 @@ func _build_basic_tab() -> void:
 
 	var cur_locale := GameSettings.locale()
 	var langs: Array[Dictionary] = []
-	var loc_mgr: Node = get_node_or_null("/root/LocalizationManager")
+	var loc_mgr := _get_localization_manager()
 	if loc_mgr and loc_mgr.has_method("get_supported_languages"):
 		langs = loc_mgr.get_supported_languages()
 
@@ -692,9 +692,15 @@ func _ready() -> void:
 		SfxManager.enabled_changed.connect(_on_sfx_changed)
 	if SfxManager != null and SfxManager.has_signal("volume_changed"):
 		SfxManager.volume_changed.connect(_on_sfx_vol_changed)
-	var loc_mgr: Node = get_node_or_null("/root/LocalizationManager")
+	var loc_mgr := _get_localization_manager()
 	if loc_mgr and loc_mgr.has_signal("locale_changed"):
 		loc_mgr.locale_changed.connect(_on_global_locale_changed)
+
+func _get_localization_manager() -> Node:
+	if is_inside_tree():
+		return get_node_or_null("/root/LocalizationManager")
+	var loop := Engine.get_main_loop() as SceneTree
+	return loop.root.get_node_or_null("LocalizationManager") if loop != null and loop.root != null else null
 
 func _exit_tree() -> void:
 	if MusicManager != null and MusicManager.has_signal("enabled_changed") and MusicManager.enabled_changed.is_connected(_on_music_changed):
@@ -705,7 +711,7 @@ func _exit_tree() -> void:
 		SfxManager.enabled_changed.disconnect(_on_sfx_changed)
 	if SfxManager != null and SfxManager.has_signal("volume_changed") and SfxManager.volume_changed.is_connected(_on_sfx_vol_changed):
 		SfxManager.volume_changed.disconnect(_on_sfx_vol_changed)
-	var loc_mgr: Node = get_node_or_null("/root/LocalizationManager")
+	var loc_mgr := _get_localization_manager()
 	if loc_mgr and loc_mgr.has_signal("locale_changed") and loc_mgr.locale_changed.is_connected(_on_global_locale_changed):
 		loc_mgr.locale_changed.disconnect(_on_global_locale_changed)
 

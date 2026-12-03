@@ -55,6 +55,8 @@ var _range_radius3d := -1.0
 var _move_marker3d: Node3D
 var _move_outer3d: MeshInstance3D
 var _move_inner3d: MeshInstance3D
+var _aim_arrow3d: MeshInstance3D
+var _aim_arrow_mat: StandardMaterial3D
 
 static var _mat_cache := {}
 static var _color_cache := {}    ## texture rid -> Color trung bình
@@ -2026,7 +2028,7 @@ func _update_actor(e: Dictionary, src: Node2D, delta: float) -> void:
 		e["half"] = Vector3(maxf(0.2, frames.width * 0.5), top * 0.5, 0.25)
 	var fb: Node3D = e["fallback"]
 	if fb != null:
-		fb.visible = model == null and frames.empty
+		fb.visible = model == null and frames.empty and not frames.has_image_source()
 	if pivot is Actor3DRig and (pivot as Actor3DRig).mode != "frames":
 		top = 0.9
 	var label: Label3D = e["label"]
@@ -2195,6 +2197,35 @@ func _build_ground_indicators() -> void:
 	_move_marker3d.add_child(_move_inner3d)
 	_dyn_root.add_child(_move_marker3d)
 
+	_aim_arrow3d = MeshInstance3D.new()
+	_aim_arrow3d.mesh = _make_aim_arrow_mesh()
+	var aim_tex := AimArrow._get_texture()
+	_aim_arrow_mat = _make_unshaded_mat(Color.WHITE if aim_tex != null else AimArrow.COLOR)
+	if aim_tex != null:
+		_aim_arrow_mat.albedo_texture = aim_tex
+	_aim_arrow3d.material_override = _aim_arrow_mat
+	_aim_arrow3d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_aim_arrow3d.visible = false
+	_dyn_root.add_child(_aim_arrow3d)
+
+static func _make_aim_arrow_mesh() -> ArrayMesh:
+	var verts := PackedVector3Array([
+		Vector3(0.0, 0.0, -0.5), Vector3(1.0, 0.0, -0.5), Vector3(1.0, 0.0, 0.5),
+		Vector3(0.0, 0.0, -0.5), Vector3(1.0, 0.0, 0.5), Vector3(0.0, 0.0, 0.5),
+	])
+	## Đầu mũi tên nằm bên trái aim_arrow.png (u = 0), đuôi bên phải (u = 1).
+	var uvs := PackedVector2Array([
+		Vector2(1.0, 0.0), Vector2(0.0, 0.0), Vector2(0.0, 1.0),
+		Vector2(1.0, 0.0), Vector2(0.0, 1.0), Vector2(1.0, 1.0),
+	])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_TEX_UV] = uvs
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return mesh
+
 func _rebuild_range_ring3d(radius_px: float, spacing_px: float, dot_r_px: float) -> void:
 	var im := _range_ring3d.mesh as ImmediateMesh
 	im.clear_surfaces()
@@ -2225,6 +2256,7 @@ func _update_ground_indicators() -> void:
 	if p == null or not is_instance_valid(p):
 		_range_ring3d.visible = false
 		_move_marker3d.visible = false
+		_aim_arrow3d.visible = false
 		return
 	var ri := p.get_node_or_null("RangeIndicator") as Node2D
 	if ri != null and ri.is_visible_in_tree():
@@ -2250,3 +2282,23 @@ func _update_ground_indicators() -> void:
 		_move_marker3d.visible = true
 	else:
 		_move_marker3d.visible = false
+
+	var aa: Variant = p.get("_aim_arrow")
+	if aa is Node2D and is_instance_valid(aa) and (aa as Node2D).visible:
+		var o2: Vector2 = aa.get("_origin")
+		var t2: Vector2 = aa.get("_tip")
+		var o3 := to3d(o2, 4.0)
+		var d3 := to3d(t2, 4.0) - o3
+		d3.y = 0.0
+		var len3 := d3.length()
+		if len3 >= 0.01:
+			_aim_arrow3d.position = o3
+			_aim_arrow3d.rotation.y = atan2(-d3.z, d3.x)
+			_aim_arrow3d.scale = Vector3(len3, 1.0, AimArrow.THICKNESS * PX * 1.4)
+			var base_col := Color.WHITE if _aim_arrow_mat.albedo_texture != null else AimArrow.COLOR
+			_aim_arrow_mat.albedo_color = Color(base_col.r, base_col.g, base_col.b, (aa as Node2D).modulate.a * base_col.a)
+			_aim_arrow3d.visible = true
+		else:
+			_aim_arrow3d.visible = false
+	else:
+		_aim_arrow3d.visible = false

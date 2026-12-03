@@ -64,6 +64,11 @@ func body_hidden() -> bool:
 		return GameSettings.body_hidden(_msprite)
 	return false
 
+## Có nguồn hình thật (người ghép bộ phận / quái MonsterSprite): chưa có frame chỉ là ĐANG NẠP (quái online chờ gói
+## trạng thái đầu, ảnh đang tải...) -> World3DView KHÔNG hiện khối dự phòng (tránh khối đỏ nháy lúc mới vào map).
+func has_image_source() -> bool:
+	return (_avatar != null and is_instance_valid(_avatar)) or (_msprite != null and is_instance_valid(_msprite))
+
 static func _find_monster_sprite(n: Node) -> MonsterSprite:
 	for c in n.get_children():
 		if c is MonsterSprite:

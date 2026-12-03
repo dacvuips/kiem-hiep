@@ -220,6 +220,9 @@ func _ready() -> void:
 	if battle_side != "":
 		add_to_group("side_" + battle_side)
 	_enter(State.IDLE, "stand")
+	## Vẽ ngay tư thế đứng: quái online (net_eid) chỉ đổi tư thế khi có gói trạng thái từ server, quái offline chờ
+	## _physics_process -> không vẽ sẵn thì vài khung đầu (online có khi cả giây) quái không có hình.
+	_sprite.set_pose(_action, _dir64, 0.0)
 
 func _apply_scale_factor() -> void:
 	if _sprite == null or scale_factor == 1.0:

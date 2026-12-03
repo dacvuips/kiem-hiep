@@ -688,6 +688,11 @@ func _is_valid_target(node: Variant) -> bool:
 			return false
 	return true
 
+## Mục tiêu ĐÁNH được: còn hợp lệ + là địch (nhóm "enemies": quái, bot, người chơi đang là đối thủ PK — RemotePlayer.set_pk_enemy).
+## Người chơi khác cùng phe / chưa bật PK vẫn CHỌN được (xem thông tin, giao dịch...) nhưng skill không nhắm vào họ.
+func _is_attack_target(node: Variant) -> bool:
+	return _is_valid_target(node) and (node as Node2D).is_in_group("enemies")
+
 func set_target(node: Variant, by_player := false) -> void:
 	if node != null and (not is_instance_valid(node) or not (node is Node2D)):
 		node = null
@@ -700,7 +705,7 @@ func set_target(node: Variant, by_player := false) -> void:
 	selected_target = node as Node2D
 	if selected_target == null:
 		return
-	if by_player and _chase_main_target != null and _chase_main_target != selected_target:
+	if by_player and _chase_main_target != null and _chase_main_target != selected_target and _is_attack_target(selected_target):
 		var main_skill := skill_controller.get_main_skill() if skill_controller else null
 		_start_chase_main(selected_target, main_skill)
 	_target_ring = TargetRing.new()
@@ -711,7 +716,7 @@ func set_target(node: Variant, by_player := false) -> void:
 
 ## Skill vừa ra chiêu vào `node`: nếu là quái/người chơi khác thật (không phải điểm ngắm ảo) thì chọn làm mục tiêu.
 func mark_cast_target(node: Variant) -> void:
-	if node != null and is_instance_valid(node) and (node is Node2D) and node != self and _is_valid_target(node) and ((node as Node2D).is_in_group("enemies") or (node as Node2D).is_in_group("other_players")):
+	if node != null and is_instance_valid(node) and (node is Node2D) and node != self and _is_attack_target(node):
 		set_target(node)
 
 func clear_target() -> void:
@@ -1297,7 +1302,7 @@ func _move_towards_target(target: Variant) -> void:
 func _tick_chase_main(delta: float) -> void:
 	if _chase_main_target == null:
 		return
-	if not _is_valid_target(_chase_main_target):
+	if not _is_attack_target(_chase_main_target):   ## chết / mất / hết là địch (tắt PK) -> thôi đuổi đánh
 		_clear_chase_main()
 		stop_walking()
 		return
@@ -1707,7 +1712,7 @@ func get_nearest_enemy(radius: float = -1.0) -> Node2D:
 	var max_sq := max_range * max_range
 	## Đang chọn mục tiêu (bấm vào quái/người): ưu tiên đánh nó nếu nằm trong tầm.
 	var chosen := get_selected_target()
-	if chosen != null and _is_valid_target(chosen):
+	if chosen != null and _is_attack_target(chosen):   ## đang chọn người cùng phe / không PK -> bỏ qua, tìm quái
 		var cd: Vector2 = chosen.global_position - global_position
 		if cd.x * cd.x + cd.y * cd.y * 4.0 <= max_sq:
 			return chosen

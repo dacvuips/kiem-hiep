@@ -911,17 +911,6 @@ html.mobile-blocked #canvas {
 					</div>
 				</div>
 
-				<!-- Thông điệp tải 1 lần duy nhất vào bộ nhớ máy -->
-				<div class="cache-notice">
-					<div class="cache-notice-icon" id="cache-icon">💾</div>
-					<div class="cache-notice-body">
-						<div class="cache-notice-title" id="cache-title">⚡ KHỞI ĐỘNG CỰC NHANH - TẢI NGẦM NỀN</div>
-						<div class="cache-notice-desc" id="cache-desc">
-							Mở game vào Đăng Nhập / Tạo Nhân Vật tức thì! Toàn bộ bản đồ thế giới (~1.2 GB) được tải ngầm dưới nền và lưu vĩnh viễn trên SSD máy.
-						</div>
-					</div>
-				</div>
-
 				<!-- Mẹo chơi ngẫu nhiên -->
 				<div class="tips-box">
 					<div class="tips-header">
