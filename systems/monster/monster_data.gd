@@ -261,6 +261,20 @@ static func action(res: String, action_name: String) -> Dictionary:
 			return acts[candidate]
 	return {}
 
+## HÀNG CHÂN THẬT của frame (tools/export_monster_feet.py -> feet.json): số hàng tính từ mép trên frame tới hết điểm
+## ảnh ĐẶC thấp nhất (bàn chân); dưới đó chỉ còn trống / bóng mờ vẽ sẵn. -1 = không có dữ liệu. Chỉ chế độ 3D dùng —
+## nạp lười lần đầu gọi.
+static var _feet: Dictionary = {}
+static var _feet_loaded := false
+static func feet_row(key: String, frame: int) -> int:
+	if not _feet_loaded:
+		_feet_loaded = true
+		_feet = _load_json("feet.json")
+	var rows: Variant = _feet.get(key)
+	if rows is Array and frame >= 0 and frame < (rows as Array).size():
+		return int(rows[frame])
+	return -1
+
 static func anim(key: String) -> Dictionary:
 	_ensure()
 	return _anims.get(key, {})

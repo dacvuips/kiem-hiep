@@ -235,6 +235,7 @@ static func _guard_items(server_data: Dictionary, merged: Dictionary, locked := 
 				if gen != null:
 					var out: Dictionary = gen.to_dict()
 					out["uid"] = uid
+					out["count"] = clampi(int(it.get("count", 1)), 1, ItemDatabase.max_stack(mid))
 					for k in ItemInstance.OWNER_FIELDS:
 						if it.has(k):
 							out[k] = it[k]

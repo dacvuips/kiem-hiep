@@ -50,6 +50,16 @@ static func anim(key: String) -> Dictionary:
 	_ensure()
 	return _anims.get(key, {})
 
+## Ảnh hiệu ứng VẼ TRÊN MẶT ĐẤT (vòng phép, vòng lửa, vết nổ loang — ground_anims.json chọn tay): chế độ 3D đặt nằm phẳng.
+static var _ground_anims: Dictionary = {}
+static var _ground_loaded := false
+static func is_ground_anim(key: String) -> bool:
+	if not _ground_loaded:
+		_ground_loaded = true
+		for k in _load_json("ground_anims.json").get("anims", []):
+			_ground_anims[str(k)] = true
+	return _ground_anims.has(key)
+
 static func texture(key: String) -> Texture2D:
 	if _textures.has(key):
 		return _textures[key]

@@ -12,7 +12,9 @@ class_name ItemCreatorPopup
 ##   - Phi phong cũ (ép vào áo): vật phẩm "Phi Phong" 6-1-15 (cùng khung vật phẩm khác) — mặc áo thường rồi dùng để thử phi phong khi cưỡi ngựa.
 ## Mỗi lần đổi lựa chọn sinh lại bản xem trước; "Tạo" thêm đúng món đang xem trước.
 
-enum Quality { NORMAL, MAGIC, GOLD, MASK, MANTLE, POTION, PURPLE, KILLER, FERRY, MONEY, OLD_MANTLE }
+enum Quality { NORMAL, MAGIC, GOLD, MASK, MANTLE, POTION, PURPLE, KILLER, FERRY, MONEY, OLD_MANTLE, SIGNET, SHIPIN }
+## Nhóm chỉ có đồ hoàng kim gốc, liệt kê thẳng từng món ở dòng "Loại" (Ấn / Trang sức) -> loại đồ.
+const GOLD_ONLY_QUALITIES := {Quality.SIGNET: ItemDatabase.Detail.SIGNET, Quality.SHIPIN: ItemDatabase.Detail.SHIPIN}
 ## Phi phong KIỂU CŨ: vật phẩm "Phi Phong" 6-1-15 — dùng khi đang mặc áo thường thì áo thành bản "(có phi phong)" (MantlePress).
 const OLD_MANTLE_ITEMS := [MantlePress.ITEM_ID]
 ## Nhóm "Ngân lượng": cộng thẳng vào tiền mang theo (profile.gold), không phải vật phẩm.
@@ -65,6 +67,8 @@ var _gold_indices: Array[int] = []
 var _misc_types: Dictionary = {}
 ## Nhóm Phi phong: mỗi dòng "Loại" -> {"level": cấp} (phi phong tự dựng) hoặc {"gold": chỉ số hoàng kim} (phi phong gốc).
 var _mantle_choices: Array[Dictionary] = []
+## Nhóm Ấn / Trang sức: mỗi dòng "Loại" -> chỉ số hoàng kim.
+var _gold_only_choices: Array[int] = []
 
 static func open(parent: Node, profile: PlayerProfile, on_changed: Callable) -> ItemCreatorPopup:
 	var popup := ItemCreatorPopup.new()
@@ -104,7 +108,8 @@ func _ready() -> void:
 	body.add_child(form)
 
 	_quality = _add_option(form, "quality", "Nhóm", ["Thường", "Xanh (magic)", "Hoàng kim", "Mặt nạ", "Phi phong", "Thuốc",
-		"Huyền Tinh - ép đồ tím", "Sát thủ (lệnh bài)", "Phong Lăng Độ (lệnh bài)", "Ngân lượng", "Phi phong cũ (ép vào áo)"])
+		"Huyền Tinh - ép đồ tím", "Sát thủ (lệnh bài)", "Phong Lăng Độ (lệnh bài)", "Ngân lượng", "Phi phong cũ (ép vào áo)",
+		"Ấn", "Trang sức"])
 	_type = _add_option(form, "type", "Loại", [])
 	_level = _add_option(form, "level", "Cấp đồ", [])
 	_series = _add_option(form, "series", "Hệ", ElementTypes.ELEMENT_NAME.values())
@@ -168,6 +173,10 @@ func _ready() -> void:
 	var btn_add_mantles := GameUi.button("+Phi Phong (TEST)", GameUi.BUTTON)
 	btn_add_mantles.pressed.connect(_on_quick_add_mantles)
 	quick_bar.add_child(btn_add_mantles)
+
+	var btn_add_signets := GameUi.button("+Ấn & Trang Sức (TEST)", GameUi.BUTTON)
+	btn_add_signets.pressed.connect(_on_quick_add_signets)
+	quick_bar.add_child(btn_add_signets)
 
 	## Nhận nhanh CẢ BỘ hoàng kim môn phái tự dựng (Vũ Hồn Anh Hào / Trấn Nhạc / Khai Sơn...) — chỉ số random như đồ rơi.
 	var set_bar := HBoxContainer.new()
@@ -310,6 +319,28 @@ func _on_quality_changed() -> void:
 		_rebuild_preview()
 		return
 
+	if GOLD_ONLY_QUALITIES.has(_quality.selected):
+		for k in ["level", "series", "lines", "magic_level", "menpai", "gold_item", "amount"]:
+			_rows[k].visible = false
+		_rows["perfection"].visible = true
+		_equip_button.visible = true
+		_type.clear()
+		_gold_only_choices.clear()
+		for i in ItemDatabase.find_gold(GOLD_ONLY_QUALITIES[_quality.selected], -2, -1):
+			var g := ItemDatabase.get_gold(i)
+			## Trang sức trùng tên (khác chỉ số / bản ngẫu nhiên) -> ghi kèm chỉ số gốc để phân biệt.
+			var label := str(g.get("name", "?"))
+			var base: Array = g.get("base", [])
+			if not base.is_empty():
+				var lo := int(base[0][1])
+				var hi := int(base[0][2])
+				label += " (%s)" % (str(lo) if lo == hi else "%d-%d" % [lo, hi])
+			_add_option_item(_type, label, ItemDatabase.get_icon(g, true))
+			_gold_only_choices.append(i)
+		_type.select(0)
+		_rebuild_preview()
+		return
+
 	var gold := _quality.selected == Quality.GOLD
 	var misc := _is_misc_mode()
 	_rows["level"].visible = not gold
@@ -344,7 +375,7 @@ func _on_quality_changed() -> void:
 	_on_type_changed()
 
 func _on_type_changed() -> void:
-	if _quality.selected == Quality.MASK or _quality.selected == Quality.MANTLE:
+	if _quality.selected == Quality.MASK or _quality.selected == Quality.MANTLE or GOLD_ONLY_QUALITIES.has(_quality.selected):
 		_rebuild_preview()
 		return
 	if _quality.selected == Quality.GOLD:
@@ -431,6 +462,9 @@ func _rebuild_preview() -> void:
 		Quality.POTION, Quality.PURPLE, Quality.KILLER, Quality.FERRY, Quality.OLD_MANTLE:
 			var level := _level.get_item_id(_level.selected) if _rows["level"].visible and _level.selected >= 0 else 0
 			_preview = ItemGenerator.generate_misc(_misc_id(), level, _series.selected, AMOUNTS[_amount.selected])
+		Quality.SIGNET, Quality.SHIPIN:
+			if _type.selected >= 0 and _type.selected < _gold_only_choices.size():
+				_preview = ItemGenerator.generate_gold(_gold_only_choices[_type.selected], _perfection.selected)
 		Quality.GOLD:
 			if _gold_item.selected >= 0 and _gold_item.selected < _gold_indices.size():
 				_preview = ItemGenerator.generate_gold(_gold_indices[_gold_item.selected], _perfection.selected)
@@ -568,6 +602,19 @@ func _on_quick_add_gold_set(equip_now: bool) -> void:
 		", mặc %d món" % equipped if equip_now else "", _profile.inventory.size(), PlayerProfile.INVENTORY_CAPACITY]
 	if first_err != "":
 		_message.text += "\nKhông mặc được — %s" % first_err
+
+func _on_quick_add_signets() -> void:
+	if _profile == null:
+		return
+	var added := 0
+	for it in ItemGenerator.signet_shipin_test_items():
+		if it and _profile.add_item(it):
+			added += 1
+	SaveManager.save_profile(_profile)
+	SaveManager.flush_online()
+	if _on_changed.is_valid():
+		_on_changed.call()
+	_message.text = "Đã nhận %d món Ấn + Trang sức vào hành trang (%d/%d)." % [added, _profile.inventory.size(), PlayerProfile.INVENTORY_CAPACITY]
 
 func _on_quick_add_mantles() -> void:
 	if _profile == null:

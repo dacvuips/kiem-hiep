@@ -353,6 +353,8 @@ static func resolve_multi_damage(attacker: CombatantStats, defender: CombatantSt
 		var resist := defender.get_capped_resist(damage_type)
 		if damage_type == DamageType.LIGHT and attacker != null and "ignore_lighting_res_p" in attacker and attacker.ignore_lighting_res_p > 0:
 			resist -= attacker.ignore_lighting_res_p
+		if damage_type == DamageType.FIRE and attacker != null and "ignore_fire_res_p" in attacker and attacker.ignore_fire_res_p > 0:
+			resist -= attacker.ignore_fire_res_p
 		ctx.defender_resist_percent = resist
 		ctx.defender_flat_armor = defender.flat_armor.get(damage_type, 0)
 		ctx.defender_current_hp = defender_hp

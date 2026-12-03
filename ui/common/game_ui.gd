@@ -144,8 +144,45 @@ static func _or(a: StyleBox, b: StyleBox) -> StyleBox:
 	return a if a != null else b
 
 ## Khung cửa sổ/popup: viền ngọc + góc hoa văn gốc.
-static func window_style() -> StyleBox:
-	return _or(frame_box("window.png", [18, 18, 18, 18], [18, 14, 18, 16]), WuxiaStyle.create_panel_box())
+## `opaque = true` (dùng trong Hub & Trang chủ): lấp kín phần lòng đen bên trong khung (alpha = 1.0) để không lộ chữ/nền phía sau.
+static var _translucent_window_style: StyleBox
+static var _opaque_window_style: StyleBox
+
+static func window_style(opaque: bool = false) -> StyleBox:
+	if opaque:
+		if _opaque_window_style == null:
+			var path := FRAME_DIR + "window.png"
+			if ResourceLoader.exists(path):
+				var tex: Texture2D = load(path)
+				var img := tex.get_image() if tex != null else null
+				if img != null:
+					img.decompress()
+					var w := img.get_width()
+					var h := img.get_height()
+					for y in range(10, h - 10):
+						for x in range(18, w - 18):
+							var c := img.get_pixel(x, y)
+							if c.a < 1.0:
+								img.set_pixel(x, y, Color(c.r * c.a, c.g * c.a, c.b * c.a, 1.0))
+					var s := StyleBoxTexture.new()
+					s.texture = ImageTexture.create_from_image(img)
+					s.texture_margin_left = 18
+					s.texture_margin_top = 18
+					s.texture_margin_right = 18
+					s.texture_margin_bottom = 18
+					s.content_margin_left = 18
+					s.content_margin_top = 14
+					s.content_margin_right = 18
+					s.content_margin_bottom = 16
+					_opaque_window_style = s
+			if _opaque_window_style == null:
+				var fallback := WuxiaStyle.create_panel_box()
+				fallback.bg_color.a = 1.0
+				_opaque_window_style = fallback
+		return _opaque_window_style
+	if _translucent_window_style == null:
+		_translucent_window_style = _or(frame_box("window.png", [18, 18, 18, 18], [18, 14, 18, 16]), WuxiaStyle.create_panel_box())
+	return _translucent_window_style
 
 ## Nền gấm hoa vàng gốc (游戏提示框) cho các bảng CỐ ĐỊNH (docked) trong Hub — popup kéo được giữ lòng đen trơn.
 ## Lát kín phần lòng bên trong viền ngọc (BROCADE_INSET = trái, trên, phải, dưới).
@@ -319,6 +356,23 @@ static func _refit(label: Label) -> void:
 
 static func is_pregame_scene(scene: Node) -> bool:
 	return scene != null and scene.scene_file_path in PREGAME_SCENES
+
+static func is_hub_or_pregame_scene(scene: Node) -> bool:
+	if scene == null:
+		return false
+	if is_pregame_scene(scene):
+		return true
+	var path := scene.scene_file_path
+	return path == "res://ui/character_hub/CharacterHub.tscn" or path == "res://launcher.tscn" or scene.name == "CharacterHub" or scene.is_in_group("character_hub")
+
+static func set_opaque_windows(opaque: bool) -> void:
+	apply()
+	var style_box := window_style(opaque)
+	var target := ThemeDB.get_project_theme()
+	if target != null:
+		target.set_stylebox(&"panel", WINDOW, style_box)
+	if _theme != null:
+		_theme.set_stylebox(&"panel", WINDOW, style_box)
 
 ## Bật/tắt font trong game cho theme project (mọi Control đang hiện đổi theo ngay).
 static func use_game_font(on: bool) -> void:

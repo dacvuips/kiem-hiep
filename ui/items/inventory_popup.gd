@@ -19,7 +19,6 @@ var _partner_action: Callable
 var _crafting_win: CompoundWindow = null
 var _style_tab_active: StyleBox = null
 var _style_tab_normal: StyleBox = null
-var _tt_btn: Button = null
 var _quick_sell_mode: bool = false
 ## Chế độ Sửa (nút "Sửa" cạnh "Bán"): bấm trang bị nào thì thợ rèn sửa món đó (RepairActions).
 var _repair_mode: bool = false
@@ -93,17 +92,6 @@ func _ready() -> void:
 				_refresh()
 		, _profile))
 		(%SortButton as Control).add_sibling(shop)
-
-	## Nút mở Tiền Trang (Nạp / Đổi Tiền Xu & KNB)
-	_tt_btn = GameUi.button(tr("Tiền Trang"))
-	_tt_btn.custom_minimum_size = (%SortButton as Control).custom_minimum_size
-	_tt_btn.pressed.connect(func() -> void:
-		TienTrangWindow.open(_get_host(), func() -> void:
-			if is_instance_valid(self):
-				_refresh()
-		, _profile)
-	)
-	(%SortButton as Control).add_sibling(_tt_btn)
 
 	## Lượng / Xu / KNB nằm TRONG khung, ngay dưới lưới ô (offline chỉ hiện Lượng). Nút "+" mở Tiền Trang / Kỳ Trân Các.
 	var money_row := MarginContainer.new()
@@ -197,8 +185,6 @@ func _notification(what: int) -> void:
 			%SellButton.text = tr("Đang Bán") if _quick_sell_mode else tr("Bán")
 		if has_node("%ShopButton"):
 			%ShopButton.text = tr("Hiệu Thuốc")
-		if is_instance_valid(_tt_btn):
-			_tt_btn.text = tr("Tiền Trang")
 		if is_instance_valid(_storage_btn):
 			_storage_btn.text = tr("Rương")
 		if has_node("%BagTabs"):

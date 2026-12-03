@@ -377,6 +377,14 @@ func _build() -> void:
 
 	add_child(_view)
 
+	## Quả đất nhỏ bên trái khung: ngày / chiều / đêm + hiệu ứng trời (WorldClock, cùng giờ mọi người chơi).
+
+	var globe := WorldGlobe.new()
+
+	globe.position = Vector2(-WorldGlobe.SIZE - 3.0, 46.0)   ## dưới nút bánh răng Cài đặt
+
+	add_child(globe)
+
 	## Dải tên map (NameShadow trong ini gốc: nền nâu sẫm trong suốt) + tên màu xanh lá.
 
 	var bar := ColorRect.new()

@@ -99,6 +99,22 @@ static func generate_gold(gold_index: int, perfection: int = 10, gen_seed: int =
 			item.expand_magic.append(entry)
 	return item
 
+## Bộ đồ TEST Ấn + Trang sức (nút GM / Test đồ): 3 Ấn cấp 10 (Cường hóa, Nhược hóa, Ngũ Hành) + mỗi loại Trang sức
+## 1 món (bản đầu tiên theo tên, chỉ số tối đa). Dùng chung cho GmManager và ItemCreatorPopup.
+static func signet_shipin_test_items() -> Array[ItemInstance]:
+	var out: Array[ItemInstance] = []
+	for i in ItemDatabase.find_gold(ItemDatabase.Detail.SIGNET, -2, -1):
+		var g := ItemDatabase.get_gold(i)
+		if int(g.get("level", 0)) == 10:
+			out.append(generate_gold(i, 10))
+	var seen := {}
+	for i in ItemDatabase.find_gold(ItemDatabase.Detail.SHIPIN, -2, -1):
+		var n := str(ItemDatabase.get_gold(i).get("name", ""))
+		if not seen.has(n):
+			seen[n] = true
+			out.append(generate_gold(i, 10))
+	return out
+
 ## Sinh đồ HOÀNG KIM giữ nguyên đúng các dòng gốc (1–6 dòng magic + dòng mở rộng nếu có)
 ## nhưng mỗi dòng đều được roll chỉ số ngẫu nhiên độc lập trong khoảng [min, max].
 static func generate_gold_random(gold_index: int, gen_seed: int = -1) -> ItemInstance:

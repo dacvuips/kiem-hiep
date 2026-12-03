@@ -47,8 +47,14 @@ var _zoom_slider: HSlider
 var _zoom_value: Label
 var _reset_zoom_btn: Button
 var _graphics_label: Label
+var _render_3d_label: Label
 var _render_3d_check: CheckButton
 var _render_3d_note: Label
+var _hide_players_check: CheckButton
+var _hide_monsters_check: CheckButton
+var _hide_fx_check: CheckButton
+var _lite_note: Label
+var _reset_cam_btn: Button
 var _close_btn: Button
 var _exit_hub_btn: Button
 
@@ -276,7 +282,7 @@ func _build_basic_tab() -> void:
 	_zoom_label = SocialUi.label(tr("Mức zoom"))
 	row.add_child(_zoom_label)
 	_zoom_slider = HSlider.new()
-	_zoom_slider.min_value = GameSettings.ZOOM_MIN
+	_zoom_slider.min_value = GameSettings.zoom_min()
 	_zoom_slider.max_value = GameSettings.ZOOM_MAX
 	_zoom_slider.step = ZOOM_STEP
 	_zoom_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -314,11 +320,45 @@ func _build_graphics_section() -> void:
 	_basic_container.add_child(SocialUi.divider())
 	_graphics_label = SocialUi.label(tr("Hiển thị"), SocialUi.SUBTITLE)
 	_basic_container.add_child(_graphics_label)
-	_render_3d_check = _check(tr("Map đánh quái dạng 3D (thử nghiệm)"), GameSettings.render_3d(), _basic_container)
+	var render_row := HBoxContainer.new()
+	render_row.add_theme_constant_override("separation", 8)
+	_basic_container.add_child(render_row)
+
+	_render_3d_label = SocialUi.label(tr("Map đánh quái dạng 3D (thử nghiệm)"))
+	_render_3d_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_render_3d_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_render_3d_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	render_row.add_child(_render_3d_label)
+
+	_reset_cam_btn = SocialUi.small_button(tr("Camera 3D gốc"))
+	_reset_cam_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_reset_cam_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_reset_cam_btn.disabled = not GameSettings.render_3d()
+	_reset_cam_btn.pressed.connect(World3DView.reset_camera)
+	render_row.add_child(_reset_cam_btn)
+
+	_render_3d_check = _check("", GameSettings.render_3d(), render_row)
+	_render_3d_check.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_render_3d_check.toggled.connect(GameSettings.set_render_3d)
+	_render_3d_check.toggled.connect(func(on: bool) -> void:
+		if _zoom_slider != null:
+			_zoom_slider.min_value = GameSettings.zoom_min()   ## 3D cho thu xa hơn 2D
+		if _reset_cam_btn != null:
+			_reset_cam_btn.disabled = not on)
 	_render_3d_note = SocialUi.label(tr("Map chưa có bản 3D thì vẫn hiện 2D. Chỉ số và cách chơi không đổi."), SocialUi.MUTED, 13)
 	_render_3d_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_basic_container.add_child(_render_3d_note)
+
+	## Giảm tải / giảm lag: tắt ảnh người, ảnh quái (chỉ còn tên + thanh máu), tắt hiệu ứng skill.
+	_hide_players_check = _check(tr("Tắt ảnh người"), GameSettings.hide_players(), _basic_container)
+	_hide_players_check.toggled.connect(GameSettings.set_hide_players)
+	_hide_monsters_check = _check(tr("Tắt ảnh quái"), GameSettings.hide_monsters(), _basic_container)
+	_hide_monsters_check.toggled.connect(GameSettings.set_hide_monsters)
+	_hide_fx_check = _check(tr("Tắt hiệu ứng skill"), GameSettings.hide_skill_fx(), _basic_container)
+	_hide_fx_check.toggled.connect(GameSettings.set_hide_skill_fx)
+	_lite_note = SocialUi.label(tr("Giảm tải, đỡ lag khi đông người. Tắt ảnh thì chỉ còn thấy tên và thanh máu; vẫn chọn và đánh được như thường."), SocialUi.MUTED, 13)
+	_lite_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_basic_container.add_child(_lite_note)
 
 func _build_player_info_section() -> void:
 	var profile: PlayerProfile = GameManager.local_profile
@@ -439,8 +479,15 @@ func _refresh_texts() -> void:
 		_wheel_zoom_check.text = tr("Lăn chuột để zoom camera")
 	if _graphics_label != null:
 		_graphics_label.text = tr("Hiển thị")
-		_render_3d_check.text = tr("Map đánh quái dạng 3D (thử nghiệm)")
+		_render_3d_label.text = tr("Map đánh quái dạng 3D (thử nghiệm)")
 		_render_3d_note.text = tr("Map chưa có bản 3D thì vẫn hiện 2D. Chỉ số và cách chơi không đổi.")
+	if _hide_players_check != null:
+		_hide_players_check.text = tr("Tắt ảnh người")
+		_hide_monsters_check.text = tr("Tắt ảnh quái")
+		_hide_fx_check.text = tr("Tắt hiệu ứng skill")
+		_lite_note.text = tr("Giảm tải, đỡ lag khi đông người. Tắt ảnh thì chỉ còn thấy tên và thanh máu; vẫn chọn và đánh được như thường.")
+	if _reset_cam_btn != null:
+		_reset_cam_btn.text = tr("Camera 3D gốc")
 	if _zoom_label != null:
 		_zoom_label.text = tr("Mức zoom")
 	if _reset_zoom_btn != null:

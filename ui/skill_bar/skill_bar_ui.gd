@@ -94,6 +94,14 @@ var _aim_dir := Vector2.ZERO
 
 var _suppress_main_press := false
 
+const HOLD_REPEAT_DELAY := 0.15
+
+var _main_held := false
+
+var _main_hold_time := 0.0
+
+var _main_hold_casted := false
+
 ## true khi đang mở bảng Kỹ Năng Võ Công trong trận (main.gd bật/tắt) — chỉ lúc này mới được kéo
 
 ## thả gắn/gỡ skill trên 4 nút phụ, và bấm nút KHÔNG thi triển skill (game đang pause).
@@ -281,6 +289,8 @@ func _ready() -> void:
 	add_to_group(GROUP)
 
 	_main_button.pressed.connect(_on_main_pressed)
+	_main_button.button_down.connect(_on_main_button_down)
+	_main_button.button_up.connect(_on_main_button_up)
 
 	_main_button.set_drag_forwarding(_get_slot_drag_data.bind(MAIN_SLOT), _can_drop_on_slot.bind(MAIN_SLOT), _drop_on_slot.bind(MAIN_SLOT))
 
@@ -971,7 +981,7 @@ func _refresh_auto_button_style() -> void:
 		for k in ["font_color", "font_hover_color", "font_pressed_color"]:
 			_auto_gear.add_theme_color_override(k, c)
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 
 	if _player == null or not is_instance_valid(_player) or GameManager.local_profile == null:
 
@@ -986,6 +996,19 @@ func _process(_delta: float) -> void:
 		if _player.skill_controller.try_cast_main(_player, _player.make_aim_target(_main_button.skill)):
 
 			_player.play_cast()
+
+	## Giữ đè nút chính (không kéo ngắm): đánh liên tục theo hồi chiêu của skill.
+	elif _main_held and not editing_hotbar and _main_button.visible:
+
+		_main_hold_time += delta
+
+		if _main_hold_time >= HOLD_REPEAT_DELAY:
+
+			_main_hold_casted = true
+
+			if _player.has_method("use_main_skill"):
+
+				_player.use_main_skill()
 
 	## Chuột phải giữ trên bản đồ (PC/Web): thi triển skill nút chính về phía con trỏ, gần/xa theo vị trí chuột (tối đa tầm skill).
 	## Bản web: skill chuột phải (ô P) là hào quang -> hào quang đã bật khi chọn, bấm phải không ra chiêu (KPlayer::ProcessMouse
@@ -1094,6 +1117,28 @@ func _process(_delta: float) -> void:
 
 ## ---- Ngắm hướng bằng nút chính ----
 
+func _on_main_button_down() -> void:
+
+	if editing_hotbar or _player == null:
+
+		return
+
+	_main_held = true
+
+	_main_hold_time = 0.0
+
+	_main_hold_casted = false
+
+func _on_main_button_up() -> void:
+
+	if _main_hold_casted:
+
+		_suppress_main_press = true
+
+	_main_held = false
+
+	_main_hold_time = 0.0
+
 func _on_main_gui_input(event: InputEvent) -> void:
 
 	if editing_hotbar or _player == null:
@@ -1110,9 +1155,13 @@ func _on_main_gui_input(event: InputEvent) -> void:
 
 		else:
 
-			if _aiming:
+			if _aiming or _main_hold_casted:
 
-				_suppress_main_press = true   ## đã ngắm: lúc thả không bắn thêm 1 phát theo kiểu bấm thường
+				_suppress_main_press = true   ## đã ngắm / đã đánh liên tục khi đè: lúc thả không bắn thêm 1 phát
+
+			_main_held = false
+
+			_main_hold_time = 0.0
 
 			_stop_aim()
 

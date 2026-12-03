@@ -3,6 +3,7 @@ class_name BattleClient
 
 const VsScoreBar := preload("res://ui/common/vs_score_bar.gd")
 const CountdownOverlay = preload("res://ui/common/countdown_overlay.gd")
+const BattleStatsHud := preload("res://ui/battle/battle_stats_hud.gd")
 ## Phía game của CHIẾN TRƯỜNG TỐNG KIM (BattleServer ở server): Main thêm node này khi vào trận từ màn "Vượt Ải" tab Ải.
 ##   - Kết nối xong -> gửi báo danh phe đã chọn; server từ chối (lệch quân, đổi phe, chưa đủ cấp...) -> báo lý do, về Character Hub.
 ##   - Bảng nhỏ giữa trên màn hình: giai đoạn + đếm ngược, số người / điểm 2 phe, điểm / hạ / chết của mình.
@@ -25,9 +26,7 @@ var area := ""                      ## khu doanh trại phe mình trận này (s
 var _joined := false
 var _phase := ""
 var _vs_bar: VsScoreBar
-var _phase_label: Label
-var _sides_label: Label
-var _me_label: Label
+var _stats_hud: BattleStatsHud
 var _shop_button: Button
 var _markers: Array[Node] = []
 
@@ -73,19 +72,12 @@ func _build_hud() -> void:
 	_vs_bar.position = Vector2(-230, 48)
 	anchor.add_child(_vs_bar)
 
-	var panel := GameUi.panel(GameUi.PANEL)
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.position = Vector2(-230, 128)
-	panel.custom_minimum_size.x = 460
-	anchor.add_child(panel)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 2)
-	panel.add_child(box)
-	_phase_label = GameUi.label("Chiến Trường Tống Kim — đang báo danh phe %s…" % SIDE_NAMES.get(side, "?"), GameUi.TITLE, 14, HORIZONTAL_ALIGNMENT_CENTER)
-	_sides_label = GameUi.label("", GameUi.TEXT, 12, HORIZONTAL_ALIGNMENT_CENTER)
-	_me_label = GameUi.label("", GameUi.LABEL_GREEN, 12, HORIZONTAL_ALIGNMENT_CENTER)
-	for l in [_phase_label, _sides_label, _me_label]:
-		box.add_child(l)
+	# Bảng thống kê bên trái màn hình + Chiến báo (ảnh 2 & ảnh 3)
+	_stats_hud = BattleStatsHud.new()
+	_stats_hud.set_player_info(side, _local_player_name())
+	_stats_hud.leave_requested.connect(_leave_now)
+	add_child(_stats_hud)
+
 	var right := Control.new()
 	right.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
 	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -145,6 +137,8 @@ func _on_message(msg: Dictionary) -> void:
 			_joined = true
 			side = str(msg.get("side", side))
 			area = str(msg.get("area", ""))
+			if _stats_hud:
+				_stats_hud.set_player_info(side, _local_player_name())
 			_place_markers()
 			if VltkWorld.current and _camps.has(area):
 				VltkWorld.current.respawn_point = _camps[area]["home"]
@@ -154,19 +148,21 @@ func _on_message(msg: Dictionary) -> void:
 			_leave(str(msg.get("message", "Không vào được chiến trường")))
 		"result":
 			var w := str(msg.get("winner", ""))
-			var me: Dictionary = msg.get("me", {})
 			_phase = "ended"
 			var song_pts := int(msg.get("song_points", 0))
 			var jin_pts := int(msg.get("jin_points", 0))
 			if _vs_bar:
 				_vs_bar.set_scores(song_pts, jin_pts)
 				_vs_bar.set_timer("Kết thúc")
-			_phase_label.text = "Phe %s thắng!  %d : %d" % [SIDE_NAMES.get(w, "?"), song_pts, jin_pts]
-			_me_label.text = "Bạn: %d điểm · hạ %d · chết %d" % [int(me.get("points", 0)), int(me.get("kills", 0)), int(me.get("deaths", 0))]
+			if _stats_hud:
+				_stats_hud.update_result(msg)
 			var rw: Dictionary = msg.get("reward", {})
-			if not rw.is_empty():
-				_sides_label.text = "Thưởng: %d điểm tích lũy (tổng %d)%s%s" % [int(rw.get("points", 0)), int(rw.get("total", 0)),
-					(" · %d danh vọng" % int(rw["repute"])) if rw.has("repute") else "", (" · " + str(rw["item"])) if rw.has("item") else ""]
+			var player := get_tree().get_first_node_in_group("player")
+			if player and player.has_method("notify"):
+				var summary := "Phe %s thắng! (%d : %d)" % [SIDE_NAMES.get(w, "?"), song_pts, jin_pts]
+				if not rw.is_empty():
+					summary += " · Thưởng: %d điểm" % int(rw.get("points", 0))
+				player.notify(summary)
 			_set_enemies(false)
 			_confine(false)
 
@@ -180,11 +176,9 @@ func _on_state(s: Dictionary) -> void:
 	if _vs_bar:
 		_vs_bar.set_scores(song_pts, jin_pts)
 		_vs_bar.set_timer("%02d:%02d" % [left / 60, left % 60])
-	_phase_label.text = "%s · %02d:%02d" % [PHASE_NAMES.get(_phase, _phase), left / 60, left % 60]
-	_sides_label.text = "Tống %d người · %d điểm      Kim %d người · %d điểm" % [int(s.get("song", 0)), song_pts,
-		int(s.get("jin", 0)), jin_pts]
-	var me: Dictionary = s.get("me", {})
-	_me_label.text = "Bạn (%s): %d điểm · hạ %d · chết %d" % [SIDE_NAMES.get(side, "?"), int(me.get("points", 0)), int(me.get("kills", 0)), int(me.get("deaths", 0))]
+	if _stats_hud:
+		_stats_hud.set_player_info(side, _local_player_name())
+		_stats_hud.update_state(s)
 	_confine(_phase == "signup")
 	_set_enemies(_phase == "fight")
 
@@ -215,15 +209,28 @@ func _on_disconnected(code: String, message: String) -> void:
 
 var _leaving: bool = false
 
+func _local_player_name() -> String:
+	if GameManager.local_profile and GameManager.local_profile.display_name != "":
+		return GameManager.local_profile.display_name
+	return ""
+
+## Rời trận ngay (nút Thoát chung của Main gọi): ngắt server chiến trường rồi về Character Hub.
+func leave_now() -> void:
+	_leave_now()
+
+func _leave_now() -> void:
+	if not is_inside_tree() or _leaving:
+		return
+	_leaving = true
+	set_process(false)
+	NetClient.disconnect_from_server()
+	get_tree().change_scene_to_file(HUB_SCENE)
+
 ## Báo lý do rồi về Character Hub.
 func _leave(message: String) -> void:
 	if not is_inside_tree() or _leaving:
 		return
 	_leaving = true
-	_phase_label.text = message
-	_phase_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_sides_label.text = "Đang trở về…"
-	_me_label.text = ""
 	var player := get_tree().get_first_node_in_group("player")
 	if player and player.has_method("notify"):
 		player.notify(message)

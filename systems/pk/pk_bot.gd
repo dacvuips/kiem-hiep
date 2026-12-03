@@ -87,6 +87,7 @@ func _ready() -> void:
 	avatar.name = "Avatar"
 	avatar.position = Vector2(0, FEET_OFFSET)
 	add_child(avatar)
+	GameSettings.mark_player_body(avatar)
 	avatar.action_finished.connect(_on_action_finished)
 
 	aura = CharacterAura.create_aura_node()

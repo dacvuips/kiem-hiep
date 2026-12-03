@@ -37,6 +37,8 @@ const SLOT_TO_PART := {
 	"SlotLeft3": Equipment.Part.RING2,
 	"SlotLeft4": Equipment.Part.PENDANT,
 	"SlotLeft5": Equipment.Part.MANTLE,
+	"SlotRight4": Equipment.Part.SIGNET,
+	"SlotRight5": Equipment.Part.SHIPIN,
 	"SlotRight1": Equipment.Part.AMULET,
 	"SlotRight2": Equipment.Part.WEAPON,
 	"SlotRight3": Equipment.Part.FOOT,
@@ -152,6 +154,23 @@ func _ready() -> void:
 				refresh()
 				_refresh_inventory_view()
 				_refresh_equipment_display()
+			, _profile)
+		)
+
+	# Nút Tiền Trang trên TopBar, ngay bên trái Kỳ Trân Các (cùng kiểu nút)
+	if has_node("%KyTranCacTopButton"):
+		var ktc_btn: Button = %KyTranCacTopButton
+		var tt_btn := ktc_btn.duplicate() as Button
+		tt_btn.name = "TienTrangTopButton"
+		tt_btn.unique_name_in_owner = false
+		tt_btn.text = tr("Tiền Trang")
+		tt_btn.offset_left = ktc_btn.offset_left - 124.0
+		tt_btn.offset_right = ktc_btn.offset_left - 8.0
+		ktc_btn.add_sibling(tt_btn)
+		tt_btn.pressed.connect(func() -> void:
+			TienTrangWindow.open(self, func() -> void:
+				refresh()
+				_refresh_inventory_view()
 			, _profile)
 		)
 
@@ -1105,7 +1124,7 @@ func _refresh_portrait() -> void:
 		if is_masked:
 			_disguise_label.text = "🎭 %s" % str(look.get("disguise_title", "Dịch Dung"))
 			_disguise_banner.move_to_front()
-	if _disguise_icon:
+	if is_instance_valid(_disguise_icon):
 		_disguise_icon.visible = is_masked
 		if is_masked:
 			_disguise_icon.texture = look.get("mask_icon")
@@ -1342,7 +1361,7 @@ func _refresh_equipment_display() -> void:
 			btn.item_bbcode = ""
 			btn.tooltip_text = ""
 
-	for unused_slot in ["SlotRight0", "SlotRight4", "SlotRight5"]:
+	for unused_slot in ["SlotRight0"]:
 		var btn: Button = get_node_or_null("%" + unused_slot)
 		if btn:
 			var icon: TextureRect = btn.get_node_or_null("Icon")
@@ -2435,6 +2454,10 @@ func _apply_responsive_offsets(vw: float, extra_w: float) -> void:
 		if ktc:
 			ktc.offset_left = 1140.0 + extra_w
 			ktc.offset_right = 1256.0 + extra_w
+		var tt := top_bar.get_node_or_null("TienTrangTopButton") as Control
+		if tt:
+			tt.offset_left = 1016.0 + extra_w
+			tt.offset_right = 1132.0 + extra_w
 		elif stam:
 			stam.offset_left = 1140.0 + extra_w
 			stam.offset_right = 1256.0 + extra_w

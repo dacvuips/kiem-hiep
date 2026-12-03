@@ -24,3 +24,4 @@ func _sync_font() -> void:
 	var scene := tree.current_scene
 	if scene != null:
 		GameUi.use_game_font(not GameUi.is_pregame_scene(scene))
+		GameUi.set_opaque_windows(GameUi.is_hub_or_pregame_scene(scene))

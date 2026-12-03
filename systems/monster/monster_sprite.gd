@@ -35,6 +35,11 @@ func set_status_tint(c: Color) -> void:
 	_ensure_sprites()
 	_sprite.modulate = Color(c.r, c.g, c.b, _sprite.modulate.a)
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and visible and pose_action != "":
+		_shown_key = ""
+		set_pose(pose_action, pose_dir64, pose_progress)
+
 func _make_sprite() -> Sprite2D:
 	var s := Sprite2D.new()
 	s.centered = false
@@ -64,6 +69,8 @@ func set_pose(action_name: String, dir64: int, progress: float) -> bool:
 	pose_action = action_name
 	pose_dir64 = dir64
 	pose_progress = progress
+	if not visible:
+		return true   ## đang ẩn (Cài đặt "Tắt ảnh quái") -> chỉ nhớ tư thế, không cắt ảnh; hiện lại thì vẽ bù
 	var act := MonsterData.action(res_name, action_name)
 	if act.is_empty():
 		_sprite.visible = false

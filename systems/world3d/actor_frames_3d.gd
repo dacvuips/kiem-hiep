@@ -16,6 +16,7 @@ const PX := 0.01
 const Z_SCREEN := 0.866
 const LAYER_GAP := 0.004       ## m giữa 2 lớp (theo hướng về camera)
 const RESCAN := 0.5            ## giây: quét lại Sprite2D con (chỉ nguồn chung)
+const FLAT_LIFT := 0.012       ## m: tấm nằm đất của người / quái (bóng, vòng, phần chân) — trên mọi tấm nền map
 
 var src: Node2D
 var top := 0.9                 ## m: đỉnh hình cao nhất (đặt tên / thanh máu, vùng bấm chọn)
@@ -23,6 +24,10 @@ var width := 0.4               ## m: bề ngang hình
 var empty := true              ## không có lớp nào để vẽ (World3DView hiện khối dự phòng)
 var show_shadow := true        ## bóng tròn dưới chân (tắt cho đạn / hiệu ứng)
 var soft := false              ## true = mọi lớp pha TRONG MỜ thật như 2D (đạn / hiệu ứng); false = cắt alpha cứng (thân)
+## Chiêu (đạn / hiệu ứng): lớp VẬT ĐẶC (phi tiêu, tên, đao, đá... — không cộng sáng, phần lớn điểm ảnh đặc) đổ BÓNG
+## MẶT TRỜI thật; lớp PHÁT SÁNG (cộng sáng: lửa, sét, khí...) hắt VẦNG SÁNG cùng màu xuống đất (bay càng cao càng mờ,
+## càng loang). Vật phát sáng không đổ bóng đen.
+var skill_light := false
 
 var _avatar: CharacterAvatar
 var _msprite: MonsterSprite
@@ -30,6 +35,8 @@ var _proxy: MonsterSprite      ## bản riêng ngoài cây để tính frame hư
 var _generic: Array = []       ## Sprite2D của nguồn chung
 var _rescan_t := 0.0
 var _pool: Array[Sprite3D] = []
+var _casters: Array[MeshInstance3D] = []   ## tấm chỉ để đổ bóng (vật đặc), cùng chỉ số với _pool
+var _glow: Sprite3D                   ## vầng sáng trên đất (lớp cộng sáng)
 var _shadow: MeshInstance3D
 
 func _init(p_src: Node2D = null) -> void:
@@ -48,6 +55,14 @@ func _init(p_src: Node2D = null) -> void:
 	_shadow.position.y = 0.006
 	_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_shadow)
+
+## Hình người / quái này đang bị tắt bởi Cài đặt giảm tải (GameSettings.hide_players / hide_monsters).
+func body_hidden() -> bool:
+	if _avatar != null and is_instance_valid(_avatar):
+		return GameSettings.body_hidden(_avatar)
+	if _msprite != null and is_instance_valid(_msprite):
+		return GameSettings.body_hidden(_msprite)
+	return false
 
 static func _find_monster_sprite(n: Node) -> MonsterSprite:
 	for c in n.get_children():
@@ -72,8 +87,9 @@ func refresh(ground: Vector2, delta: float) -> void:
 		_collect_avatar(items, shift)
 		_collect_states(items)
 	elif _msprite != null and is_instance_valid(_msprite):
-		own_shadow = _collect_shadow(items)
-		_collect_monster(items, shift)
+		var pose := _monster_pose(shift)
+		own_shadow = _collect_monster_shadow(items, pose)
+		_collect_monster(items, pose)
 		_collect_states(items)
 	else:
 		_rescan_t -= delta
@@ -99,6 +115,11 @@ func refresh(ground: Vector2, delta: float) -> void:
 					and a.sprite_frames.has_animation(a.animation) else null
 				if tex != null:
 					_add_sprite(items, a, tex, Rect2(Vector2.ZERO, tex.get_size()), a.global_transform)
+		## Vòng phép / vòng lửa / vết nổ vẽ trên mặt đất (ground_anims.json): cả ảnh NẰM PHẲNG theo mặt đất, cố định
+		## theo trục bản đồ, 2 px đất / 1 px màn hình -> góc mặc định y hệt 2D; xoay / nghiêng camera vòng vẫn nằm trên đất.
+		if src.has_method("is_ground_fx") and src.is_ground_fx():
+			for it in items:
+				it["ground"] = true
 	_apply(items, ground)
 	if _shadow != null and own_shadow:
 		_shadow.visible = false   ## đã có bóng gốc 2D -> bỏ vệt tròn dự phòng
@@ -121,12 +142,31 @@ func _camera_shift() -> float:
 	var rel := Vector2(f.dot(right.normalized()), f.dot(toward.normalized()))
 	return wrapf((rad_to_deg(rel.angle()) - 90.0) / 45.0, -4.0, 4.0)
 
+## VÙNG ĐỆM đổi ảnh hướng khi xoay camera: ảnh chỉ có 8 / 16 hướng nên xoay vòng kiểu gì cũng đổi theo nấc, nhưng
+## đứng ngay ranh giới 2 nấc thì camera rung nhẹ làm ảnh lật qua lật lại liên tục (nhìn như khựng / giật). Chỉ đổi sang
+## ảnh mới khi đã vượt ranh giới thêm 1/4 nấc; còn trong vùng đệm giữ ảnh cũ.
+## raw64 = độ lệch camera (đơn vị 1/64 vòng), base64 = hướng 64 của nhân vật / quái, dirs = số hướng ảnh. Trả độ lệch dùng.
+var _held64 := 0
+func _hold_shift64(raw64: int, base64: int, dirs: int) -> int:
+	if dirs <= 1:
+		_held64 = raw64
+		return raw64
+	var cur := VltkMath.image_dir(wrapi(base64 + _held64, 0, VltkMath.MAX_DIR), dirs)
+	if VltkMath.image_dir(wrapi(base64 + raw64, 0, VltkMath.MAX_DIR), dirs) == cur:
+		_held64 = raw64
+		return raw64
+	var m := maxi(1, VltkMath.MAX_DIR / dirs / 4)
+	var back := raw64 - (m if wrapi(raw64 - _held64, -32, 32) > 0 else -m)
+	if VltkMath.image_dir(wrapi(base64 + back, 0, VltkMath.MAX_DIR), dirs) != cur:
+		_held64 = raw64
+	return _held64
+
 ## ---------- thu thập lớp ----------
 
 ## BÓNG DƯỚI CHÂN y như 2D, NẰM PHẲNG trên đất (lớp đầu tiên = dưới cùng):
 ##   - Người: sprite bóng gốc của động tác (CharacterAvatar._shadow — cùng frame / hướng với thân, không nâng khi nhảy).
-##   - Quái: sprite bóng gốc (MonsterSprite._shadow, file cùng tên thêm "b"); bộ hình không có bóng gốc thì ELIP mờ
-##     đúng cỡ / màu của 2D (MonsterSprite._draw: bán kính rx, dẹt 0,4, đen alpha 0,32).
+##   - Quái: sprite bóng RIÊNG của từng bộ hình (MonsterSprite._shadow, file cùng tên thêm "b"); bộ hình không có bóng
+##     gốc thì ELIP mờ đúng cỡ / màu của 2D (MonsterSprite._draw: bán kính rx, dẹt 0,4, đen alpha 0,32).
 ## Bóng giữ hướng của thế giới 2D (không bù góc camera) vì nó là hình in trên mặt đất. true = đã có bóng.
 const FALLBACK_SHADOW := MonsterSprite.FALLBACK_SHADOW_COLOR
 static var _ellipse_tex: ImageTexture
@@ -134,14 +174,27 @@ func _collect_shadow(items: Array) -> bool:
 	var sh: Sprite2D = null
 	if _avatar != null:
 		sh = _avatar._shadow
-	elif _msprite != null:
-		sh = _msprite._shadow
 	if sh != null and sh.visible and sh.texture != null and sh.is_visible_in_tree():
 		_add_sprite(items, sh, sh.texture, sh.region_rect, sh.global_transform)
 		items[-1]["ground"] = true
 		items[-1]["soft"] = true
 		return true
-	if _msprite != null and _msprite._fallback_rx > 0.0 and _msprite.is_visible_in_tree():
+	return false
+
+## BÓNG QUÁI: bóng riêng của bộ hình (file "b") lấy CÙNG HƯỚNG với thân đang vẽ (đã bù góc xoay camera), nằm phẳng và
+## QUAY THEO camera quanh điểm chân cùng với thân (face_cam) — thân là tấm đứng quay theo camera, bóng cố định theo trục
+## bản đồ thì xoay camera bóng văng sang phía khác, quái như lơ lửng. Không có bóng gốc -> elip mờ như 2D.
+func _collect_monster_shadow(items: Array, pose: MonsterSprite) -> bool:
+	if not _msprite.is_visible_in_tree():
+		return false
+	var sh: Sprite2D = pose._shadow
+	if sh != null and sh.visible and sh.texture != null:
+		_add_sprite(items, _msprite._shadow, sh.texture, sh.region_rect, _msprite.global_transform * sh.transform)
+		items[-1]["ground"] = true
+		items[-1]["soft"] = true
+		items[-1]["face_cam"] = true
+		return true
+	if pose._fallback_rx > 0.0:
 		if _ellipse_tex == null:
 			var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
 			for y in 64:
@@ -149,7 +202,7 @@ func _collect_shadow(items: Array) -> bool:
 					var d := Vector2((x + 0.5) / 32.0 - 1.0, (y + 0.5) / 32.0 - 1.0).length()
 					img.set_pixel(x, y, Color(1, 1, 1, 1.0 if d <= 1.0 else 0.0))
 			_ellipse_tex = ImageTexture.create_from_image(img)
-		var rx := _msprite._fallback_rx
+		var rx := pose._fallback_rx
 		var gs := _msprite.global_transform.get_scale()
 		var c := FALLBACK_SHADOW * _msprite.modulate
 		var p := _msprite.get_parent()
@@ -159,13 +212,14 @@ func _collect_shadow(items: Array) -> bool:
 		items.append({"tex": _ellipse_tex, "region": Rect2(0, 0, 64, 64),
 			"tl": _msprite.global_position - Vector2(rx, rx * 0.4) * gs, "size": Vector2(64, 64),
 			"scale": Vector2(rx * 2.0 / 64.0, rx * 0.8 / 64.0) * gs.abs(), "flip": false, "color": c,
-			"add": false, "soft": true, "ground": true})
+			"add": false, "soft": true, "ground": true, "face_cam": true})
 		return true
 	return false
 
 func _collect_avatar(items: Array, shift: float) -> void:
 	var av := _avatar
-	var d := wrapi(av.direction + roundi(shift), 0, 8)
+	var s64 := _hold_shift64(roundi(shift * 8.0), av.direction * 8, 8)
+	var d := VltkMath.image_dir(wrapi(av.direction * 8 + s64, 0, VltkMath.MAX_DIR), 8)
 	var frame := maxi(av._frame, 0)
 	var ids: Array = []
 	if d == av.direction:
@@ -192,25 +246,36 @@ func _collect_avatar(items: Array, shift: float) -> void:
 			region = Rect2(AvatarBaker._region(file, d, frame))
 		_add_sprite(items, s, s.texture, region, s.global_transform)
 
-func _collect_monster(items: Array, shift: float) -> void:
+## Tư thế để vẽ: chính MonsterSprite (camera không xoay) hoặc bản riêng _proxy đặt hướng đã bù góc camera.
+func _monster_pose(shift: float) -> MonsterSprite:
 	var ms := _msprite
-	var s: Sprite2D = ms._sprite
-	if s == null or not s.visible or s.texture == null:
-		return
 	var shift64 := roundi(shift * 8.0)
+	if ms.pose_action != "":
+		var act := MonsterData.action(ms.res_name, ms.pose_action)
+		shift64 = _hold_shift64(shift64, ms.pose_dir64, int(act.get("dirs", 8)) if not act.is_empty() else 8)
 	if shift64 == 0 or ms.pose_action == "":
-		_add_sprite(items, s, s.texture, s.region_rect, s.global_transform)
-		return
+		return ms
 	if _proxy == null:
 		_proxy = MonsterSprite.new()
 	if _proxy.res_name != ms.res_name:
 		_proxy.set_resource(ms.res_name)
 	if not _proxy.set_pose(ms.pose_action, wrapi(ms.pose_dir64 + shift64, 0, VltkMath.MAX_DIR), ms.pose_progress):
-		_add_sprite(items, s, s.texture, s.region_rect, s.global_transform)
+		return ms
+	return _proxy
+
+func _collect_monster(items: Array, pose: MonsterSprite) -> void:
+	var ms := _msprite
+	var s: Sprite2D = ms._sprite
+	if s == null or not s.visible or s.texture == null:
 		return
-	var ps: Sprite2D = _proxy._sprite
+	if pose == ms:
+		_add_sprite(items, s, s.texture, s.region_rect, s.global_transform)
+		items[-1]["feet"] = MonsterData.feet_row(ms._shown_key, ms._shown_frame)
+		return
+	var ps: Sprite2D = pose._sprite
 	## Vị trí lớp của bản riêng tính theo node MonsterSprite thật (cùng chỗ, cùng cỡ).
 	_add_sprite(items, s, ps.texture, ps.region_rect, ms.global_transform * ps.transform)
+	items[-1]["feet"] = MonsterData.feet_row(pose._shown_key, pose._shown_frame)
 
 ## Hình TRẠNG THÁI gắn trên người (buff / bùa / hào quang — VltkStateSprite, node con của nhân vật / quái): vẽ sau người
 ## (z_index < 0: vòng dưới chân, khoảng frame "nền") thì xếp TRƯỚC các lớp thân, còn lại xếp sau (đè lên người).
@@ -285,6 +350,7 @@ func _apply(items: Array, ground: Vector2) -> void:
 	## Hướng ngang về phía camera: lớp sau trong thứ tự vẽ nhích lên trước 1 chút (không nhấp nháy khi chồng nhau).
 	var toward := Vector3.ZERO
 	var cam_yaw := 0.0
+	var depth_k := 2.0
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if cam != null:
 		toward = cam.global_basis.z
@@ -292,14 +358,29 @@ func _apply(items: Array, ground: Vector2) -> void:
 		toward = toward.normalized() if toward.length_squared() > 0.0001 else Vector3.ZERO
 		if toward != Vector3.ZERO:
 			cam_yaw = atan2(toward.x, toward.z)
+		## Phần chân nằm đất phải ra ĐÚNG số px màn hình như khi nó đứng nối tiếp thân: 1 hàng ảnh đứng cao PX/Z_SCREEN m
+		## -> trên màn hình PX/Z_SCREEN·cos(e); 1 hàng nằm sâu L -> L·sin(e), e = góc ngẩng của TIA từ chân tới camera
+		## (phối cảnh: quái ở xa / gần trên màn hình có e khác góc camera — lấy góc camera thì chân bị nén / kéo méo).
+		## => L = PX · cos(e) / (Z_SCREEN · sin(e)); 30° = 2 px đất / 1 px như 2D. Chặn dưới để nhìn ngang không dài vô hạn.
+		var ray := cam.global_basis.z
+		if cam.projection == Camera3D.PROJECTION_PERSPECTIVE and is_inside_tree():
+			ray = cam.global_position - global_position
+		ray = ray.normalized()
+		var sin_e := maxf(ray.y, 0.15)
+		depth_k = sqrt(maxf(0.0, 1.0 - sin_e * sin_e)) / (Z_SCREEN * sin_e)
 	var hi := 0.0
 	var lo_x := INF
 	var hi_x := -INF
+	var glow_acc := Color(0, 0, 0, 0)
+	var glow_area := 0.0
+	var glow_h := 0.0
 	for i in _pool.size():
 		var sp := _pool[i]
 		var fl := _flat[i]
 		sp.visible = false
 		fl.visible = false
+		if i < _casters.size():
+			_casters[i].visible = false
 		if i >= items.size():
 			continue
 		var it: Dictionary = items[i]
@@ -318,6 +399,23 @@ func _apply(items: Array, ground: Vector2) -> void:
 			## Đạn / hiệu ứng chiêu (soft): KHÔNG tách — đạn đang bay trên không; cả tấm đứng và vẽ đè mọi thứ như 2D
 			## (2D đặt z_index = 1 cho đạn / hiệu ứng: luôn trên người, nhà, cây).
 			rows_up = region.size.y
+		## THÂN QUÁI (không phải bóng / hình trạng thái): KHÔNG tách chân nằm đất — phần chân nằm phải kéo dài theo độ
+		## nghiêng camera, hạ thấp / xoay là chân xoè dài, méo. Phần ảnh tới BÀN CHÂN THẬT (hàng điểm đặc thấp nhất của
+		## frame — MonsterData.feet_row) DỰNG ĐỨNG, bàn chân chạm đất, đẩy về phía camera đúng `push` (số px bàn chân
+		## dưới điểm chân · 2 px đất / 1 px màn hình): góc 30° y hệt 2D, góc khác chân vẫn nguyên hình. Neo theo MÉP DƯỚI
+		## khung thì phần trống / bóng mờ dưới bàn chân thành khe hở -> nhìn ngang quái lơ lửng. Phần dưới bàn chân (chỉ
+		## còn bóng mờ vẽ sẵn) nằm phẳng như hình in trên đất. Bàn chân CAO hơn điểm chân (frame vồ / nhảy) -> lơ lửng
+		## đúng độ cao đó như 2D.
+		var push := 0.0
+		var stand_bottom := bottom
+		var monster_body: bool = _msprite != null and not it.get("ground", false) and not it.get("soft", false) and not soft
+		if monster_body:
+			var fr := int(it.get("feet", -1))
+			if fr <= 0 or fr > int(region.size.y):
+				fr = int(region.size.y)
+			rows_up = float(fr)
+			stand_bottom = tl.y + fr * sc.y
+			push = maxf(stand_bottom, 0.0) * 2.0 * PX
 		var col: Color = it["color"]
 		var add: bool = it.get("add", false)
 		## Thân người / quái: cắt alpha cứng (ghi chiều sâu -> che khuất đúng). Hình trạng thái, đạn, hiệu ứng, đang mờ:
@@ -327,23 +425,41 @@ func _apply(items: Array, ground: Vector2) -> void:
 			_setup_layer(sp, it, Rect2(region.position, Vector2(region.size.x, rows_up)), add, blend, false)
 			## Gốc Sprite3D (centered = false) ở góc DƯỚI-trái, trục y lên; đáy phần đứng = min(mép dưới, điểm chân).
 			sp.scale = Vector3(sc.x * Z_SCREEN, sc.y, 1.0)
-			sp.offset = Vector2(tl.x / sc.x, -(minf(bottom, 0.0) if not soft else bottom) / sc.y)
+			sp.offset = Vector2(tl.x / sc.x, -(minf(stand_bottom, 0.0) if not soft else bottom) / sc.y)
 			sp.no_depth_test = soft
-			sp.position = toward * (LAYER_GAP * i)
+			sp.position = toward * (LAYER_GAP * i + push)
 			sp.visible = true
+			if skill_light and not add and _is_solid(it["tex"]):
+				_copy_to_caster(sp, _caster_at(i))
+			if skill_light and add:
+				## gom sáng: màu trung bình phần sáng của ảnh · màu nhuộm, theo diện tích (px màn hình)
+				var area := size.x * sc.x * size.y * sc.y
+				var gc := _glow_color(it["tex"])
+				glow_acc += Color(gc.r * col.r * col.a, gc.g * col.g * col.a, gc.b * col.b * col.a, 0.0) * area
+				glow_area += area
+				glow_h += -(bottom - size.y * sc.y * 0.5) * PX / Z_SCREEN * area
 		var rows_down := region.size.y - rows_up
 		if rows_down >= 0.5:
 			_setup_layer(fl, it, Rect2(region.position + Vector2(0, rows_up), Vector2(region.size.x, rows_down)), add, blend, true)
 			## Tấm nằm (xoay -90° quanh X: trục y của ảnh = hướng -Z, ra xa camera): hàng trên cùng của phần nằm ở đúng
 			## độ sâu của nó trên màn hình (điểm chân khi tách; mép trên ảnh khi cả ảnh nằm / cả ảnh ở dưới chân).
-			fl.scale = Vector3(sc.x, sc.y * 2.0, 1.0)
+			## PHẦN CHÂN của thân người / quái (ảnh vẽ chân thấp hơn điểm chân): không phải hình in trên đất mà là một
+			## phần của thân -> bám theo camera: quay theo hướng camera và kéo dài theo độ nghiêng (1 / sin góc nghiêng:
+			## góc nào cũng ra đúng số px như 2D, liền với phần đứng). Nằm cố định theo trục bản đồ thì xoay camera phần
+			## chân trượt khỏi người / nhìn thấp bị dẹt mất -> như lún xuống đất.
+			## Bóng / vòng dưới chân ("ground") là hình in trên đất thật: giữ 2 px đất / 1 px màn hình như cũ.
+			var body_foot: bool = not it.get("ground", false) and not monster_body
+			fl.scale = Vector3(sc.x, sc.y * (depth_k if body_foot else 2.0), 1.0)
 			fl.offset = Vector2(tl.x / sc.x, -(tl.y + rows_up * sc.y) / sc.y - rows_down)
-			fl.position = Vector3(0.0, 0.004 + 0.0015 * i, 0.0)
-			fl.rotation = Vector3(-PI * 0.5, cam_yaw if it.get("face_cam", false) else 0.0, 0.0)
+			## Nâng trên các tấm nền / lớp phủ / vật nằm đất của map (cao tới ~0,008 m) để không bị chúng che.
+			fl.position = Vector3(0.0, FLAT_LIFT + 0.0015 * i, 0.0)
+			fl.rotation = Vector3(-PI * 0.5, cam_yaw if body_foot or monster_body or it.get("face_cam", false) else 0.0, 0.0)
 			fl.visible = true
 		hi = maxf(hi, -tl.y * PX / Z_SCREEN)
 		lo_x = minf(lo_x, tl.x * PX)
 		hi_x = maxf(hi_x, (tl.x + size.x * sc.x) * PX)
+	if skill_light:
+		_update_glow(glow_acc, glow_area, glow_h)
 	if not empty:
 		top = clampf(hi, 0.2, 6.0)
 		width = clampf(hi_x - lo_x, 0.2, 4.0)
@@ -357,7 +473,7 @@ func _new_sprite(flat: bool) -> Sprite3D:
 	sp.centered = false
 	sp.region_enabled = true
 	sp.shaded = false
-	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR   ## lọc mịn như 2D (NEAREST ở tỉ lệ lẻ nhân đôi hàng / cột điểm ảnh -> chân mảnh của quái vặn méo)
 	sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sp.visible = false
 	if flat:
@@ -381,7 +497,10 @@ func _setup_layer(sp: Sprite3D, it: Dictionary, region: Rect2, add: bool, blend:
 		sp.material_override = _add_material(it["tex"], flat)
 	else:
 		sp.material_override = null
-		sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED if blend else SpriteBase3D.ALPHA_CUT_DISCARD
+		## Thân: OPAQUE_PREPASS — điểm đặc ghi chiều sâu (che khuất đúng), điểm NỬA TRONG SUỐT vẫn pha mờ như 2D. Nhiều
+		## bộ hình quái vẽ sẵn bóng mờ ngay trong ảnh thân (VD Heo trắng): cắt alpha cứng (DISCARD) biến bóng đó thành
+		## khối đen đặc / mất từng mảng và che mất chân.
+		sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED if blend else SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS
 
 ## Vật liệu CỘNG SÁNG cho 1 ảnh (dùng chung theo ảnh): Sprite3D vẫn tự dựng lưới + uv theo vùng cắt, vật liệu này
 ## thay vật liệu riêng của nó -> phải tự quay mặt về camera (billboard trục Y) và lấy màu nhuộm từ màu đỉnh.
@@ -399,8 +518,164 @@ static func _add_material(tex: Texture2D, flat: bool = false) -> StandardMateria
 			m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 			m.billboard_keep_scale = true
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 		## Ánh sáng chiêu vẽ ĐÈ như 2D (không bị mái / tường / người cắt mất).
 		m.no_depth_test = true
 		_add_mats[key] = m
 	return _add_mats[key]
+
+## ---------- bóng vật đặc / vầng sáng của chiêu ----------
+
+const SOLID_RATIO := 0.55      ## tỉ lệ điểm ảnh đặc (alpha >= 0,9) trong phần có hình -> coi là vật đặc
+const GLOW_MAX := 0.28         ## độ sáng tối đa của vầng sáng (cộng màu lên đất — đất sáng như cát dễ loá)
+const GLOW_REF_AREA := 9000.0  ## px² màn hình: hiệu ứng cỡ này trở lên = sáng đủ
+
+## Tấm đổ bóng: lưới vuông (MeshInstance3D — Sprite3D không đổ bóng ở bộ dựng hình Compatibility) cắt alpha cứng, chỉ
+## đổ bóng, QUAY MẶT VỀ PHÍA MẶT TRỜI (bóng đủ hình, không đổi khi xoay camera), cùng chỗ / cỡ / vùng ảnh với tấm thấy.
+static var _quad: QuadMesh
+func _caster_at(i: int) -> MeshInstance3D:
+	while _casters.size() <= i:
+		if _quad == null:
+			_quad = QuadMesh.new()
+			_quad.size = Vector2.ONE
+			_quad.center_offset = Vector3(0.5, 0.5, 0.0)   ## gốc ở góc dưới-trái như Sprite3D (centered = false)
+		var c := MeshInstance3D.new()
+		c.mesh = _quad
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		m.alpha_scissor_threshold = 0.5
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+		c.material_override = m
+		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		c.rotation.y = atan2(-World3DView.SUN_H.x, -World3DView.SUN_H.z)
+		c.visible = false
+		add_child(c)
+		_casters.append(c)
+	return _casters[i]
+
+## Chép tấm thấy (Sprite3D: gốc góc dưới-trái, offset theo px ảnh, cỡ px = pixel_size · scale) sang tấm đổ bóng.
+func _copy_to_caster(sp: Sprite3D, c: MeshInstance3D) -> void:
+	var tex := sp.texture
+	if tex == null:
+		return
+	var r := sp.region_rect
+	var px := Vector2(sp.pixel_size * sp.scale.x, sp.pixel_size * sp.scale.y)
+	var m := c.material_override as StandardMaterial3D
+	if m.albedo_texture != tex:
+		m.albedo_texture = tex
+	var ts := Vector2(tex.get_size())
+	## lật ngang: uv chạy ngược. QuadMesh: uv (0,0) ở góc TRÊN-trái.
+	var u0 := r.position.x / ts.x
+	var uw := r.size.x / ts.x
+	m.uv1_offset = Vector3(u0 + uw if sp.flip_h else u0, r.position.y / ts.y, 0.0)
+	m.uv1_scale = Vector3(-uw if sp.flip_h else uw, r.size.y / ts.y, 1.0)
+	var w := r.size.x * px.x
+	var h := r.size.y * px.y
+	var x0 := sp.offset.x * px.x
+	var y0 := sp.offset.y * px.y
+	## quay về mặt trời quanh trục đứng qua GIỮA tấm (không phải góc trái) -> bóng nằm đúng dưới vật
+	c.scale = Vector3(w, h, 1.0)
+	c.position = sp.position + Vector3(0.0, y0, 0.0) + c.basis.x.normalized() * (-w * 0.5) 		+ Vector3.RIGHT * (x0 + w * 0.5)
+	c.visible = true
+
+## Ảnh là VẬT ĐẶC? (cache theo ảnh) — đếm điểm ảnh có hình (alpha > 0,1) và điểm đặc (alpha >= 0,9).
+static var _solid_cache := {}
+static func _is_solid(tex: Texture2D) -> bool:
+	if tex == null:
+		return false
+	var key := tex.get_rid().get_id()
+	if not _solid_cache.has(key):
+		var ok := false
+		var img := tex.get_image()
+		if img != null and not img.is_empty():
+			if img.is_compressed():
+				img.decompress()
+			var step := maxi(1, maxi(img.get_width(), img.get_height()) / 96)
+			var seen := 0
+			var solid := 0
+			for y in range(0, img.get_height(), step):
+				for x in range(0, img.get_width(), step):
+					var a := img.get_pixel(x, y).a
+					if a > 0.1:
+						seen += 1
+						if a >= 0.9:
+							solid += 1
+			ok = seen >= 12 and float(solid) / seen >= SOLID_RATIO
+		_solid_cache[key] = ok
+	return _solid_cache[key]
+
+## Màu trung bình PHẦN SÁNG của ảnh cộng sáng (nền đen không tính), chuẩn hoá về độ sáng lớn nhất = 1.
+static var _glow_cache := {}
+static func _glow_color(tex: Texture2D) -> Color:
+	if tex == null:
+		return Color.BLACK
+	var key := tex.get_rid().get_id()
+	if not _glow_cache.has(key):
+		var c := Color(1, 0.85, 0.6)
+		var img := tex.get_image()
+		if img != null and not img.is_empty():
+			if img.is_compressed():
+				img.decompress()
+			var step := maxi(1, maxi(img.get_width(), img.get_height()) / 64)
+			var sum := Vector3.ZERO
+			var w := 0.0
+			for y in range(0, img.get_height(), step):
+				for x in range(0, img.get_width(), step):
+					var p := img.get_pixel(x, y)
+					var b := maxf(p.r, maxf(p.g, p.b)) * p.a
+					if b > 0.2:
+						sum += Vector3(p.r, p.g, p.b) * b
+						w += b
+			if w > 0.0:
+				sum /= w
+				var m := maxf(sum.x, maxf(sum.y, sum.z))
+				if m > 0.001:
+					c = Color(sum.x / m, sum.y / m, sum.z / m)
+		_glow_cache[key] = c
+	return _glow_cache[key]
+
+static var _glow_tex: ImageTexture
+static var _glow_mat: StandardMaterial3D
+func _update_glow(acc: Color, area: float, h_acc: float) -> void:
+	if area <= 1.0:
+		if _glow != null:
+			_glow.visible = false
+		return
+	if _glow == null:
+		if _glow_tex == null:
+			var n := 64
+			var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+			for y in n:
+				for x in n:
+					var d := Vector2(x + 0.5 - n * 0.5, y + 0.5 - n * 0.5).length() / (n * 0.5)
+					var f := clampf(1.0 - d, 0.0, 1.0)
+					f = f * f * (3.0 - 2.0 * f)   ## mềm dần ra mép
+					img.set_pixel(x, y, Color(f, f, f, 1.0))
+			_glow_tex = ImageTexture.create_from_image(img)
+			_glow_mat = StandardMaterial3D.new()
+			_glow_mat.albedo_texture = _glow_tex
+			_glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			_glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			_glow_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			_glow_mat.vertex_color_use_as_albedo = true
+			_glow_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+			_glow_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		_glow = Sprite3D.new()
+		_glow.texture = _glow_tex
+		_glow.material_override = _glow_mat
+		_glow.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+		_glow.rotation_degrees.x = -90.0
+		_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_glow.position.y = FLAT_LIFT - 0.002   ## trên mọi tấm nền / lớp phủ map, dưới vòng chân người
+		add_child(_glow)
+	var col := acc / area                                   ## màu trung bình (đã nhân độ mờ lớp)
+	var h := maxf(0.0, h_acc / area)                        ## độ cao giữa hiệu ứng (m)
+	var size_m := sqrt(area) * PX / Z_SCREEN                ## cỡ hiệu ứng (m)
+	var fade := clampf(1.0 - h / 3.0, 0.15, 1.0)           ## bay càng cao càng mờ
+	var k := GLOW_MAX * fade * clampf(area / GLOW_REF_AREA, 0.25, 1.0)
+	_glow.modulate = Color(col.r * k, col.g * k, col.b * k, 1.0)
+	var radius := clampf(size_m * 0.9 + h * 0.4, 0.5, 3.0)  ## cao thì loang rộng
+	_glow.pixel_size = radius * 2.0 / 64.0
+	_glow.visible = true

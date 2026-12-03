@@ -71,6 +71,7 @@ func setup(info: Dictionary) -> void:
 	avatar = CharacterAvatar.new()
 	avatar.position = Vector2(0, FEET_OFFSET)
 	add_child(avatar)
+	GameSettings.mark_player_body(avatar)   ## Cài đặt "Tắt ảnh người": ẩn hình, giữ tên + máu
 	aura = CharacterAura.create_aura_node()
 	aura.position = avatar.position + Vector2(0, 1)
 	aura.visible = false

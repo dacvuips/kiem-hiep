@@ -199,8 +199,8 @@ static func cleanup_rooms_on_game_closing() -> void:
 	if NetClient != null and NetClient.has_method("disconnect_from_server") and NetClient.status != NetClient.Status.OFFLINE:
 		NetClient.disconnect_from_server()
 
-# ---------------------------------------------------------------- Cooldown phòng luyện công (30 phút)
-const TRAINING_COOLDOWN_SECONDS := 1800
+# ---------------------------------------------------------------- Cooldown phòng luyện công (10 phút, chỉ chặn vào qua Danh sách phòng)
+const TRAINING_COOLDOWN_SECONDS := 600
 const TRAINING_COOLDOWN_FILE := "user://training_room_cooldown.json"
 var last_training_exit_time: int = 0
 

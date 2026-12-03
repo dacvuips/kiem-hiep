@@ -506,6 +506,8 @@ class NpcShadow extends Node2D:
 func _ready() -> void:
 	current = self
 	_update_sky_background()
+	add_child(WorldAmbience.new())   ## ngày / chiều / đêm + mùa + sương mù dùng chung mọi người chơi (WorldClock)
+	add_child(MapEdge2D.new())       ## 2D: khoá camera trong mép map + biển mây thay khoảng đen ngoài mép
 	World3DView.sync.call_deferred()   ## Cài đặt "Map đánh quái dạng 3D": dựng lớp hiển thị 3D đè lên map 2D
 
 func _exit_tree() -> void:
@@ -1094,7 +1096,9 @@ func _update_sky_background() -> void:
 			sky_node.visible = false
 		return
 
-	if sky_node == null:
+	if not is_instance_valid(sky_node) or not is_instance_valid(sky_sprite):
+		if is_instance_valid(sky_node):
+			sky_node.queue_free()
 		sky_node = Node2D.new()
 		sky_node.name = "SkyBackground"
 		sky_node.z_index = -200

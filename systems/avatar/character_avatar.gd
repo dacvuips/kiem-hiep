@@ -409,6 +409,11 @@ func _process(delta: float) -> void:
 func _set_frame(frame: int) -> void:
 	if frame != _frame:
 		_frame = frame
+		if visible:   ## đang ẩn (Cài đặt "Tắt ảnh người") -> chỉ đếm frame, không cắt ảnh; hiện lại thì vẽ bù
+			_apply_frame()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and visible and _data != null:
 		_apply_frame()
 
 func _apply_frame() -> void:

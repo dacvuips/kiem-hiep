@@ -109,8 +109,10 @@ static func build(item: ItemInstance, profile: PlayerProfile, active: int = -1, 
 	if with_name:
 		## [lb]/[rb] = dấu [ ] trong BBCode (viết thẳng "[Cấp 5]" sẽ bị hiểu là thẻ).
 		out.append(_c(name_color_of(item), "%s [lb]Cấp %d[rb]" % [base.get("name", "?"), item.get_level()]))
-	out.append("%s %s" % [_c(C_WHITE, "Thuộc tính ngũ hành:"),
-		_c(ELEMENT_COLORS.get(item.series, C_WHITE), ElementTypes.ELEMENT_NAME.get(item.series, ""))])
+	## Hoàng kim gốc Series 5 (Phi phong, Ấn, Trang sức) = không có hệ: bỏ dòng hệ (ItemGenerator ép series về 0-4).
+	if not (gold and int(base.get("series", 0)) > 4):
+		out.append("%s %s" % [_c(C_WHITE, "Thuộc tính ngũ hành:"),
+			_c(ELEMENT_COLORS.get(item.series, C_WHITE), ElementTypes.ELEMENT_NAME.get(item.series, ""))])
 	var intro: String = "Trang bị Hoàng Kim" if gold and str(base.get("intro", "")) == "" else str(base.get("intro", ""))
 	if item.is_purple():
 		intro = "Trang bị Huyền Tinh (đồ tím)"

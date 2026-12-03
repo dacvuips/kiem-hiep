@@ -193,8 +193,8 @@ func get_display_name() -> String:
 		if misc_id == "6_1_147" and item_level > 0:
 			n = "Huyền Tinh Cấp %d" % item_level
 		return "%s x%d" % [n, count] if count > 1 else n
-	## Phi phong hoàng kim gốc không có hệ (Series 5) — tên gốc không kèm hệ.
-	if is_gold() and int(get_base().get("detail", -1)) == ItemDatabase.Detail.MANTLE:
+	## Phi phong / Ấn / Trang sức hoàng kim gốc không có hệ (Series 5) — tên gốc không kèm hệ.
+	if is_gold() and int(get_base().get("detail", -1)) in [ItemDatabase.Detail.MANTLE, ItemDatabase.Detail.SIGNET, ItemDatabase.Detail.SHIPIN]:
 		return str(get_base().get("name", "?"))
 	return "%s (%s)" % [get_base().get("name", "?"), ElementTypes.ELEMENT_NAME.get(series, "?")]
 

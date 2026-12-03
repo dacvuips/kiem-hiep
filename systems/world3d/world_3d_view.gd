@@ -28,13 +28,17 @@ static var current: World3DView
 ## Góc camera (giữ qua các lần vào map). yaw 0 = nhìn về Bắc như bản 2D.
 static var cam_yaw := 0.0
 static var cam_pitch_deg := PITCH_DEG
-const PITCH_MIN := 2.0    ## gần ngang tầm mắt: kéo 2 ngón / Alt + kéo chuột lên để nhìn ngang nhân vật
-const PITCH_MAX := 75.0
+const PITCH_MIN := 12.0   ## góc thấp nhất (giữ đường chân trời ở ~21% phía trên màn hình)
+const PITCH_MAX := 45.0   ## góc cao nhất (nhìn chéo từ trên xuống, không bị chúi thẳng đứng)
 
 var _world: VltkWorld
 var _container: SubViewportContainer
 var _vp: SubViewport
 var _cam: Camera3D
+var _env: Environment
+var _sky_mat: ShaderMaterial
+const SKY_SHADER := preload("res://systems/world3d/sky_3d.gdshader")
+const INDOOR_DARK := Color(0.02, 0.025, 0.045)   ## nền / sương xa trong động (khớp sky_3d.gdshader indoor)
 var _root3d: Node3D
 var _ground_root: Node3D
 var _static_root: Node3D
@@ -46,6 +50,11 @@ var _ground_seq := 0  ## nâng mỗi tấm nền 1 chút (thứ tự nạp) đ�
 var _floor: MeshInstance3D   ## nền dự phòng dưới cùng (như ảnh trời / nền của bản 2D) — chỗ vùng chưa nạp không bị đen
 var _statics := {}    ## instance id holder -> Node3D
 var _dynamic := {}    ## instance id -> {"src": Node2D, "node": Node3D, "kind": String, ...}
+var _range_ring3d: MeshInstance3D
+var _range_radius3d := -1.0
+var _move_marker3d: Node3D
+var _move_outer3d: MeshInstance3D
+var _move_inner3d: MeshInstance3D
 
 static var _mat_cache := {}
 static var _color_cache := {}    ## texture rid -> Color trung bình
@@ -66,6 +75,15 @@ static func sync() -> void:
 
 static func is_active() -> bool:
 	return current != null and is_instance_valid(current) and current.is_inside_tree()
+
+## Đưa góc nhìn camera 3D về gốc ban đầu giống 2D (nhìn hướng Bắc 0°, nghiêng 30°); giữ nguyên chế độ 3D.
+static func reset_camera() -> void:
+	cam_yaw = 0.0
+	cam_pitch_deg = PITCH_DEG
+	if current != null and is_instance_valid(current):
+		current._yaw_pending = 0.0
+		current._pitch_pending = 0.0
+		current._update_camera()
 
 func _ready() -> void:
 	current = self
@@ -106,16 +124,35 @@ func _build_viewport() -> void:
 	_vp.add_child(_root3d)
 	var env := WorldEnvironment.new()
 	env.environment = Environment.new()
-	env.environment.background_mode = Environment.BG_COLOR
-	env.environment.background_color = Color(0.08, 0.09, 0.08)
+	_env = env.environment
+	## BẦU TRỜI thay nền đen: hạ camera thấp / map nhỏ thì phía chân trời là trời xanh có mây trôi (sky_3d.gdshader).
+	_sky_mat = ShaderMaterial.new()
+	_sky_mat.shader = SKY_SHADER
+	var sky := Sky.new()
+	sky.sky_material = _sky_mat
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	env.environment.background_mode = Environment.BG_SKY
+	env.environment.sky = sky
+	env.environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	## Sương xa (theo độ sâu): mép bản đồ / mặt đất xa nhạt dần vào màu chân trời -> không thấy đường cắt đất - trời.
+	env.environment.fog_enabled = true
+	env.environment.fog_mode = Environment.FOG_MODE_DEPTH
+	env.environment.fog_density = 1.0
+	env.environment.fog_sky_affect = 0.0
+	env.environment.fog_depth_curve = 1.6
 	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.environment.ambient_light_color = Color(0.7, 0.7, 0.72)
 	env.environment.ambient_light_energy = 0.9
 	_root3d.add_child(env)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-50, -30, 0)
+	sun.basis = Basis.looking_at(sun_dir(), Vector3.UP)   ## -Z của đèn = hướng nắng chiếu (xem _shadow_caster)
 	sun.light_energy = 0.8
 	sun.shadow_enabled = true
+	sun.shadow_bias = 0.02
+	sun.shadow_normal_bias = 0.0
+	sun.shadow_blur = 1.5
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 40.0
 	_root3d.add_child(sun)
 	_ground_root = Node3D.new()
@@ -124,6 +161,7 @@ func _build_viewport() -> void:
 	_root3d.add_child(_ground_root)
 	_root3d.add_child(_static_root)
 	_root3d.add_child(_dyn_root)
+	_build_ground_indicators()
 	_floor = MeshInstance3D.new()
 	var fp := PlaneMesh.new()
 	fp.size = Vector2(400, 400)
@@ -142,9 +180,32 @@ func _build_viewport() -> void:
 ##   - Máy tính: giữ chuột giữa + kéo, hoặc giữ Alt + kéo chuột trái (laptop không có chuột giữa).
 var _mid_drag := false
 
+## Kéo chuột / ngón tay KHÔNG xoay ngay: cộng vào phần "còn nợ", mỗi khung hình trả dần (_smooth_rotate) -> sự kiện chuột
+## đến không đều (nhiều cái 1 khung, khung khác không có) không còn làm camera giật cục. Đặt thẳng cam_yaw (test, nạp map)
+## vẫn ăn ngay vì chỉ phần nợ được làm mượt.
+const ROTATE_SMOOTH := 18.0   ## 1/giây — ~55 ms đuổi kịp tay
+var _yaw_pending := 0.0
+var _pitch_pending := 0.0
+
 func _drag_rotate(rel: Vector2) -> void:
-	cam_yaw = wrapf(cam_yaw - rel.x * 0.008, -PI, PI)
-	cam_pitch_deg = clampf(cam_pitch_deg + rel.y * 0.25, PITCH_MIN, PITCH_MAX)
+	_yaw_pending -= rel.x * 0.008
+	_pitch_pending += rel.y * 0.25
+
+func _smooth_rotate(delta: float) -> void:
+	if _yaw_pending == 0.0 and _pitch_pending == 0.0:
+		return
+	var k := 1.0 - exp(-ROTATE_SMOOTH * delta)
+	var dy := _yaw_pending * k
+	var dp := _pitch_pending * k
+	if absf(_yaw_pending) < 0.0005:
+		dy = _yaw_pending
+	if absf(_pitch_pending) < 0.02:
+		dp = _pitch_pending
+	_yaw_pending -= dy
+	cam_yaw = wrapf(cam_yaw + dy, -PI, PI)
+	var p := clampf(cam_pitch_deg + dp, PITCH_MIN, PITCH_MAX)
+	_pitch_pending = 0.0 if p != cam_pitch_deg + dp else _pitch_pending - dp   ## chạm giới hạn -> bỏ phần nợ
+	cam_pitch_deg = p
 
 ## ---- 2 ngón tay trên map ----
 ## Chỉ chạm KHÔNG rơi vào nút HUD mới tới được _unhandled_input -> giữ joystick + bấm skill không bao giờ thành xoay.
@@ -295,6 +356,16 @@ static func screen_dir_to_world(v: Vector2) -> Vector2:
 static func to3d(p2: Vector2, height_px: float = 0.0) -> Vector3:
 	return Vector3(p2.x * PX, height_px * PX, p2.y * 2.0 * PX)
 
+## Điểm bản đồ 2D (chân, nâng `height_px`) -> toạ độ khung hình (cùng hệ CanvasLayer UI). WorldAmbience đặt quầng sáng.
+func project(p2: Vector2, height_px: float = 0.0) -> Vector2:
+	if _cam == null:
+		return Vector2.ZERO
+	return _cam.unproject_position(to3d(p2, height_px * Z_SCREEN))
+
+## Gốc cảnh 3D để lớp thời tiết (FogField) gắn sương mù vào.
+func fx_root() -> Node3D:
+	return _root3d
+
 static func to2d(p3: Vector3) -> Vector2:
 	return Vector2(p3.x / PX, p3.z / PX * 0.5)
 
@@ -316,29 +387,84 @@ static func screen_to_world(screen_pos: Vector2, viewport: Viewport, as_body: bo
 func _screen_to_world(screen_pos: Vector2, as_body: bool = true) -> Vector2:
 	var from := _cam.project_ray_origin(screen_pos)
 	var dir := _cam.project_ray_normal(screen_pos)
-	## 1) trúng khối nhân vật / quái gần camera nhất
-	var best_t := INF
-	var best: Node2D = null
-	for id in (_dynamic if as_body else {}):
-		var e: Dictionary = _dynamic[id]
-		if e["kind"] != "actor" or not is_instance_valid(e["src"]):
-			continue
-		var n3: Node3D = e["node"]
-		if not n3.visible:
-			continue
-		var half: Vector3 = e["half"]
-		var t := _ray_box(from, dir, n3.position + Vector3(0, half.y, 0), half * 1.25)
-		if t < best_t:
-			best_t = t
-			best = e["src"]
-	if best != null:
-		return best.global_position
+	## 1) trúng nhân vật / quái: so trên MÀN HÌNH (khung chân -> đỉnh đầu), không bắn tia vào hộp 3D.
+	if as_body:
+		var best := _actor_at_screen(screen_pos)
+		if best != null:
+			## Trả đúng GIỮA THÂN (cách Player.pick_target_at đo) -> con này cách 0, quái đứng chồng sát không giành mất.
+			var h: float = best.call("get_body_height") if best.has_method("get_body_height") else 60.0   ## = Player.TARGET_DEFAULT_HEIGHT
+			return best.global_position + Vector2(0.0, -h * 0.5)
 	## 2) mặt đất y = 0
 	if absf(dir.y) < 0.0001:
 		return to2d(from)
 	var t0 := -from.y / dir.y
 	var hit := from + dir * maxf(t0, 0.0)
 	return to2d(hit) - (Vector2(0, VltkWorld.FEET_OFFSET) if as_body else Vector2.ZERO)
+
+const PICK_MIN_HALF_PX := 22.0   ## khung bấm tối thiểu nửa bề ngang (px màn hình) — quái nhỏ / ở xa vẫn bấm được
+const PICK_PAD_PX := 16.0        ## nới thêm quanh khung: bấm hơi trượt vẫn chọn (ưu tiên con gần con trỏ nhất)
+
+## Nhân vật / quái có hình nằm dưới điểm màn hình. Chiếu chân + đỉnh đầu ra màn hình rồi lấy khung chữ nhật —
+## đúng ở MỌI góc camera (trước đây bắn tia vào hộp 3D mỏng 0,25 theo trục thế giới: camera hạ thấp / xoay
+## là tia trượt khỏi hộp, rơi xuống đất ở tít phía sau quái -> không chọn được).
+## Trúng thẳng khung: con có tâm gần chỗ bấm nhất; chỉ trúng phần nới: con có khung gần con trỏ nhất.
+func _actor_at_screen(screen_pos: Vector2) -> Node2D:
+	var cam_fwd := -_cam.global_basis.z
+	var cam_right := _cam.global_basis.x
+	var best_front: Node2D = null
+	var best_depth := INF
+	var best_near: Node2D = null
+	var best_gap := INF
+	for id in _dynamic:
+		var e: Dictionary = _dynamic[id]
+		if e["kind"] != "actor" or not is_instance_valid(e["src"]):
+			continue
+		var src: Node2D = e["src"]
+		if src.is_in_group("player") and not src.is_in_group("other_players"):
+			continue   ## chính mình: bấm quanh chân phải là đi, không bị thân mình chặn
+		var n3: Node3D = e["node"]
+		if not n3.visible:
+			continue
+		var feet := n3.global_position
+		if _cam.is_position_behind(feet):
+			continue
+		var half: Vector3 = e["half"]
+		var top := feet + Vector3(0, half.y * 2.0, 0)
+		var sf := _cam.unproject_position(feet)
+		var st := _cam.unproject_position(top)
+		var hw := maxf(PICK_MIN_HALF_PX, _cam.unproject_position(feet + cam_right * half.x).distance_to(sf))
+		var cx := (sf.x + st.x) * 0.5
+		var y0 := minf(sf.y, st.y)
+		var y1 := maxf(sf.y, st.y)
+		var gx := maxf(0.0, absf(screen_pos.x - cx) - hw)
+		var gy := maxf(0.0, maxf(y0 - screen_pos.y, screen_pos.y - y1))
+		if gx == 0.0 and gy == 0.0:
+			## Đám đông chồng nhau: khung có lề trong suốt -> con có TÂM gần chỗ bấm nhất (đo theo cỡ khung) thắng;
+			## gần ngang nhau thì con đứng trước camera thắng.
+			var nx := (screen_pos.x - cx) / hw
+			var ny := (screen_pos.y - (y0 + y1) * 0.5) / maxf(8.0, (y1 - y0) * 0.5)
+			var depth := (feet - _cam.global_position).dot(cam_fwd)
+			var score := nx * nx + ny * ny + depth * 0.001
+			if score < best_depth:
+				best_depth = score
+				best_front = e["src"]
+		elif gx <= PICK_PAD_PX and gy <= PICK_PAD_PX:
+			var gap := gx * gx + gy * gy
+			if gap < best_gap:
+				best_gap = gap
+				best_near = e["src"]
+	return best_front if best_front != null else best_near
+
+## Điểm MẶT ĐẤT (toạ độ bản đồ 2D) dưới 1 điểm khung hình; Vector2.INF nếu tia không chạm đất (trên đường chân trời).
+## Lớp thời tiết (SeasonParticles) dùng để rải hạt mưa / tuyết lên đất thật.
+func ground_at(screen_pos: Vector2) -> Vector2:
+	if _cam == null:
+		return Vector2.INF
+	var from := _cam.project_ray_origin(screen_pos)
+	var dir := _cam.project_ray_normal(screen_pos)
+	if dir.y > -0.02:
+		return Vector2.INF
+	return to2d(from + dir * (-from.y / dir.y))
 
 static func _ray_box(o: Vector3, d: Vector3, c: Vector3, h: Vector3) -> float:
 	var tmin := -INF
@@ -365,15 +491,51 @@ func _process(delta: float) -> void:
 		_scan_ground()
 		_scan_statics()
 	_scan_dynamic()
-	_update_dynamic(delta)
+	## Camera TRƯỚC người / quái: chúng chọn hướng ảnh + xoay phần chân nằm đất theo camera của CHÍNH khung này
+	## (trước đây trễ 1 khung -> lúc xoay chân / bóng lắc theo sau thân).
+	_smooth_rotate(delta)
 	_update_camera()
+	_update_dynamic(delta)
+	_update_ground_indicators()
 	_fade_occluders()
+	_update_sky()
+
+## Bầu trời theo giờ / thời tiết (WorldClock, mọi máy như nhau). Mây trôi cùng hướng gió với sương mù 2D.
+func _update_sky() -> void:
+	if _sky_mat == null:
+		return
+	## Trong động / trong nhà (MapIndoor): không có trời -> nền tối như đêm, xa tan vào bóng tối.
+	var indoor := MapIndoor.kind() != ""
+	_sky_mat.set_shader_parameter("indoor", indoor)
+	if indoor:
+		_env.fog_light_color = INDOOR_DARK
+		return
+	var on := WorldClock.is_enabled()
+	var night := WorldClock.darkness() if on else 0.0
+	var w := WorldClock.weather() if on else WorldClock.Weather.TROI_QUANG
+	var cover := 0.35
+	var grey := 0.0
+	match w:
+		WorldClock.Weather.TROI_QUANG: cover = 0.22
+		WorldClock.Weather.HA: cover = 0.15
+		WorldClock.Weather.SUONG_MU: cover = 0.75; grey = 0.25
+		WorldClock.Weather.MUA_NHO: cover = 0.85; grey = 0.55
+		WorldClock.Weather.MUA_SAM: cover = 0.97; grey = 0.9
+		WorldClock.Weather.DONG: cover = 0.6; grey = 0.2
+	_sky_mat.set_shader_parameter("night", night)
+	_sky_mat.set_shader_parameter("cover", cover)
+	_sky_mat.set_shader_parameter("grey", grey)
+	_sky_mat.set_shader_parameter("sun_dir", -sun_dir())
+	## màu sương xa = màu chân trời của bầu trời (cùng công thức trong shader)
+	var hz := Color(0.86, 0.90, 0.94).lerp(Color(0.20, 0.24, 0.36), night)
+	hz = hz.lerp(hz * 0.75 + Color(0.14, 0.14, 0.14), grey * 0.6)
+	_env.fog_light_color = hz
 
 ## CAMERA CHIẾU THẲNG (orthographic), nghiêng cam_pitch_deg: ở góc mặc định (30°, không xoay) khớp 2D TỪNG ĐIỂM —
 ## 1 px màn hình = 1 px ngang = 2 px sâu logic (sin 30° = 0,5) = 1/0,866 px cao; tâm + zoom lấy đúng của Camera2D.
 ## (Camera phối cảnh cũ làm méo: đạn ở gần camera bị đẩy ra xa tới ~50%, đường đạn / vòng đạn sai hình.)
 ## cam_ortho = false: trở lại phối cảnh (FOV) để thử cảm giác 3D sâu hơn.
-static var cam_ortho := true
+static var cam_ortho := false
 func _update_camera() -> void:
 	var p := get_tree().get_first_node_in_group("player") as Node2D
 	var focus2 := VltkMath.ground_of(p) if p != null else Vector2.ZERO
@@ -398,26 +560,53 @@ func _update_camera() -> void:
 		var pitch_c := maxf(sin(pitch), 0.02)
 		var dist := maxf(40.0, _cam.size * 0.5 * cos(pitch) / pitch_c + 3.0)
 		_cam.far = dist + 160.0
+		_set_fog_range(dist)
 		_cam.position = target + back * dist
 		_update_load_radius(pitch)
 		_cam.look_at(target, Vector3.UP)
 		if _floor != null:
 			_floor.position = Vector3(target.x, -0.03, target.z)
 		return
-	var dist := BASE_DIST / zoom
-	var target := to3d(focus2) + Vector3(0, 0.4, 0)
+	## PHỐI CẢNH (mặc định): xa nhỏ, gần to. Khoảng lùi chọn sao cho TẠI ĐIỂM NHÌN (nhân vật) khung cao đúng bằng khung
+	## 2D -> nhân vật / cỡ hình quanh nhân vật như bản 2D; phía trên màn hình (xa) nhỏ dần, phía dưới (gần) to dần.
+	var low_p := clampf((PITCH_DEG - cam_pitch_deg) / (PITCH_DEG - PITCH_MIN), 0.0, 1.0)
+	var target_p := to3d(focus2) + Vector3(0, 0.45 * low_p, 0)
+	var frame_h := get_viewport().get_visible_rect().size.y / zoom * PX
 	_cam.projection = Camera3D.PROJECTION_PERSPECTIVE
-	_cam.position = target + back * dist
+	_cam.keep_aspect = Camera3D.KEEP_HEIGHT
+	_cam.fov = FOV
+	var dist_p := frame_h * 0.5 / tan(deg_to_rad(FOV * 0.5))
+	_cam.near = 0.1
+	_cam.far = dist_p + 200.0
+	_set_fog_range(dist_p)
+	_cam.position = target_p + back * dist_p
+	_cam.look_at(target_p, Vector3.UP)
+	_update_load_radius(pitch, frame_h, dist_p)
 	if _floor != null:
-		_floor.position = Vector3(target.x, -0.03, target.z)
-	_cam.look_at(target, Vector3.UP)
+		_floor.position = Vector3(target_p.x, -0.03, target_p.z)
+
+## Sương xa bắt đầu sau điểm nhìn (nhân vật) ~18 m -> quanh người vẫn rõ, xa dần mới nhạt vào chân trời.
+func _set_fog_range(focus_dist: float) -> void:
+	if _env == null:
+		return
+	_env.fog_depth_begin = focus_dist + 18.0
+	_env.fog_depth_end = focus_dist + 70.0
 
 ## Hạ camera thấp: khung nhìn trải sâu ra trước / sau (~40 m ở 5°) -> NẠP THÊM vùng bản đồ quanh nhân vật cho kín
 ## đất / nhà / cây (VltkMap.load_radius_regions, vùng 512 px). Góc 30° trở lên: giữ bán kính gốc của map như 2D.
 const MAX_LOAD_RADIUS := 5        ## tối đa 11 x 11 vùng
 var _base_radius := -1
-func _update_load_radius(pitch: float) -> void:
+func _update_load_radius(pitch: float, frame_h: float = 0.0, dist: float = 0.0) -> void:
 	var want := -1
+	if dist > 0.0:
+		## Phối cảnh: mép trên khung nhìn chạm đất xa hơn nhiều (góc tia trên = nghiêng - nửa FOV; gần ngang thì chặn 40 m).
+		var half_w := frame_h * 0.5 * _vp.size.x / maxf(1.0, _vp.size.y) * 2.0   ## ngang ở xa rộng ra
+		var top_ang := pitch - deg_to_rad(FOV * 0.5)
+		var height := dist * sin(pitch)
+		var reach := 40.0 if top_ang < deg_to_rad(2.0) else minf(40.0, height / tan(top_ang) - dist * cos(pitch))
+		want = ceili(maxf(maxf(reach, frame_h) / PX / 1024.0, half_w / PX / 512.0)) + 1
+		_set_load_radius(want)
+		return
 	if cam_pitch_deg < PITCH_DEG - 0.5:
 		var half_h := _cam.size * 0.5                                   ## m nửa chiều cao khung
 		var half_w := half_h * _vp.size.x / maxf(1.0, _vp.size.y)       ## m nửa bề ngang
@@ -456,6 +645,16 @@ func _fade_occluders() -> void:
 	dir /= dist
 	var turned := not is_equal_approx(_bill_yaw, cam_yaw)
 	_bill_yaw = cam_yaw
+	if turned or _cover_cards.size() > _cover_prune_at:
+		## Cỏ / đá lớp phủ: quay theo camera; bỏ tấm đã gỡ (vùng map dỡ ra) — chỉ duyệt khi xoay hoặc danh sách phình ra.
+		var keep: Array = []
+		for c in _cover_cards:
+			if is_instance_valid(c):
+				if turned:
+					_turn_card(c as Node3D)
+				keep.append(c)
+		_cover_cards = keep
+		_cover_prune_at = keep.size() * 2 + 256
 	var now := {}
 	for id in _statics:
 		var root: Node3D = _statics[id]
@@ -464,7 +663,7 @@ func _fade_occluders() -> void:
 		for c in root.get_meta("cards", []):
 			var mi := c as MeshInstance3D
 			if turned and mi.has_meta("billboard"):
-				mi.rotation.y = cam_yaw
+				_turn_card(mi)
 			if int(mi.get_meta("vsurf")) < 0:
 				continue
 			var d2 := Vector2(mi.position.x - pp.x, mi.position.z - pp.z)
@@ -534,22 +733,71 @@ func _scan_ground() -> void:
 			_ensure_ground(s, s, 0.0, seen)
 	for s in map._g_covers.get_children():
 		if s is Sprite2D:
-			_ensure_ground(s, s, 0.002, seen)
+			var ck := cover_kind(str(s.get_meta("img", "")))
+			if ck != "":
+				_ensure_cover_card(s as Sprite2D, ck, seen)
+			else:
+				_ensure_ground(s, s, _cover_lift(s), seen, false)
 	for h in map._g_flat.get_children():
 		for s in h.get_children():
 			if s is Sprite2D:
 				_ensure_ground(h, s, 0.004, seen)
 	_drop_missing(_ground, seen)
 
-func _ensure_ground(key_node: Node, s: Sprite2D, lift: float, seen: Dictionary) -> void:
+func _ensure_ground(key_node: Node, s: Sprite2D, lift: float, seen: Dictionary, by_seq := true) -> void:
 	var id := key_node.get_instance_id() * 31 + s.get_instance_id()
 	seen[id] = true
 	if _ground.has(id) or s.texture == null:
 		return
 	_ground_seq = (_ground_seq + 1) % 64
 	_tint_floor(s.texture)
-	_ground[id] = make_ground_quad(s, lift + _ground_seq * 0.00005)
+	## Nâng theo thứ tự nạp (chỗ 2 tấm nền chồng mép không nhấp nháy): tối đa 0,00155 — nền gốc luôn DƯỚI lớp phủ (0,002).
+	_ground[id] = make_ground_quad(s, lift + ((_ground_seq % 32) * 0.00005 if by_seq else 0.0))
 	_ground_root.add_child(_ground[id])
+
+## Độ nâng lớp phủ nằm phẳng THEO ĐÚNG THỨ TỰ VẼ 2D (VltkMap._insert_cover: khoá k = thứ tự·1e12 + (lớp+1000)·1e9 + y).
+## Trước đây nâng theo thứ tự nạp (vòng 64) -> mảng đất nạp sau đè lên sân lát đá, sân mất từng mảng.
+## Dải 0,002..0,004: thứ tự (bước 0,0009) > lớp (bước 0,0004) > y theo nhóm 256 px (bước 0,00004, vòng 2048 px).
+static func _cover_lift(s: Sprite2D) -> float:
+	if not s.has_meta("k"):
+		return 0.002
+	var k := int(s.get_meta("k"))
+	var order := clampi(k / 1000000000000 - 1, 0, 1)
+	var layer := clampi((k % 1000000000000) / 1000000000 - 1000, 0, 2)
+	var yb := int(fposmod(float(k % 1000000000), 2048.0) / 256.0)
+	return 0.002 + order * 0.0009 + layer * 0.0004 + yb * 0.00004
+
+## Lớp phủ là CỎ / HOA / CÂY / ĐÁ (2D vẽ dưới chân nhân vật, 3D dán phẳng thì xoay camera thấy như vẽ trên đất) -> tấm
+## hình DỰNG ĐỨNG quay theo camera như vật thể (cỏ hoa lắc gió, đá đứng yên). Lớp phủ không có đường sắp độ sâu ->
+## chân đế = mép dưới phần đặc của ảnh.
+var _cover_cards: Array = []
+var _cover_prune_at := 256
+func _ensure_cover_card(s: Sprite2D, ck: String, seen: Dictionary) -> void:
+	var id := s.get_instance_id() * 31 + s.get_instance_id()
+	seen[id] = true
+	if _ground.has(id) or s.texture == null:
+		return
+	var rect := s.get_rect()
+	var reg := s.region_rect if s.region_enabled else Rect2(Vector2.ZERO, Vector2(s.texture.get_size()))
+	var us := PackedFloat32Array()
+	for i in 9:
+		us.append(lerpf(rect.position.x, rect.end.x, (i + 0.5) / 9.0))
+	var low := -INF
+	for v in _column_lows(s.texture, reg, rect, us):
+		if not is_nan(v):
+			low = maxf(low, v)
+	if is_inf(low):
+		low = rect.end.y
+	s.set_meta("foot_y", (s.global_transform * Vector2(0.0, low)).y)
+	var card := _make_card(s, s, true, ck == "plant", ck == "plant" and is_clump(str(s.get_meta("img", ""))))
+	if card == null:
+		_ensure_ground(s, s, 0.002, seen)
+		return
+	var root := Node3D.new()
+	root.add_child(card)
+	_ground[id] = root
+	_ground_root.add_child(root)
+	_cover_cards.append(card)
 
 ## Nền dự phòng (chỗ chưa nạp: nhìn thấp thấy rất xa trước / sau) lấy MÀU TRUNG BÌNH của các tấm đất đã nạp, không chịu
 ## ánh sáng (như đất 3D) -> liền màu với mặt đất thay vì 1 dải màu be.
@@ -587,9 +835,22 @@ func make_ground_quad(s: Sprite2D, lift: float) -> MeshInstance3D:
 	mi.mesh = st.commit()
 	## Ảnh nền vùng có viền TRONG SUỐT chồng sang vùng bên (2D bỏ qua chỗ trong suốt) -> phải cắt alpha, không thì
 	## viền đó vẽ thành dải ĐEN đè lên vùng kế bên.
-	mi.material_override = _tex_material(s.texture, true)
+	mi.material_override = _ground_material(s.texture)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
+
+## Vật liệu mặt đất: màu như ảnh 2D + nhận bóng thật của mặt trời (ground_shadow.gdshader).
+const GROUND_SHADER := preload("res://systems/world3d/ground_shadow.gdshader")
+## cut: ngưỡng alpha cắt (0,7 = bỏ cả bóng vẽ sẵn nửa trong suốt của ảnh vật — đã có bóng thật).
+static func _ground_material(tex: Texture2D, cut: float = 0.5) -> ShaderMaterial:
+	var key := "g%d_%s" % [tex.get_rid().get_id(), cut]
+	if not _mat_cache.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = GROUND_SHADER
+		m.set_shader_parameter("tex", tex)
+		m.set_shader_parameter("cut", cut)
+		_mat_cache[key] = m
+	return _mat_cache[key]
 
 static func _tex_material(tex: Texture2D, cutout: bool) -> StandardMaterial3D:
 	var key := "t%d_%s" % [tex.get_rid().get_id(), cutout]
@@ -724,20 +985,71 @@ func make_structure(h: Node2D, above: bool) -> Node3D:
 		model.position = base["pivot"]
 		root.add_child(model)
 		return root
-	var plant := is_plant_image(str(h.get_meta("img", "")))
-	var color := _avg_color((sprites[0] as Sprite2D).texture) if not plant else Color.BLACK
+	var kind := image_kind(str(h.get_meta("img", "")))
+	if kind == "flat":
+		## Gợn sóng / sóng biển / cá trên mặt nước: nằm phẳng như mặt nước (dựng đứng thì thành vệt trắng dựng giữa hồ).
+		for sp in sprites:
+			var fq := make_ground_quad(sp, 0.006)
+			fq.material_override = _tex_soft_material((sp as Sprite2D).texture, 1.0)
+			root.add_child(fq)
+		return root
+	var plant := kind == "plant"
+	## Ảnh chưa có tên trong danh mục (không phải mảnh nhà / tường ghép): 1 ảnh hẹp và cao, không xô nghiêng = cột, cột cờ,
+	## tượng... đứng riêng -> quay theo camera như đá.
+	if kind == "" and not above and sprites.size() == 1 and _is_pole_like(sprites[0]):
+		kind = "prop"
+	## Ảnh chưa có tên, DẸT NGANG (cao <= 0,55 bề ngang: mảng sàn đá, cột đổ nằm đất, ván...): NẰM PHẲNG như 2D. Dựng tấm
+	## gấp khúc thì thành vệt dọc nhạt màu, che bóng phía sau (và mờ đi khi nhân vật đi qua).
+	if kind == "" and not above and sprites.size() == 1 and _is_floor_like(sprites[0]):
+		var fq := make_ground_quad(sprites[0], 0.006)
+		fq.material_override = _tex_soft_material((sprites[0] as Sprite2D).texture, 1.0)
+		root.add_child(fq)
+		return root
+	var composite := kind == "composite"
+	if composite:
+		kind = ""
+	var color := _avg_color((sprites[0] as Sprite2D).texture) if kind == "" and not composite else Color.BLACK
 	var cards: Array = []
 	for sp in sprites:
 		var sheared := absf((sp as Sprite2D).global_transform.x.y) > 0.01
 		## Cây cỏ: theo danh sách ảnh (tools/export_tree_sprites.py). Ảnh ngoài danh sách (map xuất sau danh mục): đoán
-		## theo màu xanh như cũ (chỉ ảnh không xô nghiêng).
-		var is_tree := plant or (not above and not sheared and color.g > color.r * 1.04 and color.g > color.b * 1.1)
-		var card := _make_card(sp, h, is_tree)
+		## theo màu xanh như cũ (chỉ ảnh không xô nghiêng). Đá / gốc cây ("prop"): cũng quay theo camera nhưng không lắc.
+		var is_tree := plant or (kind == "" and not above and not sheared and color.g > color.r * 1.04 and color.g > color.b * 1.1)
+		var card := _make_card(sp, h, is_tree or kind == "prop", is_tree, is_tree and is_clump(str(h.get_meta("img", ""))))
 		if card != null:
 			root.add_child(card)
 			cards.append(card)
 	root.set_meta("cards", cards)
 	return root
+
+static var _used_rect_cache := {}
+## Ảnh dáng cột: không xô nghiêng, phần có hình hẹp (<= 112 px) và cao gấp >= 1,8 lần bề ngang.
+static func _is_pole_like(sp: Sprite2D) -> bool:
+	if absf(sp.global_transform.x.y) > 0.01:
+		return false
+	if sp.texture == null:
+		return false
+	var key := sp.texture.get_rid().get_id()
+	if not _used_rect_cache.has(key):
+		var r := Rect2i()
+		var img := sp.texture.get_image()
+		if img != null and not img.is_empty():
+			if img.is_compressed():
+				img.decompress()
+			r = img.get_used_rect()
+		_used_rect_cache[key] = r
+	var used: Rect2i = _used_rect_cache[key]
+	var w := used.size.x * absf(sp.global_transform.x.x)
+	var hh := used.size.y * absf(sp.global_transform.y.y)
+	return w > 4.0 and w <= 112.0 and hh >= w * 1.8
+
+static func _is_floor_like(sp: Sprite2D) -> bool:
+	if not _is_pole_like(sp) and _used_rect_cache.has(sp.texture.get_rid().get_id()):
+		var used: Rect2i = _used_rect_cache[sp.texture.get_rid().get_id()]
+		var w := used.size.x * absf(sp.global_transform.x.x)
+		var hh := used.size.y * absf(sp.global_transform.y.y)
+		return w > 24.0 and hh <= w * 0.55
+	return false
 
 ## Model thay ảnh (theo tên file ảnh trong map). null = chưa có.
 static func _structure_model(h: Node2D) -> Node3D:
@@ -764,21 +1076,48 @@ static func _structure_model(h: Node2D) -> Node3D:
 		return n if n is Node3D else null
 	return Model3DLoader._load_scene(file)
 
-## Ảnh CÂY CỎ? Ảnh vật thể map tên băm sprites/<crc32 tên spr gốc>_<frame>.png -> tra mã băm trong
-## data/maps/tree_sprites.json (tools/export_tree_sprites.py lọc từ tên spr gốc: cây, hoa cỏ, lau sậy, tre...).
+## Loại ảnh vật thể map theo tên spr gốc. Ảnh tên băm sprites/<crc32 tên spr gốc>_<frame>.png -> tra mã băm trong
+## data/maps/tree_sprites.json (tools/export_tree_sprites.py):
+##   "plant" cây, hoa cỏ, lau sậy, tre... -> quay theo camera + lắc gió
+##   "prop"  đá tảng, đá núi, gốc cây đứng lẻ -> quay theo camera, đứng yên (tấm cố định xoay camera thành vệt mỏng)
+##   "flat"  gợn sóng, sóng biển, cá trên mặt nước -> nằm phẳng
+##   ""      còn lại (nhà, tường, đồ vật...) -> tấm hình dựng theo chân đế
 const TREE_LIST := "res://data/maps/tree_sprites.json"
-static var _tree_hashes: Dictionary = {}
+static var _image_kinds: Dictionary = {}
 static var _tree_loaded := false
-static func is_plant_image(img: String) -> bool:
+static func image_kind(img: String) -> String:
 	if not _tree_loaded:
 		_tree_loaded = true
 		var d = JSON.parse_string(JsonFile.read_text(TREE_LIST)) if JsonFile.exists(TREE_LIST) else null
 		if d is Dictionary:
-			for k in d.get("hashes", []):
-				_tree_hashes[str(k)] = true
+			for pair in [["composite", "composite"], ["hashes", "plant"], ["props", "prop"], ["flat", "flat"]]:
+				for k in d.get(pair[0], []):
+					_image_kinds[str(k)] = pair[1]
+			for k in d.get("clump", []):
+				_clumps[str(k)] = true
+			for pair in [["cover_plant", "plant"], ["cover_prop", "prop"]]:
+				for k in d.get(pair[0], []):
+					_cover_kinds[str(k)] = pair[1]
 	if img == "":
-		return false
-	return _tree_hashes.has(img.get_file().get_basename().get_slice("_", 0))
+		return ""
+	return str(_image_kinds.get(img.get_file().get_basename().get_slice("_", 0), ""))
+
+## Cây MỌC THÀNH CỤM nhiều thân (xương rồng, lau sậy, bụi tre): mỗi cột ảnh đứng ở gốc riêng (_make_card).
+static var _clumps: Dictionary = {}
+static func is_clump(img: String) -> bool:
+	image_kind("")   ## nạp danh sách
+	return img != "" and _clumps.has(img.get_file().get_basename().get_slice("_", 0))
+
+## Lớp phủ mặt đất: "plant" / "prop" = dựng đứng (cỏ, hoa, cây, đá), "" = nằm phẳng (đường, gạch, sườn núi...).
+static var _cover_kinds: Dictionary = {}
+static func cover_kind(img: String) -> String:
+	image_kind("")   ## nạp danh sách
+	if img == "":
+		return ""
+	return str(_cover_kinds.get(img.get_file().get_basename().get_slice("_", 0), ""))
+
+static func is_plant_image(img: String) -> bool:
+	return image_kind(img) == "plant"
 
 ## Cây trong map VLTK hay vẽ XÔ NGHIÊNG (ma trận 2x2, cột ảnh lệch dọc theo bề ngang) -> dựng thẳng lại trước khi quay
 ## theo camera, không thì tấm hình bị kéo xiên. Giữ đúng cột giữa ảnh (cùng chỗ đứng, cùng chiều cao như 2D).
@@ -797,7 +1136,8 @@ func _card_base(sp: Sprite2D, h: Node2D, xf: Transform2D) -> Dictionary:
 	var rect := sp.get_rect()
 	var vb := rect.end.y
 	if absf(xf.x.y) <= 0.01 and absf(xf.y.y) > 0.0001:
-		vb = clampf((h.global_position.y - xf.origin.y) / xf.y.y, rect.position.y, rect.end.y)
+		var foot_y := float(h.get_meta("foot_y", h.global_position.y))   ## lớp phủ: mép dưới phần đặc (không có holder)
+		vb = clampf((foot_y - xf.origin.y) / xf.y.y, rect.position.y, rect.end.y)
 	var mid := Vector2((rect.position.x + rect.end.x) * 0.5, vb)
 	return {"vb": vb, "pivot": to3d(xf * mid)}
 
@@ -809,7 +1149,7 @@ func _card_base(sp: Sprite2D, h: Node2D, xf: Transform2D) -> Dictionary:
 ## Điểm ảnh trên chân đế dựng đứng thẳng trên điểm chân cùng cột (cao = px màn hình / 0,866) -> góc camera mặc định
 ## thấy đúng từng điểm như 2D; dưới chân đế nằm đất. Đỉnh lưới tính so với giữa chân đế (node đặt ở đó).
 const CARD_COL := 16.0
-func _make_card(sp: Sprite2D, h: Node2D, billboard: bool) -> MeshInstance3D:
+func _make_card(sp: Sprite2D, h: Node2D, billboard: bool, wind: bool = true, clump: bool = false) -> MeshInstance3D:
 	var tex := sp.texture
 	var rect := sp.get_rect()
 	if rect.size.x < 2.0 or rect.size.y < 2.0:
@@ -828,7 +1168,34 @@ func _make_card(sp: Sprite2D, h: Node2D, billboard: bool) -> MeshInstance3D:
 		us.append(lerpf(rect.position.x, rect.end.x, float(i) / n))
 	var vb := PackedFloat32Array()
 	vb.resize(n + 1)
+	var foot_vb := float(base["vb"])
+	if billboard and xf.y.y > 0.0001:
+		## Vật quay theo camera (cây, cột, cờ, đá, chum...): chân = CHỖ VẬT CHẠM ĐẤT TRONG ẢNH, không phải đường sắp độ
+		## sâu của holder. Đường sắp độ sâu có thể CAO hơn chân vẽ (đoạn thân dưới bị cắt / gãy gốc) hoặc THẤP hơn (đáy
+		## ảnh còn khoảng trong suốt / bóng vẽ mờ -> vật bị nâng lên, lơ lửng trên nền).
+		##   Đá / cột / chum: mép dưới phần đặc thấp nhất.  Cây: GỐC THÂN theo màu vỏ cây (lá rủ thấp hơn gốc không tính).
+		_column_lows(tex, reg, rect, us)   ## nạp hồ sơ cột điểm ảnh (cache)
+		var low := _lowest_solid(tex, reg, rect)
+		if wind:
+			var trunk := _trunk_base(tex, reg, rect)
+			if trunk > -INF:
+				low = trunk
+		if low > -INF:
+			## Giới hạn quanh đường sắp độ sâu (ảnh lạ / nhận sai thân): lên tối đa 1/4 ảnh, cây xuống tối đa 30 % ảnh.
+			var down := foot_vb + maxf(40.0, rect.size.y * 0.3) if wind else rect.end.y
+			low = clampf(low, foot_vb - rect.size.y * 0.25, down)
+			base["vb"] = clampf(low, rect.position.y, rect.end.y)
+			pivot = to3d(xf * Vector2((rect.position.x + rect.end.x) * 0.5, base["vb"]))
 	vb.fill(float(base["vb"]))
+	if billboard and clump and xf.y.y > 0.0001:
+		## Cụm nhiều cây (xương rồng, lau sậy, tre): cột thuộc CÂY KHÁC phía sau (mảng hình tách rời) đứng ở gốc của cây đó
+		## -> lùi ra sau, chạm đất thay vì treo lơ lửng. Cành / lá dính liền thân theo gốc của thân (cây cọ, tay xương rồng
+		## không bị kéo xuống đất). Lệch theo chiều sâu của tấm, quay theo camera vẫn đúng trước / sau.
+		var vb0 := float(base["vb"])
+		var plows := _part_lows(tex, reg, rect, us)
+		for i in plows.size():
+			if not is_nan(plows[i]) and plows[i] < vb0 - 2.0:
+				vb[i] = maxf(plows[i], vb0 - rect.size.y * 0.6)
 	if not billboard and xf.y.y > 0.0001:
 		var lows := _column_lows(tex, reg, rect, us)
 		var foot_y := float(h.global_position.y)
@@ -842,7 +1209,11 @@ func _make_card(sp: Sprite2D, h: Node2D, billboard: bool) -> MeshInstance3D:
 	var mesh := ArrayMesh.new()
 	var vsurf := -1
 	var height := 0.0
-	for part in 2:
+	## Vật quay theo camera: KHÔNG có mảng nằm đất vẽ nguyên ảnh (dưới chân đế chỉ còn bóng nửa trong suốt + viền — nằm đè
+	## lên bóng cây bên cạnh thành mảng sáng cắt chéo). Bóng: bóng thật của mặt trời (_shadow_caster).
+	## Cây: phần ảnh DƯỚI gốc thân (cỏ / rễ / lá rủ trước gốc) nằm phẳng trên đất — không dựng đứng (thân bị nâng lơ lửng
+	## trên đám cỏ) và không cắt mất. Đá / cột...: không có phần nằm (chân = mép dưới phần đặc).
+	for part in (2 if not billboard or wind else 1):
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var any := false
@@ -878,10 +1249,14 @@ func _make_card(sp: Sprite2D, h: Node2D, billboard: bool) -> MeshInstance3D:
 	if billboard:
 		mi.rotation.y = cam_yaw
 		mi.set_meta("billboard", true)
-		## Cây lắc: mở rộng khung bao để không bị cắt khỏi khung nhìn khi ngọn lệch ra.
-		mi.extra_cull_margin = 0.5
+		if wind:
+			mi.set_meta("wind", true)
+			## Cây lắc: mở rộng khung bao để không bị cắt khỏi khung nhìn khi ngọn lệch ra.
+			mi.extra_cull_margin = 0.5
 	for i in mesh.get_surface_count():
-		mi.set_surface_override_material(i, _vert_material(mi, false) if i == vsurf else _tex_soft_material(tex, 1.0))
+		## phần nằm của vật quay theo camera: vật liệu mặt đất (nhận bóng thật, bỏ bóng vẽ sẵn) -> không đè lên bóng
+		var flat_mat: Material = _ground_material(tex, 0.7) if billboard else _tex_soft_material(tex, 1.0)
+		mi.set_surface_override_material(i, _vert_material(mi, false) if i == vsurf else flat_mat)
 	## Làm mờ khi che nhân vật: đường chân đế gấp khúc (so với pivot) + chiều cao phần đứng (m).
 	var feet := PackedVector3Array()
 	for i in n + 1:
@@ -889,7 +1264,39 @@ func _make_card(sp: Sprite2D, h: Node2D, billboard: bool) -> MeshInstance3D:
 	mi.set_meta("feet", feet)
 	mi.set_meta("h", height)
 	mi.set_meta("vsurf", vsurf)
+	if billboard and vsurf >= 0 and height > 0.0:
+		mi.add_child(_shadow_caster(mi, mesh, vsurf, pivot))
 	return mi
+
+## BÓNG THẬT: mặt trời (DirectionalLight3D, hướng SUN_DIR) đổ bóng lên mặt đất (ground_shadow.gdshader nhận bóng).
+## Vật quay theo camera (cây, cột, đá, chum...) đổ bóng bằng 1 BẢN SAO phần đứng chỉ để đổ bóng (SHADOWS_ONLY), luôn
+## QUAY MẶT VỀ PHÍA MẶT TRỜI (không xoay theo camera) -> bóng đủ hình, gốc ở chân vật, KHÔNG ĐỔI khi xoay camera,
+## cây lắc thì bóng lắc theo (cùng shader gió). Ảnh bóng vẽ sẵn nửa trong suốt bị cắt alpha nên không bị trùng bóng.
+## Hướng nắng theo bóng vẽ sẵn của VLTK (ngả phải và ra sau, dài ~ 0,75 chiều cao).
+const SUN_H := Vector3(0.62, 0.0, -0.78)    ## hướng bóng trên mặt đất (x = phải màn hình, z = xuống màn hình)
+const SUN_ELEV_DEG := 53.0                  ## độ cao mặt trời: bóng dài = cao / tan(53°) ~ 0,75 cao
+static func sun_dir() -> Vector3:
+	var e := deg_to_rad(SUN_ELEV_DEG)
+	return (SUN_H.normalized() * cos(e) + Vector3.DOWN * sin(e)).normalized()
+
+## Tấm hình quay theo camera (tấm đổ bóng là top_level nên đứng yên, quay về mặt trời).
+func _turn_card(card: Node3D) -> void:
+	card.rotation.y = cam_yaw
+
+func _shadow_caster(mi: MeshInstance3D, mesh: ArrayMesh, vsurf: int, pivot: Vector3) -> MeshInstance3D:
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(vsurf))
+	var c := MeshInstance3D.new()
+	c.name = "DoBong"
+	c.mesh = am
+	c.material_override = _vert_material(mi, false)
+	c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	c.extra_cull_margin = mi.extra_cull_margin
+	## Con của tấm hình (ẩn / hiện theo tấm) nhưng toạ độ thế giới riêng: không xoay theo camera. Mặt tấm (+z cục bộ)
+	## hướng về phía mặt trời.
+	c.top_level = true
+	c.transform = Transform3D(Basis(Vector3.UP, atan2(-SUN_H.x, -SUN_H.z)), pivot)
+	return c
 
 ## Điểm (u, v) trong ảnh -> 3D so với pivot. Phần đứng: thẳng trên điểm chân (u, vb) của cùng cột; phần nằm: đất.
 static func _card_point(xf: Transform2D, c: Vector2, vb: float, ky: float, pivot: Vector3, flat: bool) -> Vector3:
@@ -901,10 +1308,144 @@ static func _card_point(xf: Transform2D, c: Vector2, vb: float, ky: float, pivot
 ## ảnh; NAN = cột trống. Mỗi mốc lấy trung vị các cột điểm ảnh quanh nó (bỏ nhiễu lá / chóp lẻ), rồi lọc trung vị 3 mốc.
 ## Hồ sơ cột tính 1 lần cho mỗi ảnh (cache theo texture).
 static var _lows_cache := {}
+## Mép dưới phần ĐẶC thấp nhất của ảnh (hàng ảnh), theo TỪNG CỘT điểm ảnh (thân cây mảnh vài px không bị cành bên
+## cạnh kéo lên như trung vị _column_lows). Bỏ cột lẻ: cần >= 2 cột liền nhau xuống tới đó. -INF = ảnh trống.
+## GỐC THÂN CÂY (hàng ảnh): mép dưới thấp nhất của 1 dải >= 5 cột điểm ảnh liền nhau mà điểm đáy là màu VỎ CÂY (không
+## xanh lá). Lá rủ xuống thấp hơn gốc không tính -> thân cây chạm đất, không lơ lửng. -INF = không thấy thân.
+static var _bark_cache := {}
+static func _trunk_base(tex: Texture2D, reg: Rect2, rect: Rect2) -> float:
+	var key := tex.get_rid().get_id()
+	var low: PackedInt32Array = _lows_cache.get(key, PackedInt32Array())
+	var bark: PackedByteArray = _bark_cache.get(key, PackedByteArray())
+	if bark.size() != low.size() or low.is_empty():
+		return -INF
+	const RUN := 5
+	var best := -1
+	var x0 := int(reg.position.x)
+	var x1 := mini(int(reg.end.x), low.size())
+	var run := 0
+	for x in range(x0, x1):
+		if bark[x] == 0 or low[x] < int(reg.position.y):
+			run = 0
+			continue
+		run += 1
+		if run >= RUN:
+			var m := low[x]
+			for j in range(x - RUN + 1, x):
+				m = mini(m, low[j])
+			best = maxi(best, mini(m, int(reg.end.y) - 1))
+	if best < 0:
+		return -INF
+	return rect.position.y + (float(best) + 1.0 - reg.position.y) * rect.size.y / reg.size.y
+
+## u0 / u1 (toạ độ ảnh, tuỳ chọn): chỉ xét dải cột đó (cây: quanh THÂN — lá rủ thấp hơn gốc không kéo chân xuống).
+static func _lowest_solid(tex: Texture2D, reg: Rect2, rect: Rect2, u0 := -INF, u1 := INF) -> float:
+	var low: PackedInt32Array = _lows_cache.get(tex.get_rid().get_id(), PackedInt32Array())
+	var best := -1
+	var kx := reg.size.x / rect.size.x
+	var x0 := maxi(int(reg.position.x), int(reg.position.x + (u0 - rect.position.x) * kx) if u0 > -INF else 0)
+	var x1 := mini(mini(int(reg.end.x), low.size()), int(ceil(reg.position.x + (u1 - rect.position.x) * kx)) if u1 < INF else 1 << 30)
+	for x in range(x0, x1):
+		if low[x] < int(reg.position.y):
+			continue
+		var v := low[x]
+		if x + 1 < x1:
+			v = mini(v, low[x + 1])
+		elif x > x0:
+			v = mini(v, low[x - 1])
+		best = maxi(best, mini(v, int(reg.end.y) - 1))
+	if best < 0:
+		return -INF
+	return rect.position.y + (float(best) + 1.0 - reg.position.y) * rect.size.y / reg.size.y
+
+## Mép dưới của MẢNG HÌNH LIỀN (cây riêng trong cụm) chứa điểm đáy của từng cột — theo mốc `us`, hàng ảnh; NAN = trống.
+## Mảng hình: các ô 3x3 px có điểm đặc nối liền nhau (8 hướng). Cành / tay dính thân cùng mảng với thân -> cùng gốc.
+static var _part_cache := {}
+static func _part_lows(tex: Texture2D, reg: Rect2, rect: Rect2, us: PackedFloat32Array) -> PackedFloat32Array:
+	var key := tex.get_rid().get_id()
+	if not _part_cache.has(key):
+		var per_x := PackedInt32Array()
+		var img := tex.get_image()
+		if img != null and not img.is_empty():
+			if img.is_compressed():
+				img.decompress()
+			if img.get_format() != Image.FORMAT_RGBA8:
+				img.convert(Image.FORMAT_RGBA8)
+			var data := img.get_data()
+			var iw := img.get_width()
+			var ih := img.get_height()
+			const C := 3
+			var cw := ceili(iw / float(C))
+			var ch := ceili(ih / float(C))
+			var solid := PackedByteArray()
+			solid.resize(cw * ch)
+			for y in ih:
+				for x in iw:
+					if data[(y * iw + x) * 4 + 3] >= 179:
+						solid[(y / C) * cw + x / C] = 1
+			var lab := PackedInt32Array()
+			lab.resize(cw * ch)
+			lab.fill(-1)
+			var comp_low := PackedInt32Array()
+			for start in cw * ch:
+				if solid[start] == 0 or lab[start] >= 0:
+					continue
+				var id := comp_low.size()
+				var lowc := 0
+				var stack := PackedInt32Array([start])
+				lab[start] = id
+				while not stack.is_empty():
+					var c: int = stack[stack.size() - 1]
+					stack.resize(stack.size() - 1)
+					var cx := c % cw
+					var cy := c / cw
+					lowc = maxi(lowc, cy)
+					for dy in range(-1, 2):
+						for dx in range(-1, 2):
+							var nx := cx + dx
+							var ny := cy + dy
+							if nx < 0 or ny < 0 or nx >= cw or ny >= ch:
+								continue
+							var n := ny * cw + nx
+							if solid[n] == 1 and lab[n] < 0:
+								lab[n] = id
+								stack.append(n)
+				comp_low.append(mini(ih - 1, lowc * C + C - 1))
+			per_x.resize(iw)
+			per_x.fill(-1)
+			for x in iw:
+				var cx := x / C
+				var cy := ch - 1
+				while cy >= 0:
+					var l := lab[cy * cw + cx]
+					if l >= 0:
+						per_x[x] = comp_low[l]
+						break
+					cy -= 1
+		_part_cache[key] = per_x
+	var px: PackedInt32Array = _part_cache[key]
+	var out := PackedFloat32Array()
+	var kx := reg.size.x / rect.size.x
+	var ky := reg.size.y / rect.size.y
+	for u in us:
+		var x := clampi(int(reg.position.x + (u - rect.position.x) * kx), int(reg.position.x), mini(int(reg.end.x), px.size()) - 1)
+		## trung vị các cột quanh mốc (bỏ nhiễu)
+		var vals: Array[int] = []
+		for xx in range(maxi(int(reg.position.x), x - 4), mini(mini(int(reg.end.x), px.size()), x + 5)):
+			if px[xx] >= int(reg.position.y):
+				vals.append(px[xx])
+		if vals.is_empty():
+			out.append(NAN)
+			continue
+		vals.sort()
+		out.append(rect.position.y + (float(mini(vals[vals.size() / 2], int(reg.end.y) - 1)) + 1.0 - reg.position.y) / ky)
+	return out
+
 static func _column_lows(tex: Texture2D, reg: Rect2, rect: Rect2, us: PackedFloat32Array) -> PackedFloat32Array:
 	var key := tex.get_rid().get_id()
 	if not _lows_cache.has(key):
 		var low := PackedInt32Array()
+		var bark := PackedByteArray()
 		var img := tex.get_image()
 		if img != null and not img.is_empty():
 			if img.is_compressed():
@@ -914,15 +1455,21 @@ static func _column_lows(tex: Texture2D, reg: Rect2, rect: Rect2, us: PackedFloa
 			var data := img.get_data()
 			var iw := img.get_width()
 			low.resize(iw)
+			bark.resize(iw)
 			for x in iw:
 				low[x] = -1
+				bark[x] = 0
 				var y := img.get_height() - 1
 				while y >= 0:
-					if data[(y * iw + x) * 4 + 3] >= 179:   ## alpha >= 0,7
+					var o := (y * iw + x) * 4
+					if data[o + 3] >= 179:   ## alpha >= 0,7
 						low[x] = y
+						## màu điểm đáy KHÔNG xanh lá (vỏ cây nâu / xám / đen) -> cột thuộc thân / rễ
+						bark[x] = 1 if float(data[o + 1]) <= float(data[o]) * 1.08 + 4.0 else 0
 						break
 					y -= 1
 		_lows_cache[key] = low
+		_bark_cache[key] = bark
 	var low: PackedInt32Array = _lows_cache[key]
 	var out := PackedFloat32Array()
 	if low.is_empty():
@@ -969,7 +1516,7 @@ const WIND_FADED_SHADER := preload("res://systems/world3d/tree_wind_faded.gdshad
 ## Vật liệu phần đứng của tấm hình: cây (billboard) -> shader gió, còn lại -> _card_material. faded = bản làm mờ khi che.
 static func _vert_material(mi: MeshInstance3D, faded: bool) -> Material:
 	var tex: Texture2D = mi.get_meta("tex")
-	if tree_wind and mi.has_meta("billboard"):
+	if tree_wind and mi.has_meta("wind"):
 		return _wind_material(tex, faded)
 	return _tex_soft_material(tex, FADE_ALPHA) if faded else _card_material(tex)
 
@@ -1161,6 +1708,7 @@ func _make_dynamic(n: Node2D, kind: String) -> Dictionary:
 			var f := ActorFrames3D.new(n)
 			f.show_shadow = false
 			f.soft = true
+			f.skill_light = true   ## vật đặc đổ bóng mặt trời, lớp cộng sáng hắt vầng sáng xuống đất
 			return {"src": n, "kind": kind, "node": f}
 		"beam":
 			## Tia nối (Line2D): thanh sáng 3D nối 2 đầu, màu / độ mờ theo Line2D.
@@ -1174,8 +1722,7 @@ func _make_dynamic(n: Node2D, kind: String) -> Dictionary:
 			b.material_override = bm
 			return {"src": n, "kind": kind, "node": b}
 		"drop":
-			var d := _blob(Color(1.0, 0.82, 0.2), 0.14, true)
-			return {"src": n, "kind": kind, "node": d}
+			return {"src": n, "kind": kind, "node": _make_drop()}
 		"corpse":
 			## Xác quái: diễn động tác CHẾT bằng chính frame 2D (ActorFrames3D).
 			return {"src": n, "kind": kind, "node": ActorFrames3D.new(n)}
@@ -1316,9 +1863,9 @@ func _update_dynamic(delta: float) -> void:
 	for id in _dynamic:
 		var e: Dictionary = _dynamic[id]
 		var src: Node2D = e["src"]
-		if not is_instance_valid(src):
-			continue
 		var n3: Node3D = e["node"]
+		if not is_instance_valid(src) or not is_instance_valid(n3):
+			continue
 		n3.visible = src.is_visible_in_tree()
 		if not n3.visible:
 			continue
@@ -1337,7 +1884,8 @@ func _update_dynamic(delta: float) -> void:
 			"beam":
 				_update_beam(n3 as MeshInstance3D, src)
 			"drop":
-				n3.position = to3d(src.global_position, 6.0)
+				n3.position = to3d(src.global_position)
+				_update_drop(n3, src as GroundDrop)
 			"corpse":
 				n3.position = to3d(src.global_position)
 				(n3 as ActorFrames3D).refresh(src.global_position, delta)
@@ -1350,6 +1898,64 @@ func _update_dynamic(delta: float) -> void:
 				var rise := maxf(0.0, float(e["y0"]) - src.global_position.y)
 				n3.position = to3d(Vector2(src.global_position.x, float(e["y0"])) + Vector2(0, VltkWorld.FEET_OFFSET),
 					90.0 + rise / Z_SCREEN)
+
+## Vật rớt trên đất: CHÉP KHUNG HÌNH 2D (GroundDrop.ground_frame: tiền / bí kíp / ảnh rơi đất của món / icon) thành tấm
+## đứng quay theo camera + tên màu phẩm chất ở trên, y như 2D. Không có ảnh thì ô màu nhỏ.
+func _make_drop() -> Node3D:
+	var root := Node3D.new()
+	var sp := Sprite3D.new()
+	sp.name = "Hinh"
+	sp.centered = false
+	sp.region_enabled = true
+	sp.shaded = false
+	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	sp.pixel_size = PX / Z_SCREEN
+	root.add_child(sp)
+	var box := _blob(Color(1.0, 0.82, 0.2), 0.06, true)
+	box.name = "O"
+	box.position.y = 0.1
+	root.add_child(box)
+	var l := Label3D.new()
+	l.name = "Ten"
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.render_priority = 9
+	l.font_size = 20                  ## 2D: chữ 11 px, viền 3 (chữ 3D hơi to hơn cùng cỡ)
+	l.outline_size = 6
+	l.outline_modulate = Color(0, 0, 0, 0.9)
+	l.pixel_size = 0.005
+	l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	l.position.y = 30.0 * PX / Z_SCREEN
+	root.add_child(l)
+	return root
+
+func _update_drop(n3: Node3D, g: GroundDrop) -> void:
+	var sp := n3.get_node("Hinh") as Sprite3D
+	var box := n3.get_node("O") as MeshInstance3D
+	var l := n3.get_node("Ten") as Label3D
+	var hidden := g.blink_hidden()
+	var fr := g.ground_frame()
+	sp.visible = not hidden and not fr.is_empty()
+	box.visible = not hidden and fr.is_empty()
+	l.visible = not hidden
+	if sp.visible:
+		var src: Rect2 = fr["src"]
+		var dst: Rect2 = fr["dst"]
+		var k := dst.size.x / maxf(src.size.x, 1.0)
+		if sp.texture != fr["tex"]:
+			sp.texture = fr["tex"]
+		sp.region_rect = src
+		sp.scale = Vector3(k * Z_SCREEN, k, 1.0)
+		## Gốc Sprite3D (centered = false) ở góc dưới-trái, trục y lên; đáy không chìm dưới đất.
+		sp.offset = Vector2(dst.position.x / k, -minf(dst.end.y, 0.0) / k)
+	var txt := g.label_text()
+	if l.text != txt:
+		l.text = txt
+	var c := g.label_color()
+	l.modulate = c.lightened(0.25) if g.is_hovered() else c
 
 ## Tia nối: thanh dẹt từ điểm đầu tới điểm cuối của Line2D, ở tầm thân (~40 px), dày theo bề rộng nét.
 func _update_beam(b: MeshInstance3D, src: Node2D) -> void:
@@ -1385,6 +1991,25 @@ func _update_actor(e: Dictionary, src: Node2D, delta: float) -> void:
 	var top := float(e["half"].y) * 2.0
 	var frames: ActorFrames3D = e["frames"]
 	var model: Character3D = e["model"]
+	## Cài đặt "Tắt ảnh người / quái": không dựng hình / model, chỉ còn tên + thanh máu.
+	var body_hidden := frames.body_hidden()
+	if body_hidden != bool(e.get("body_hidden", false)):
+		e["body_hidden"] = body_hidden
+		if not body_hidden:
+			_set_actor_body_hidden(e, false)
+	if body_hidden:
+		_set_actor_body_hidden(e, true)   ## mỗi khung: rig đổi trang bị có thể tự hiện lại model
+		var label_h: Label3D = e["label"]
+		label_h.position.y = top + 0.22
+		(e["hp"] as Node3D).position.y = top + 0.08
+		var hp_h: Node3D = e["hp"]
+		var ratio_h := 1.0
+		if "health" in src and "max_health" in src and float(src.get("max_health")) > 0.0:
+			ratio_h = clampf(float(src.get("health")) / float(src.get("max_health")), 0.0, 1.0)
+		(hp_h.get_child(1) as Sprite3D).region_rect = Rect2(0, 0, maxf(1.0, HP_TEX_W * ratio_h), 1)
+		hp_h.visible = "health" in src and "max_health" in src
+		_sync_name_hp_2d(e, src, label_h, hp_h)
+		return
 	if model != null:
 		if src is VltkMonster:
 			var m := src as VltkMonster
@@ -1415,3 +2040,213 @@ func _update_actor(e: Dictionary, src: Node2D, delta: float) -> void:
 	fill.region_rect = Rect2(0, 0, maxf(1.0, HP_TEX_W * ratio), 1)
 	## Như 2D: ai có máu (người chơi, quái, người khác) LUÔN hiện thanh máu; NPC đứng không có máu thì không.
 	hp.visible = "health" in src and "max_health" in src
+	_sync_name_hp_2d(e, src, label, hp)
+
+## Ẩn / hiện mọi phần HÌNH của 1 nhân vật 3D (rig, model, khung hình, khối dự phòng) — tên + thanh máu giữ nguyên.
+## Hiện lại: trả đúng trạng thái gốc (rig tự chọn lại model / bộ phận / khung hình).
+func _set_actor_body_hidden(e: Dictionary, hidden: bool) -> void:
+	var n3: Node3D = e["node"]
+	var frames: ActorFrames3D = e["frames"]
+	var model: Character3D = e["model"]
+	var pivot: Node3D = e["pivot"]
+	if hidden:
+		for c in n3.get_children():
+			if c != e["label"] and c != e["hp"] and c is Node3D:
+				(c as Node3D).visible = false
+		return
+	if pivot is Actor3DRig:
+		(pivot as Actor3DRig)._choose_mode()
+	elif model != null:
+		model.visible = true
+		frames.visible = false
+	else:
+		frames.visible = true
+	## khối dự phòng: _update_actor tự đặt lại mỗi khung
+
+## TÊN + THANH MÁU CHÉP Y BẢN 2D (chữ, màu, ẩn / hiện): màu tên theo phe / boss / trận đấu / hóa trang..., màu máu
+## xanh -> vàng -> đỏ theo % (HealthBar 2D tự tính) hoặc màu cố định. Không tự đoán màu riêng cho 3D.
+##   - Tên: NamePlate (quái) / Label tên (người chơi _name_label, người khác _label, NPC map: Label con).
+##   - Máu: HealthBar (ui/health_bar.gd) con của nhân vật.
+func _sync_name_hp_2d(e: Dictionary, src: Node2D, label: Label3D, hp: Node3D) -> void:
+	var name_n: Variant = e.get("name2d")
+	var hp_n: Variant = e.get("hp2d")
+	var now := Time.get_ticks_msec()
+	if ((name_n == null or not is_instance_valid(name_n)) or (hp_n == null or not is_instance_valid(hp_n))) \
+			and now >= int(e.get("ui_next", 0)):
+		e["ui_next"] = now + 1000
+		## Nhãn / thanh máu 2D có thể dựng sau (đổi phe, vào trận...) -> tìm lại tới khi có (rẻ: chỉ con trực tiếp).
+		## Ưu tiên biến đã biết của từng loại, không có mới dò con.
+		for k in ["_name_plate", "_name_label", "_label"]:
+			if (name_n == null or not is_instance_valid(name_n)) and k in src and src.get(k) is CanvasItem:
+				name_n = src.get(k)
+		for k in ["_health_bar", "_head_hp_bar", "_hp_bar"]:
+			if (hp_n == null or not is_instance_valid(hp_n)) and k in src and src.get(k) is Node2D:
+				hp_n = src.get(k)
+		for c in src.get_children():
+			if (name_n == null or not is_instance_valid(name_n)) and (c is NamePlate or (c is Label and str((c as Label).text) != "")):
+				name_n = c
+			elif (hp_n == null or not is_instance_valid(hp_n)) and c is Node2D and "fill_style" in c and c.get_node_or_null("Bar") is ProgressBar:
+				hp_n = c
+		e["name2d"] = name_n
+		e["hp2d"] = hp_n
+	if name_n != null and is_instance_valid(name_n):
+		var nn: CanvasItem = name_n
+		var txt := ""
+		var col := Color.WHITE
+		var icon: Texture2D = null
+		if nn is NamePlate:
+			txt = str(nn.get("_text"))
+			col = nn.get("_name_color")
+			icon = nn.get("_icon")
+		else:
+			txt = (nn as Label).text
+			col = (nn as Label).get_theme_color("font_color")
+		if label.text != txt:
+			label.text = txt
+		label.modulate = Color(col, col.a * nn.modulate.a)
+		label.visible = nn.is_visible_in_tree()
+		_sync_name_icon(label, icon, txt)
+	if hp_n != null and is_instance_valid(hp_n):
+		var hb: Node2D = hp_n
+		hp.visible = hb.is_visible_in_tree()
+		var fs: StyleBoxFlat = hb.get("fill_style")
+		if fs != null:
+			(hp.get_child(1) as Sprite3D).modulate = fs.bg_color
+		var bar := hb.get_node_or_null("Bar") as ProgressBar
+		if bar != null and bar.max_value > 0.0:
+			(hp.get_child(1) as Sprite3D).region_rect = Rect2(0, 0, maxf(1.0, HP_TEX_W * clampf(bar.value / bar.max_value, 0.0, 1.0)), 1)
+
+## Ảnh hệ ngũ hành trước tên quái (như NamePlate 2D). Tấm quay về camera; dời sang trái bằng offset (tính trong mặt
+## phẳng tấm) nên xoay camera góc nào cũng nằm sát đầu tên. Cỡ theo tỉ lệ chữ 3D / chữ 2D.
+func _sync_name_icon(label: Label3D, icon: Texture2D, txt: String) -> void:
+	var sp := label.get_node_or_null("SeriesIcon") as Sprite3D
+	if icon == null:
+		if sp != null:
+			sp.visible = false
+		return
+	if sp == null:
+		sp = Sprite3D.new()
+		sp.name = "SeriesIcon"
+		sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		sp.no_depth_test = true
+		sp.render_priority = 10
+		sp.shaded = false
+		sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		label.add_child(sp)
+	var k := float(label.font_size) / float(NamePlate.FONT_SIZE)   ## 1 px chữ 2D -> px chữ 3D
+	sp.pixel_size = label.pixel_size * k
+	sp.texture = icon
+	if sp.get_meta("txt", "") != txt:
+		sp.set_meta("txt", txt)
+		var font: Font = label.font if label.font != null else ThemeDB.fallback_font
+		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, label.font_size).x / k   ## px 2D
+		sp.offset = Vector2(-(tw * 0.5 + NamePlate.GAP + icon.get_width() * 0.5), 0.0)
+	sp.modulate = Color(1, 1, 1, label.modulate.a)
+	sp.visible = true
+
+## ---------- vòng tầm skill & dấu điểm đến trên mặt đất 3D ----------
+
+static func _make_unshaded_mat(col: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = col
+	return m
+
+static func _make_ring_mesh(inner_r: float, outer_r: float, segments: int = 24) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	for i in segments:
+		var a0 := TAU * float(i) / float(segments)
+		var a1 := TAU * float(i + 1) / float(segments)
+		var p00 := Vector3(cos(a0) * inner_r, 0.0, sin(a0) * inner_r)
+		var p01 := Vector3(cos(a0) * outer_r, 0.0, sin(a0) * outer_r)
+		var p10 := Vector3(cos(a1) * inner_r, 0.0, sin(a1) * inner_r)
+		var p11 := Vector3(cos(a1) * outer_r, 0.0, sin(a1) * outer_r)
+		verts.append_array([p00, p01, p11, p00, p11, p10])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return mesh
+
+func _build_ground_indicators() -> void:
+	_range_ring3d = MeshInstance3D.new()
+	_range_ring3d.mesh = ImmediateMesh.new()
+	_range_ring3d.material_override = _make_unshaded_mat(Color(1.0, 1.0, 1.0, 0.45))
+	_range_ring3d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_range_ring3d.visible = false
+	_dyn_root.add_child(_range_ring3d)
+
+	_move_marker3d = Node3D.new()
+	_move_marker3d.visible = false
+	var ring_mesh := _make_ring_mesh(0.82, 1.0, 24)
+	_move_outer3d = MeshInstance3D.new()
+	_move_outer3d.mesh = ring_mesh
+	_move_outer3d.material_override = _make_unshaded_mat(Color(MoveTargetMarker.COLOR, 0.9))
+	_move_outer3d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_move_marker3d.add_child(_move_outer3d)
+	_move_inner3d = MeshInstance3D.new()
+	_move_inner3d.mesh = ring_mesh
+	_move_inner3d.material_override = _make_unshaded_mat(Color(MoveTargetMarker.COLOR, 0.5))
+	_move_inner3d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_move_marker3d.add_child(_move_inner3d)
+	_dyn_root.add_child(_move_marker3d)
+
+func _rebuild_range_ring3d(radius_px: float, spacing_px: float, dot_r_px: float) -> void:
+	var im := _range_ring3d.mesh as ImmediateMesh
+	im.clear_surfaces()
+	var r := radius_px * PX
+	if r <= 0.0 or spacing_px <= 0.0:
+		return
+	var count := maxi(8, int(round(TAU * radius_px / spacing_px)))
+	var d := maxf(dot_r_px * PX * 1.4, 0.015)
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in count:
+		var a := TAU * float(i) / float(count)
+		var cx := cos(a) * r
+		var cz := sin(a) * r
+		var p0 := Vector3(cx - d, 0.0, cz - d)
+		var p1 := Vector3(cx + d, 0.0, cz - d)
+		var p2 := Vector3(cx + d, 0.0, cz + d)
+		var p3 := Vector3(cx - d, 0.0, cz + d)
+		im.surface_add_vertex(p0)
+		im.surface_add_vertex(p1)
+		im.surface_add_vertex(p2)
+		im.surface_add_vertex(p0)
+		im.surface_add_vertex(p2)
+		im.surface_add_vertex(p3)
+	im.surface_end()
+
+func _update_ground_indicators() -> void:
+	var p := get_tree().get_first_node_in_group("player") as Node2D
+	if p == null or not is_instance_valid(p):
+		_range_ring3d.visible = false
+		_move_marker3d.visible = false
+		return
+	var ri := p.get_node_or_null("RangeIndicator") as Node2D
+	if ri != null and ri.is_visible_in_tree():
+		var r := float(ri.get("radius"))
+		if r > 0.0:
+			if not is_equal_approx(_range_radius3d, r):
+				_range_radius3d = r
+				_rebuild_range_ring3d(r, float(ri.get("spacing")), float(ri.get("dot_radius")))
+			_range_ring3d.position = to3d(VltkMath.ground_of(p), 2.5)
+			_range_ring3d.visible = true
+		else:
+			_range_ring3d.visible = false
+	else:
+		_range_ring3d.visible = false
+
+	var mm: Variant = p.get("_move_marker")
+	if mm is Node2D and is_instance_valid(mm) and (mm as Node2D).visible:
+		var t := float(mm.get("_t"))
+		var r := (10.0 + 2.5 * sin(t)) * PX
+		_move_marker3d.position = to3d((mm as Node2D).global_position + Vector2(0, VltkWorld.FEET_OFFSET), 3.0)
+		_move_outer3d.scale = Vector3(r, 1.0, r)
+		_move_inner3d.scale = Vector3(r * 0.45, 1.0, r * 0.45)
+		_move_marker3d.visible = true
+	else:
+		_move_marker3d.visible = false

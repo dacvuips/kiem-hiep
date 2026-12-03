@@ -16,7 +16,8 @@ var _window_subtitle_key: String = ""
 func _init(window_title: String = "", sub: String = "", min_width := 420.0) -> void:
 	super._init(window_title, true)             ## frameless: không vẽ thanh tiêu đề mặc định, ta tự vẽ
 	custom_minimum_size.x = min_width
-	add_theme_stylebox_override("panel", GameUi.window_style())
+	remove_theme_stylebox_override("panel")
+	GameUi.style(self, GameUi.WINDOW)
 
 	var root: VBoxContainer = get_child(0) as VBoxContainer
 	if root:

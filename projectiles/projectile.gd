@@ -84,6 +84,7 @@ var _default_sprite_frames: SpriteFrames
 var _default_sprite_scale: Vector2
 
 func _ready() -> void:
+	add_to_group("fx_light")   ## trời tối: chiêu soi sáng quanh nó + đẩy sương mù (WorldAmbience / FogField)
 	area_entered.connect(_on_area_entered)
 	body_entered.connect(_on_body_entered)
 	$VisibleOnScreenNotifier2D.screen_exited.connect(_on_screen_exited)
@@ -142,6 +143,7 @@ func setup(_direction: Vector2, stone: StoneData, damage_multiplier: float = 1.0
 	_disconnect_director_signals()
 	$Sprite.flip_h = direction.x < 0.0
 	$Sprite.play("default")
+	$Sprite.visible = not GameSettings.hide_skill_fx()   ## Cài đặt "Tắt hiệu ứng skill"
 
 ## Bắn theo Gem System — dùng ResolvedSkillStats (đã tổng hợp Skill+Support+Element+Fusion Gem)
 ## thay vì StoneData thô. Giữ song song với setup() cũ để không phá code hiện có.
@@ -177,6 +179,7 @@ func setup_from_resolved(_direction: Vector2, stats: ResolvedSkillStats, target:
 	_disconnect_director_signals()
 	$Sprite.flip_h = direction.x < 0.0
 	$Sprite.play("default")
+	$Sprite.visible = not GameSettings.hide_skill_fx()   ## Cài đặt "Tắt hiệu ứng skill"
 
 ## ObjectPool tái sử dụng lại CÙNG 1 node cho lần cast tiếp theo (kể cả của skill/player khác)
 ## — nếu không gỡ hết listener cũ, 1 Skill Director đã connect traveled/hit_target ở lần

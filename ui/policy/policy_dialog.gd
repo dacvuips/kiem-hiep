@@ -76,7 +76,7 @@ func _ready() -> void:
 	_panel.offset_bottom = 666.0
 
 	var dialog_bg := StyleBoxFlat.new()
-	dialog_bg.bg_color = Color(0.04, 0.11, 0.13, 0.94)
+	dialog_bg.bg_color = Color(0.04, 0.11, 0.13, 1.0)
 	dialog_bg.border_width_left = 2
 	dialog_bg.border_width_top = 2
 	dialog_bg.border_width_right = 2

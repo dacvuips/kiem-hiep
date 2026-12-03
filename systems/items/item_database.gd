@@ -9,12 +9,13 @@ const GOLD_PATH := "res://data/items/gold_equipment.json"
 const DESC_PATH := "res://data/items/magic_desc.json"
 
 ## EQUIPDETAILTYPE gốc — đồng thời là chỉ số cột tỷ lệ rơi (nType) trong magicattrib.txt.
-enum Detail { MELEE, RANGE, ARMOR, RING, AMULET, BOOT, BELT, HELM, CUFF, PENDANT, HORSE, MASK, MANTLE }
+## 13 ẤN (equip_signet gốc, Hoàng Kim Ấn / Ngũ Hành Ấn) và 14 TRANG SỨC (equip_shipin) — chỉ có đồ hoàng kim.
+enum Detail { MELEE, RANGE, ARMOR, RING, AMULET, BOOT, BELT, HELM, CUFF, PENDANT, HORSE, MASK, MANTLE, SIGNET, SHIPIN }
 const DETAIL_NAMES := {
 	Detail.MELEE: "Vũ khí", Detail.RANGE: "Ám khí", Detail.ARMOR: "Áo", Detail.RING: "Nhẫn",
 	Detail.AMULET: "Dây chuyền", Detail.BOOT: "Giày", Detail.BELT: "Thắt lưng", Detail.HELM: "Mũ",
 	Detail.CUFF: "Bao tay", Detail.PENDANT: "Ngọc bội", Detail.HORSE: "Ngựa", Detail.MASK: "Mặt nạ",
-	Detail.MANTLE: "Phi phong",
+	Detail.MANTLE: "Phi phong", Detail.SIGNET: "Ấn", Detail.SHIPIN: "Trang sức",
 }
 ## Tên loại cụ thể của vũ khí (ParticularType gốc) — loại khác dùng tên món cấp thấp nhất làm nhãn.
 const WEAPON_PARTICULAR_NAMES := {
@@ -434,9 +435,9 @@ static func get_misc(misc_id: String) -> Dictionary:
 			"height": 1,
 			"source": "lonxon",
 		}
-		## Thuốc / đan chồng được POTION_STACK bình 1 ô (gốc potion.txt MaxStack = 0, chỉ giải độc 10 — game này nới ra).
+		## Thuốc / đan / Thổ Địa Phù (5_0_0) chồng được POTION_STACK cái 1 ô (gốc potion.txt / misc_items MaxStack = 0 — game này nới ra).
 		for rec in _misc.values():
-			if str(rec.get("source", "")) in ["potion", "songjin"]:
+			if str(rec.get("source", "")) in ["potion", "songjin", "townportal"]:
 				rec["stack"] = maxi(int(rec.get("stack", 0)), POTION_STACK)
 		## Bạch Câu Hoàn (UyThac): chồng được như thuốc.
 		for mid in UyThac.ITEMS:

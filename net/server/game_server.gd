@@ -934,6 +934,7 @@ func _on_hello(c: Conn, b: StreamPeerBuffer) -> void:
 	w.put_float(e.pos.x)
 	w.put_float(e.pos.y)
 	NetProto.put_str(w, e.name)
+	w.put_u32(int(Time.get_unix_time_from_system()))   ## giờ Unix server: WorldClock (ngày / đêm, mùa) mọi máy cùng giờ
 	_send(c, w)
 	guild.on_join(c)
 	if market:
@@ -942,6 +943,7 @@ func _on_hello(c: Conn, b: StreamPeerBuffer) -> void:
 		auction.on_join(c)
 	send_profile(c)
 	_send_event_times(c)
+	_send_world_env(c)
 	if admin_items > 0 and not take_over:
 		notice(c, "Nhận %d vật phẩm từ Quản trị viên (xem hành trang)." % admin_items)
 	if starter_items > 0 and not take_over:
@@ -2271,6 +2273,8 @@ func _heartbeat() -> void:
 		_apply_settings(st)
 	if r.has("event_overrides"):
 		_apply_event_overrides(r["event_overrides"])
+	if r.has("world_env"):
+		_apply_world_env(r["world_env"])
 	var cmd: Variant = r.get("command")
 	if cmd is Dictionary and int(cmd.get("id", 0)) > _ack_command:
 		_ack_command = int(cmd.get("id", 0))
@@ -2320,6 +2324,54 @@ func _gm_event_time(c: Conn, a: Dictionary, reset: bool) -> void:
 	var ev_name := str(SeasonalEvents.get_event(ev_id).get("name", ev_id))
 	notice(c, ("%s: về lịch mặc định." % ev_name) if reset else ("%s: GM đặt %s – %s." % [ev_name,
 		SeasonalEvents.format_date(st), SeasonalEvents.format_date(en)]))
+
+## Trời GM chỉnh (server tài khoản gửi trong heartbeat / sau khi GM đổi): áp vào WorldClock + gửi NGAY mọi người đang kết nối.
+func _apply_world_env(raw: Variant) -> bool:
+	var before := JSON.stringify(WorldClock.config())
+	WorldClock.apply_config(raw)
+	if JSON.stringify(WorldClock.config()) == before:
+		return false
+	print("Trời trong game (GM): ", WorldClock.config())
+	for c: Conn in _conns.values():
+		if c.state == ConnState.IN_WORLD:
+			_send_world_env(c)
+	return true
+
+func _send_world_env(c: Conn) -> void:
+	var w := NetProto.writer(NetProto.S_WORLD_ENV)
+	NetProto.put_str(w, JSON.stringify(WorldClock.config()))
+	_send(c, w)
+
+## GM bảng Trời & Thời tiết: {enabled, weather (-1 | 0..4), phase (-1 giữ nguyên | WorldClock.Phase)}. Lệch đồng hồ tính
+## theo giờ SERVER (mọi máy cùng mốc). Lưu ở server tài khoản (mọi tiến trình nhận qua heartbeat ~5 giây), áp ngay ở đây.
+func _gm_world_env(c: Conn, a: Dictionary) -> void:
+	if not c.is_gm:
+		notice(c, "Chỉ GM mới chỉnh được trời / thời tiết.")
+		return
+	var cur := WorldClock.config()
+	var cfg := {"enabled": bool(a.get("enabled", cur["enabled"])), "weather": clampi(int(a.get("weather", cur["weather"])), -1, WorldClock.WEATHER_COUNT - 1),
+		"shift": int(cur["shift"])}
+	var ph := int(a.get("phase", -1))
+	if a.has("shift"):   ## "Về mặc định": đồng hồ theo giờ thật
+		cfg["shift"] = posmod(int(a["shift"]), WorldClock.CYCLE_SEC)
+	if ph >= 0 and ph <= WorldClock.Phase.NIGHT:
+		cfg["shift"] = WorldClock.shift_for_phase(ph)
+	var who := c.entity.name if c.entity else str(c.character_id)
+	if account != null:
+		var r: Dictionary = await account.set_world_env(cfg, who)
+		if not r.get("ok", false):
+			notice(c, "Không lưu được trời / thời tiết: %s" % str(r.get("message", "máy chủ tài khoản lỗi")))
+			return
+		cfg = r.get("world_env", cfg)
+	_apply_world_env(cfg)
+	var cf := WorldClock.config()
+	var msg := "GM đã tắt hiệu ứng trời." if not cf["enabled"] else "GM đổi trời: %s · %s%s" % [WorldClock.phase_name(),
+		WorldClock.weather_name(), "" if int(cf["weather"]) >= 0 else " (ngẫu nhiên mỗi 4 tiếng)"]
+	for o: Conn in _conns.values():
+		if o.state == ConnState.IN_WORLD:
+			notice(o, msg)
+	if c.state != ConnState.IN_WORLD:
+		notice(c, msg)
 
 ## Thông số game từ web Admin — kẹp lại trong khoảng cho phép dù server tài khoản đã kiểm.
 func _apply_settings(st: Dictionary) -> void:
@@ -2650,6 +2702,9 @@ func _on_seasonal_event(c: Conn, text: String) -> void:
 	var g = JSON.parse_string(text)
 	if g is Dictionary and str(g.get("op", "")) in ["gm_time", "gm_reset"]:
 		_gm_event_time(c, g, str(g["op"]) == "gm_reset")
+		return
+	if g is Dictionary and str(g.get("op", "")) == "gm_world_env":
+		_gm_world_env(c, g)
 		return
 	if c.trade != null:
 		notice(c, "Đang giao dịch, không thể dùng sự kiện.")

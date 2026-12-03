@@ -69,6 +69,9 @@ func _update() -> void:
 		return
 	if target == null or not is_instance_valid(target) or _sprite == null:
 		return
+	visible = not GameSettings.hide_skill_fx()   ## Cài đặt "Tắt hiệu ứng skill": ẩn hình buff / bùa / hào quang
+	if not visible:
+		return
 
 	var anim_key: String = str(_state.get("anim", ""))
 	var anim_data: Dictionary = _anim

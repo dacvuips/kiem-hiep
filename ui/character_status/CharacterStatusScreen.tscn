@@ -1308,3 +1308,33 @@ flat = true
 autowrap_mode = 3
 clip_text = true
 script = ExtResource("99_item_slot")
+
+[node name="EquipSlot13" type="Button" parent="Aspect/Frame/Board" unique_id=1950000013]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.81146
+anchor_top = 0.78361
+anchor_right = 0.86671
+anchor_bottom = 0.87385
+focus_mode = 0
+mouse_default_cursor_shape = 2
+flat = true
+autowrap_mode = 3
+clip_text = true
+script = ExtResource("99_item_slot")
+
+[node name="EquipSlot14" type="Button" parent="Aspect/Frame/Board" unique_id=1950000014]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.87431
+anchor_top = 0.78361
+anchor_right = 0.9268
+anchor_bottom = 0.87385
+focus_mode = 0
+mouse_default_cursor_shape = 2
+flat = true
+autowrap_mode = 3
+clip_text = true
+script = ExtResource("99_item_slot")

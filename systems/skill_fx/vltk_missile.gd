@@ -67,6 +67,13 @@ var _variant_b := false       ## đang dùng bộ ảnh/âm B (MultiShow)
 var _effects: Array = []       ## [{end: nhịp kết thúc (theo _cur_life), target}] — SpecialMovieIsAllEnd / 1 hiệu ứng/mục tiêu
 var _acc := 0.0
 var _anim: Dictionary = {}
+var _ground_fx := false         ## ảnh bay là hình vẽ trên mặt đất (ground_anims.json)
+
+## Chế độ 3D: ảnh đang hiện là hình VẼ TRÊN MẶT ĐẤT và đạn đang sát đất -> đặt nằm phẳng thay vì dựng đứng.
+func is_ground_fx() -> bool:
+	return _ground_fx and _z < GROUND_FX_Z
+
+const GROUND_FX_Z := 32          ## độ cao (px) dưới mức này coi như sát đất
 
 ## Survivor Perks runtime
 var survivor_pierce_left: int = 0
@@ -154,6 +161,7 @@ func _setup(cast_ctx: VltkCastContext, skill_lv: Dictionary, m_data: Dictionary,
 	_sprite.region_enabled = true
 	var fly: Variant = _phase(Phase.FLY)
 	_anim = VltkSkillData.anim(str(fly["anim"])) if fly is Dictionary else {}
+	_ground_fx = fly is Dictionary and VltkSkillData.is_ground_anim(str(fly["anim"]))
 	if _anim.get("additive", false):
 		_sprite.material = VltkEffect.get_add_material()
 	else:
@@ -606,6 +614,9 @@ func _effects_all_ended() -> bool:
 ## KMissleRes::Draw giai đoạn bay: LoopPlay = lặp theo nhịp; không thì trải đều số frame trên thời gian sống.
 func _update_visual() -> void:
 	global_position = VltkMath.to_world(logic)
+	if GameSettings.hide_skill_fx():
+		_sprite.visible = false   ## Cài đặt "Tắt hiệu ứng skill": đạn vẫn bay / trúng đòn, chỉ không vẽ
+		return
 	var fly: Variant = _phase(Phase.FLY)
 	var cur := _cur_life - _start_life
 	var all_frames := _life - _start_life
@@ -666,6 +677,10 @@ func sprite_region_for_dir(d64: int) -> Rect2:
 	var size: Array = _anim["size"]
 	var cols := int(_anim.get("cols", 1))
 	return Rect2((index % cols) * size[0], (index / cols) * size[1], size[0], size[1])
+
+## Trời tối thì chiêu soi sáng quanh nó; sương mù bị chiêu đẩy ra (WorldAmbience / FogField đọc nhóm này).
+func _enter_tree() -> void:
+	add_to_group("fx_light")
 
 func _exit_tree() -> void:
 	active_missiles.erase(self)

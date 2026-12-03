@@ -45,10 +45,18 @@ static func make_button(sheet: String, glyph: String, tip: String, on_press: Cal
 		icon.position = Vector2((SLOT - ICON) * 0.5, (SLOT - ICON) * 0.5)
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(icon)
-		b.mouse_entered.connect(func() -> void: icon.texture = frames[mini(1, frames.size() - 1)])
-		b.mouse_exited.connect(func() -> void: icon.texture = frames[0])
-		b.button_down.connect(func() -> void: icon.texture = frames[frames.size() - 1])
-		b.button_up.connect(func() -> void: icon.texture = frames[0])
+		b.mouse_entered.connect(func() -> void:
+			if is_instance_valid(icon):
+				icon.texture = frames[mini(1, frames.size() - 1)])
+		b.mouse_exited.connect(func() -> void:
+			if is_instance_valid(icon):
+				icon.texture = frames[0])
+		b.button_down.connect(func() -> void:
+			if is_instance_valid(icon):
+				icon.texture = frames[frames.size() - 1])
+		b.button_up.connect(func() -> void:
+			if is_instance_valid(icon):
+				icon.texture = frames[0])
 
 	var badge := PanelContainer.new()
 	badge.name = "ActiveBadge"

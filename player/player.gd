@@ -160,8 +160,9 @@ func _ready() -> void:
 	## đứng yên tại đúng frame được lưu lúc chỉnh trong Editor, không bao giờ tự động chạy.
 	aura.play("default")
 	aura.visible = false
+	GameSettings.mark_player_body(avatar)   ## Cài đặt "Tắt ảnh người": ẩn hình, giữ tên + máu
 	_zoom_target = GameSettings.camera_zoom()
-	$Camera2D.zoom = Vector2.ONE * _zoom_target
+	$Camera2D.zoom = Vector2.ONE * maxf(_zoom_target, GameSettings.zoom_min())
 	## Vòng hào quang dưới chân luôn căn đúng CHÂN avatar (không phụ thuộc số đặt tay trong scene): tâm vòng = chân + 1px.
 	aura.position = avatar.position + Vector2(0, 1)
 
@@ -527,7 +528,7 @@ var view_mult := 1.0
 var skill_radius_mult := 1.0
 
 func set_camera_zoom(z: float) -> void:
-	_zoom_target = clampf(z, ZOOM_MIN, ZOOM_MAX)
+	_zoom_target = clampf(z, GameSettings.zoom_min(), ZOOM_MAX)
 	GameSettings.set_camera_zoom(_zoom_target)
 
 func get_camera_zoom() -> float:
@@ -928,7 +929,8 @@ func _physics_process(delta: float) -> void:
 	if _dead:
 		return
 	var camera_zoom: float = $Camera2D.zoom.x
-	var want_zoom := _zoom_target / maxf(view_mult, 0.1)
+	## Tắt 3D khi đang thu xa hơn mức 2D cho phép -> kẹp về mức 2D.
+	var want_zoom := maxf(_zoom_target, GameSettings.zoom_min()) / maxf(view_mult, 0.1)
 	if not is_equal_approx(camera_zoom, want_zoom):
 		$Camera2D.zoom = Vector2.ONE * lerpf(camera_zoom, want_zoom, minf(1.0, ZOOM_SMOOTHING * delta))
 	## Chế độ 3D đã xoay camera: "lên" là ra xa camera -> đổi sang hướng thế giới 2D.
@@ -1197,12 +1199,17 @@ func use_main_skill() -> void:
 		target_in_range = get_nearest_enemy(skill_range)
 
 	if target_in_range != null:
-		_clear_chase_main()
 		if is_moving_to_target():
 			stop_walking()
 		update_facing(target_in_range.global_position - global_position)
 		if skill_controller.try_cast_main(self, target_in_range):
 			play_cast()
+		_chase_main_target = target_in_range
+		_chase_main_skill = main_skill
+		_chase_keep = true
+		_chase_replan_timer = 0.35
+		_chase_elapsed_time = 0.0
+		set_target(target_in_range, false)
 		return
 
 	# Trong chế độ vượt ải / survivor: chỉ đánh quái khi quái đi vào trong vòng tầm đánh của skill
@@ -1571,8 +1578,11 @@ func _apply_abrade(kind: int) -> void:
 	SaveManager.save_profile(prof)
 
 func _on_skill_cast_for_range(skill_id: String) -> void:
-	var s := skill_controller.get_skill(skill_id)
-	if s != null and (s.vltk_attack_radius > 0 or s.vltk_attribs.has("skill_attackradius") or ("range" in s and s.range > 0)):
+	show_skill_range(skill_controller.get_skill(skill_id))
+
+func show_skill_range(s: SkillDefinition) -> void:
+	if s != null and not s.is_aura and not SectSkillController.is_self_buff(s) \
+			and (s.vltk_attack_radius > 0 or s.vltk_attribs.has("skill_attackradius") or ("range" in s and s.range > 0)):
 		_range_skill = s
 		_range_until_ms = Time.get_ticks_msec() + RANGE_SHOW_MS
 
@@ -1678,7 +1688,14 @@ func get_current_range() -> float:
 					max_r = maxf(max_r, get_skill_radius(s))
 			if max_r > 0.0:
 				return max_r
-	return get_skill_radius(skill_controller.get_main_skill() if skill_controller else null)
+	var main := skill_controller.get_main_skill() if skill_controller else null
+	if WebHudBar.enabled() and skill_controller != null:
+		if main == null or main.is_aura or SectSkillController.is_self_buff(main) or main.is_basic_attack:
+			var left := WebMouseSkills.left_skill(skill_controller)
+			if left != null and not left.is_aura and not SectSkillController.is_self_buff(left) \
+					and (not left.is_basic_attack or main == null or main.is_aura or SectSkillController.is_self_buff(main)):
+				return get_skill_radius(left)
+	return get_skill_radius(main)
 
 ## Quái gần nhất trong tầm `radius` (< 0 = tầm đòn chính). Khoảng cách theo chuẩn logic VLTK (dọc nhân đôi) nên vùng
 ## đánh là hình elip rộng ngang, đúng KNpc/NpcSet::GetDistance gốc.

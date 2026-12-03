@@ -6,7 +6,7 @@ const AuraDatabase = preload("res://systems/auras/aura_database.gd")
 ## TRUNG TÂM ĐIỀU HÀNH GAME MASTER (GM CONTROL CENTER)
 ## Giao diện trực quan tích hợp toàn diện các công cụ hỗ trợ GM quản lý thế giới, người chơi, boss, cấp phát vật phẩm.
 
-enum Tab { SELF, PLAYER, DISPENSER, ITEM_CREATOR, BOSS, POSSESS, AUDIT, AURA, EVENTS }
+enum Tab { SELF, PLAYER, DISPENSER, ITEM_CREATOR, BOSS, POSSESS, AUDIT, AURA, EVENTS, WORLD }
 const TAB_NAMES := [
 	"1. Bản Thân",
 	"2. Người Chơi",
@@ -16,7 +16,8 @@ const TAB_NAMES := [
 	"6. Chiếm Quyền",
 	"7. Nhật Ký GM",
 	"8. Hào Quang Aura",
-	"9. Sự Kiện Năm"
+	"9. Sự Kiện Năm",
+	"10. Trời & Mùa"
 ]
 
 var _current_tab: int = Tab.SELF
@@ -42,7 +43,7 @@ func _init() -> void:
 	custom_minimum_size = Vector2(960, 560)
 
 	var solid_box := WuxiaStyle.create_panel_box()
-	solid_box.bg_color = Color(0.015, 0.05, 0.06, 0.98)
+	solid_box.bg_color = Color(0.015, 0.05, 0.06, 1.0)
 	add_theme_stylebox_override("panel", solid_box)
 
 	if header_panel:
@@ -96,6 +97,9 @@ func _init() -> void:
 	bot_bar.add_child(close_btn)
 	body.add_child(bot_bar)
 
+	NetClient.world_env_changed.connect(func() -> void:
+		if _current_tab == Tab.WORLD and is_inside_tree():
+			_render_tab())
 	NetClient.event_times_changed.connect(func() -> void:
 		if _current_tab == Tab.EVENTS and is_inside_tree():
 			_render_tab())
@@ -186,6 +190,8 @@ func _render_tab() -> void:
 			_build_aura_tab()
 		Tab.EVENTS:
 			_build_events_tab()
+		Tab.WORLD:
+			_build_world_tab()
 
 # ==============================================================================
 # TAB 1: QUẢN TRỊ NGƯỜI CHƠI
@@ -1314,8 +1320,8 @@ func _build_item_creator_tab() -> void:
 	sets_sec[1].add_child(sets_grid)
 	_content_area.add_child(sets_sec[0])
 
-	# 4. Thần mã VIP, Mặt Nạ & Phi Phong
-	var vip_sec := SocialUi.info_box("🐎 Thần Mã VIP, Mặt Nạ & Phi Phong")
+	# 4. Thần mã VIP, Mặt Nạ, Phi Phong, Ấn & Trang sức
+	var vip_sec := SocialUi.info_box("🐎 Thần Mã VIP, Mặt Nạ, Phi Phong, Ấn & Trang Sức")
 	var vip_grid := GridContainer.new()
 	vip_grid.columns = 3
 	vip_grid.add_theme_constant_override("h_separation", 10)
@@ -1326,6 +1332,7 @@ func _build_item_creator_tab() -> void:
 	var btn_cd := SocialUi.small_button("🐎 Chiếu Dạ Ngọc Sư Tử (Cấp 10)")
 	var btn_mask := SocialUi.small_button("🎭 Bộ 5 Mặt Nạ Biến Hình (Test)")
 	var btn_mantle := SocialUi.small_button("🧣 Bộ 5 Phi Phong (Test)")
+	var btn_signet := SocialUi.small_button("🔱 Bộ Ấn + Trang Sức (Test)")
 
 	btn_pv.pressed.connect(func() -> void:
 		GmManager.give_horse_vip(target_p, "Phiên Vũ")
@@ -1347,8 +1354,12 @@ func _build_item_creator_tab() -> void:
 		var c := GmManager.give_mantle_set(target_p)
 		_show_toast("Đã cấp %d Phi Phong cho %s!" % [c, target_name])
 	)
+	btn_signet.pressed.connect(func() -> void:
+		var c := GmManager.give_signet_shipin_set(target_p)
+		_show_toast("Đã cấp %d món Ấn + Trang sức cho %s!" % [c, target_name])
+	)
 
-	for b in [btn_pv, btn_bt, btn_cd, btn_mask, btn_mantle]:
+	for b in [btn_pv, btn_bt, btn_cd, btn_mask, btn_mantle, btn_signet]:
 		b.custom_minimum_size = Vector2(230, 32)
 		vip_grid.add_child(b)
 	vip_sec[1].add_child(vip_grid)
@@ -1963,6 +1974,92 @@ func _gm_set_event(ev_id: String, start: int, end: int, online: bool) -> void:
 		return
 	var err := SeasonalEvents.set_override(ev_id, start, end)
 	_show_toast(err if err != "" else "Đã đặt lịch %s – %s." % [SeasonalEvents.format_date(start), SeasonalEvents.format_date(end)])
+	_render_tab()
+
+# ==============================================================================
+# TAB 10: TRỜI & MÙA — bật / tắt ngày-đêm + hiệu ứng, chọn buổi (đồng hồ nhảy tới đầu buổi rồi chạy tiếp), chọn hiệu ứng.
+# Online: gửi server (C_EVENT gm_world_env) -> lưu ở server tài khoản, server gửi NGAY S_WORLD_ENV cho mọi người đang chơi
+# (tiến trình khác — Vượt Ải, Tống Kim... — nhận qua heartbeat ~5 giây). Offline: lưu trên máy (WorldClock.LOCAL_FILE).
+# ==============================================================================
+
+func _build_world_tab() -> void:
+	var online := NetClient.is_in_world()
+	var cfg := WorldClock.config()
+	var on: bool = cfg["enabled"]
+	var head := SocialUi.info_box("🌗 Trời & Mùa")
+	var note := SocialUi.label(("ONLINE — áp ngay cho MỌI người chơi đang online, lưu trên máy chủ." if online
+		else "OFFLINE — chỉ áp trên máy này.") + "  1 ngày trong game = 4 tiếng thật, lặp lại liên tục.",
+		SocialUi.MUTED, 12)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head[1].add_child(note)
+	var left := WorldClock.seconds_to_next_cycle()
+	var w_auto := int(cfg["weather"]) < 0
+	head[1].add_child(SocialUi.label("Hiện tại: %s · %s%s" % [WorldClock.phase_name(), WorldClock.weather_name(),
+		("   (ngẫu nhiên — đổi sau %d giờ %02d phút)" % [floori(left / 3600.0), floori((left % 3600) / 60.0)]) if w_auto else "   (GM cố định)"]
+		if on else "Hiện tại: ĐANG TẮT — không tối, không hiệu ứng, không sương mù.",
+		SocialUi.LABEL_GREEN if on else SocialUi.WARN, 14))
+	_content_area.add_child(head[0])
+
+	var box := SocialUi.info_box()
+	_content_area.add_child(box[0])
+	box[1].add_child(_world_row("Chức năng", [["Bật", on, {"enabled": true}], ["Tắt", not on, {"enabled": false}]], online))
+	var ph := WorldClock.phase()
+	var phases := []
+	for p in [WorldClock.Phase.DAWN, WorldClock.Phase.DAY, WorldClock.Phase.AFTERNOON, WorldClock.Phase.NIGHT]:
+		phases.append([WorldClock.phase_name(p), on and ph == p, {"enabled": true, "phase": p}])
+	box[1].add_child(_world_row("Buổi", phases, online))
+	var hint := SocialUi.label("Chọn buổi: đồng hồ nhảy tới đầu buổi đó rồi chạy tiếp như thường — VD chọn Ban đêm thì hết đêm là bình minh, "
+		+ "ban ngày, buổi chiều rồi lại đêm. (Hiệu ứng Ngẫu nhiên có thể đổi theo vì sang chu kỳ khác.)", SocialUi.MUTED, 11)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box[1].add_child(hint)
+	var weathers := [["Ngẫu nhiên", w_auto, {"enabled": true, "weather": -1}]]
+	for w in WorldClock.WEATHER_COUNT:
+		weathers.append([WorldClock.weather_name(w), int(cfg["weather"]) == w, {"enabled": true, "weather": w}])
+	box[1].add_child(_world_row("Hiệu ứng", weathers, online))
+
+	var foot := HBoxContainer.new()
+	foot.alignment = BoxContainer.ALIGNMENT_END
+	var b_def := SocialUi.small_button("Về mặc định")
+	b_def.tooltip_text = "Bật, hiệu ứng ngẫu nhiên mỗi 4 tiếng, đồng hồ theo giờ thật."
+	b_def.disabled = on and w_auto and int(cfg["shift"]) == 0
+	b_def.pressed.connect(func() -> void: _gm_world({"enabled": true, "weather": -1, "reset": true}, online))
+	foot.add_child(b_def)
+	box[1].add_child(foot)
+
+## 1 hàng nút chọn: [nhãn, đang chọn, lệnh gửi].
+func _world_row(title: String, items: Array, online: bool) -> Control:
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 6)
+	var t := SocialUi.label(title + ":", SocialUi.LABEL_BLUE, 13)
+	t.custom_minimum_size.x = 90
+	line.add_child(t)
+	for it in items:
+		var b := GameUi.button(str(it[0]), GameUi.TAB)
+		b.custom_minimum_size = Vector2(104, 32)
+		b.add_theme_font_size_override("font_size", 12)
+		GameUi.set_active(b, bool(it[1]))
+		var cmd: Dictionary = it[2]
+		b.pressed.connect(func() -> void: _gm_world(cmd, online))
+		line.add_child(b)
+	return line
+
+## Gửi lệnh trời: {enabled?, weather?, phase?, reset?}. Online -> server (áp cho mọi người); offline -> máy này.
+func _gm_world(cmd: Dictionary, online: bool) -> void:
+	var cfg := WorldClock.config()
+	var d := {"enabled": cmd.get("enabled", cfg["enabled"]), "weather": cmd.get("weather", cfg["weather"]),
+		"phase": int(cmd.get("phase", -1))}
+	if cmd.get("reset", false):
+		d["shift"] = 0
+	if online:
+		NetClient.send_event("gm_world_env", d)   ## server trả S_WORLD_ENV + S_NOTICE cho mọi người
+		_await_event_server()
+		return
+	var shift: int = int(d.get("shift", cfg["shift"]))
+	if int(d["phase"]) >= 0:
+		shift = WorldClock.shift_for_phase(int(d["phase"]))
+	WorldClock.set_local_config({"enabled": d["enabled"], "weather": d["weather"], "shift": shift})
+	_show_toast("Đã đổi trời: %s · %s." % [WorldClock.phase_name(), WorldClock.weather_name()] if WorldClock.is_enabled()
+		else "Đã tắt hiệu ứng trời.")
 	_render_tab()
 
 ## Online: chờ server trả lời lệnh lịch GM. Có câu báo (S_NOTICE) -> hiện lên; 5 giây không có gì -> server đang chạy bản cũ

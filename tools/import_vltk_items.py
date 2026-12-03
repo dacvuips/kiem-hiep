@@ -48,7 +48,7 @@ DATA_VERSION = 3
 ## file -> EQUIPDETAILTYPE gốc (GameDataDef.h)
 EQUIP_FILES = {"meleeweapon": 0, "rangeweapon": 1, "armor": 2, "ring": 3, "amulet": 4, "boot": 5,
                "belt": 6, "helm": 7, "cuff": 8, "pendant": 9, "horse": 10}
-## Hoàng kim: chỉ lấy loại đồ game có ô đeo (0-9 + ngựa 10); mặt nạ/phi phong/ấn/trang sức chưa có ô.
+## Hoàng kim: vòng chính lấy loại 0-9 + ngựa 10; phi phong (12), ấn (13), trang sức (14) nhập riêng ở cuối danh sách.
 GOLD_MAX_DETAIL = 10
 ## Tiêu đề cột goldequip.txt bản 15 phái (tiếng Trung) -> tên cột bản cũ (tiếng Anh) mà code dùng.
 GOLD_HEADER_ALIAS = {"名称": "Name", "动画文件名": "Image", "说明文字": "Descript", "五行属性": "Series", "价格": "Price",
@@ -462,6 +462,100 @@ def build_gold_mantles(start_index: int = 0) -> list[dict]:
     return out
 
 
+## ẤN (detail 13, equip_signet / itempart_signet gốc) và TRANG SỨC (detail 14, equip_shipin) — goldequip.txt bản 15 phái.
+## Mã thuộc tính theo THỨ TỰ BẢNG CỦA CLIENT 15 PHÁI: winmm.dll (bản vá tooltip của client) chứa danh sách tên thuộc tính
+## đúng thứ tự server; neo "five_elements_enhance_v" = 246 (magicattrib_ge.txt dòng 1384 "五行强化值" mã 246). Bảng này
+## khớp các mã Phi phong đã đối chiếu tên Hán (227 trọng kích, 233-236 sinh lực/nội lực, 243 skill_enhance) — enum C++
+## bản cũ lệch 1 từ khoảng mã 190 trở đi nên KHÔNG dùng cho 2 loại này.
+JX15_ATTRIB_ANCHOR = ("five_elements_enhance_v", 246)
+## Chỉ tin bảng tới mã 247: đã đối chiếu 36 requirelevel, 97-100 4 chỉ số, 150, 166, 176, 226-227, 233-236, 243, 246-247
+## (tên món / mô tả / tên Hán). Mã >= 248 (VD Cuồng Lan 249, Xuyên Y 268, Hạ Phong 271) không có trong bảng của jx_linux_y
+## và tên trong dll không khớp mô tả món -> bỏ các món đó cho tới khi rõ.
+JX15_MAX_VERIFIED_ATTRIB = 247
+## Dòng gắn KỸ NĂNG (tự kích khi bị đánh / kỹ năng chủ động của trang sức) — game chưa có các kỹ năng này.
+SKILL_LINK_ATTRIBS = ("autoreplyskill", "allskill_v")
+
+
+def load_jx15_attrib_enum() -> dict[int, str]:
+    data = (vltk_source.CLIENT / "winmm.dll").read_bytes()
+    pos = data.find(JX15_ATTRIB_ANCHOR[0].encode() + b"\x00")
+    names = [m.group().decode() for m in re.finditer(rb"[a-z][a-z_0-9]+(?=\x00)", data[pos - 20000: pos + 4000])]
+    base = JX15_ATTRIB_ANCHOR[1] - names.index(JX15_ATTRIB_ANCHOR[0])
+    table = {base + i: n for i, n in enumerate(names)}
+    assert table[233] == "lifemax_yan_v" and table[243] == "skill_enhance" and table[247] == "five_elements_resist_v"
+    return table
+
+
+def build_gold_signets_shipins(magic_desc: dict) -> list[dict]:
+    """Hoàng Kim Ấn (Cường hóa / Nhược hóa) cấp 1-10, Ngũ Hành Ấn cấp 1-10 và các Trang sức có chỉ số rõ ràng.
+    Bỏ: dòng tên còn chữ Hán (bản trùng), "[Không thể gia hạn]" (bản trùng có hạn dùng), món trùng hẳn chỉ số, trang
+    sức chỉ có kỹ năng gắn kèm (dòng mã 139/195 trỏ kỹ năng 1021/1178.. — game chưa có các kỹ năng này) hoặc chỉ có
+    thuộc tính giữ chỗ."""
+    path = item_file("goldequip.txt")
+    rows = read_tcvn(path, (4,))
+    raw_names = [line.split(b"\t")[0].strip() for line in path.read_bytes().split(b"\n")]
+    ge_rows = read_tcvn(item_file("magicattrib_ge.txt"))[1:]
+    col = {GOLD_HEADER_ALIAS.get(h, h): i for i, h in enumerate(open_header(path))}
+    enum = load_jx15_attrib_enum()
+
+    def usable(aid: int) -> bool:
+        attrib = enum.get(aid, "")
+        return 0 < aid <= JX15_MAX_VERIFIED_ATTRIB and attrib in magic_desc and attrib not in SKILL_LINK_ATTRIBS
+
+    out, seen, family_level = [], set(), {}
+    for row, r in enumerate(rows[1:]):
+        if len(r) < 52 or to_int(r[2], -1) not in (13, 14):
+            continue
+        r = r + [""] * 80
+        detail = to_int(r[2])
+        raw = raw_names[row + 1] if row + 1 < len(raw_names) else b""
+        name = r[0].strip()
+        if not re.search(rb"[A-Za-z]", raw) or name.startswith("[") or name == "Trang sức":
+            continue
+        base, ok = [], True
+        for k in range(7):
+            aid = to_int(r[col["Magic1"] + k * 3], -1)
+            if aid > 0:
+                attrib = enum.get(aid, "")
+                ok = ok and usable(aid)
+                base.append([attrib, to_int(r[col["Magic1"] + 1 + k * 3]), to_int(r[col["Magic1"] + 2 + k * 3])])
+        magic = []
+        for k in range(1, 7):
+            idx = to_int(r[col["DefMagic%d" % k]], 0)
+            line = None
+            if 0 < idx <= len(ge_rows):
+                g = ge_rows[idx - 1] + [""] * 12
+                aid = to_int(g[4], -1)
+                attrib = enum.get(aid, "")
+                ok = ok and usable(aid)
+                line = {"attrib": attrib, "name": attrib,
+                        "range": [[to_int(g[5]), to_int(g[6])], [to_int(g[7]), to_int(g[8])], [to_int(g[9]), to_int(g[10])]]}
+            magic.append(line)
+        while magic and magic[-1] is None:
+            magic.pop()
+        if not ok or (not base and not magic):
+            continue
+        key = (name, json.dumps(base), json.dumps(magic))
+        if key in seen:
+            continue
+        seen.add(key)
+        level = to_int(r[col["Level"]])
+        if detail == 13 and name.startswith("Ngũ Hành"):
+            ## Ngũ Hành Ấn gốc ghi Cấp 10 cho cả 10 bậc — bậc thật = thứ tự dòng (giá trị 100..1000).
+            family_level[name] = family_level.get(name, 0) + 1
+            level = family_level[name]
+        if detail == 13:
+            name = "%s cấp %d" % (name.replace(" ấn", " Ấn"), level)
+        out.append({
+            "name": name, "detail": detail, "particular": to_int(r[3]), "level": level,
+            "series": to_int(r[col["Series"]], -1), "price": to_int(r[col["Price"]]), "image": r[col["Image"]].strip(),
+            "intro": clean_text(re.sub(r"<[^>]+>", " ", r[col["Descript"]]).strip()),
+            "base": base, "require": parse_requires(r, col["Require1"], enum), "menpai": -1, "magic": magic,
+            "group": 0, "need1": 1, "need2": 0, "set_id": 0, "ext": 0, "row": row,
+        })
+    return out
+
+
 def import_gold(enum: dict[int, str], vi_names: dict) -> list[dict]:
     """goldequip.txt (KItemGenerator::Gen_GoldEquipment): 6 chỉ số dòng magic (DefMagic1-6) + 2 dòng ẩn của bộ mở
     rộng (ExpandMagic1-2) trỏ vào magicattrib_ge.txt — chỉ số k = dòng dữ liệu thứ k (KTabFile dòng k+1, dòng 1 là
@@ -582,6 +676,8 @@ def import_gold(enum: dict[int, str], vi_names: dict) -> list[dict]:
             start_r += len(items)
     ## Phi phong hoàng kim: nối SAU CÙNG (sau mọi bộ tự thêm) để chỉ số mảng các món cũ không đổi.
     out.extend(build_gold_mantles())
+    ## Ấn + Trang sức: nối sau phi phong (thêm 2026-12-03) — giữ nguyên chỉ số các món trước.
+    out.extend(build_gold_signets_shipins(import_magic_desc()))
     return out
 
 

@@ -509,7 +509,7 @@ func _refresh_portrait() -> void:
 		if is_masked:
 			_disguise_label.text = "🎭 %s" % str(look.get("disguise_title", "Dịch Dung"))
 			_disguise_banner.move_to_front()
-	if _disguise_icon:
+	if is_instance_valid(_disguise_icon):
 		_disguise_icon.visible = is_masked
 		if is_masked:
 			_disguise_icon.texture = look.get("mask_icon")

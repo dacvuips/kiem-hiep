@@ -202,6 +202,7 @@ func _use_vltk_look(monster_id: int, scale_factor: float) -> void:
 	if _vltk_sprite == null:
 		_vltk_sprite = MonsterSprite.new()
 		add_child(_vltk_sprite)
+		GameSettings.mark_monster_body(_vltk_sprite)
 	_vltk_sprite.position = Vector2(0, feet_y)
 	_vltk_sprite.scale = Vector2.ONE * scale_factor
 	_vltk_sprite.set_resource(str(_vltk_data["res"]))

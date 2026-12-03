@@ -68083,9 +68083,9 @@
     "child_level": -1,
     "child_num": 1,
     "collide_event": 0,
-    "collide_skill": 0,
+    "collide_skill": 340,
     "do_hurt": 10,
-    "event_level": 1,
+    "event_level": 0,
     "fly_event": 0,
     "fly_skill": 0,
     "fly_time": 0,
@@ -68394,6 +68394,310 @@
         ],
         [
           100,
+          0,
+          0
+        ]
+      ],
+      "skill_collideevent": [
+        [
+          0,
+          0,
+          340
+        ],
+        [
+          0,
+          0,
+          340
+        ],
+        [
+          0,
+          0,
+          340
+        ],
+        [
+          0,
+          0,
+          340
+        ],
+        [
+          0,
+          0,
+          340
+        ],
+        [
+          0,
+          0,
+          340
+        ],
+        [
+          0,
+          0,
+          340
+        ],
+        [
+          0,
+          0,
+          340
+        ],
+        [
+          0,
+          0,
+          340
+        ],
+        [
+          1,
+          0,
+          340
+        ],
+        [
+          1,
+          0,
+          340
+        ],
+        [
+          1,
+          0,
+          340
+        ],
+        [
+          1,
+          0,
+          340
+        ],
+        [
+          1,
+          0,
+          340
+        ],
+        [
+          1,
+          0,
+          340
+        ],
+        [
+          1,
+          0,
+          340
+        ],
+        [
+          1,
+          0,
+          340
+        ],
+        [
+          1,
+          0,
+          340
+        ],
+        [
+          1,
+          0,
+          340
+        ],
+        [
+          1,
+          0,
+          340
+        ],
+        [
+          1,
+          0,
+          340
+        ],
+        [
+          1,
+          0,
+          340
+        ],
+        [
+          1,
+          0,
+          340
+        ],
+        [
+          1,
+          0,
+          340
+        ],
+        [
+          1,
+          0,
+          340
+        ],
+        [
+          1,
+          0,
+          340
+        ],
+        [
+          1,
+          0,
+          340
+        ],
+        [
+          1,
+          0,
+          340
+        ],
+        [
+          1,
+          0,
+          340
+        ],
+        [
+          1,
+          0,
+          340
+        ]
+      ],
+      "skill_eventskilllevel": [
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          2,
+          0,
+          0
+        ],
+        [
+          3,
+          0,
+          0
+        ],
+        [
+          4,
+          0,
+          0
+        ],
+        [
+          5,
+          0,
+          0
+        ],
+        [
+          6,
+          0,
+          0
+        ],
+        [
+          7,
+          0,
+          0
+        ],
+        [
+          8,
+          0,
+          0
+        ],
+        [
+          9,
+          0,
+          0
+        ],
+        [
+          10,
+          0,
+          0
+        ],
+        [
+          11,
+          0,
+          0
+        ],
+        [
+          12,
+          0,
+          0
+        ],
+        [
+          13,
+          0,
+          0
+        ],
+        [
+          14,
+          0,
+          0
+        ],
+        [
+          15,
+          0,
+          0
+        ],
+        [
+          16,
+          0,
+          0
+        ],
+        [
+          17,
+          0,
+          0
+        ],
+        [
+          18,
+          0,
+          0
+        ],
+        [
+          19,
+          0,
+          0
+        ],
+        [
+          20,
+          0,
+          0
+        ],
+        [
+          21,
+          0,
+          0
+        ],
+        [
+          22,
+          0,
+          0
+        ],
+        [
+          23,
+          0,
+          0
+        ],
+        [
+          24,
+          0,
+          0
+        ],
+        [
+          25,
+          0,
+          0
+        ],
+        [
+          26,
+          0,
+          0
+        ],
+        [
+          27,
+          0,
+          0
+        ],
+        [
+          28,
+          0,
+          0
+        ],
+        [
+          29,
+          0,
+          0
+        ],
+        [
+          30,
           0,
           0
         ]
@@ -176969,6 +177273,50 @@
     "vanish_skill": 0,
     "wait": 0
   },
+  "1991": {
+    "attack_radius": 0,
+    "aura": 0,
+    "base": 0,
+    "by_missle": 0,
+    "char_anim": 9,
+    "child": 0,
+    "child_level": -1,
+    "child_num": 0,
+    "collide_event": 0,
+    "collide_skill": 0,
+    "do_hurt": 0,
+    "event_level": 0,
+    "fly_event": 0,
+    "fly_skill": 0,
+    "fly_time": 0,
+    "form": 7,
+    "gen_data": 0,
+    "gen_style": 0,
+    "heel": 0,
+    "levels": {},
+    "max_shadow": 0,
+    "melee": 0,
+    "name": "Trung Vũ Lưu Phong BUFF",
+    "need_shadow": 0,
+    "param1": 0,
+    "param2": 0,
+    "physical": 0,
+    "precast": "tien_giai_hoa",
+    "series": 3,
+    "start_event": 0,
+    "start_skill": 0,
+    "state": 0,
+    "stop_when_move": 0,
+    "style": 0,
+    "target_ally": 0,
+    "target_enemy": 0,
+    "target_self": 1,
+    "time_per_cast": 0,
+    "use_ar": 0,
+    "vanish_event": 0,
+    "vanish_skill": 0,
+    "wait": 0
+  },
   "2": {
     "attack_radius": 320,
     "aura": 0,
@@ -284568,49 +284916,5 @@
     "vanish_event": 0,
     "vanish_skill": 0,
     "wait": 5
-  },
-  "1991": {
-    "attack_radius": 0,
-    "aura": 0,
-    "base": 0,
-    "by_missle": 0,
-    "char_anim": 9,
-    "child": 0,
-    "child_level": -1,
-    "child_num": 0,
-    "collide_event": 0,
-    "collide_skill": 0,
-    "do_hurt": 0,
-    "event_level": 0,
-    "fly_event": 0,
-    "fly_skill": 0,
-    "fly_time": 0,
-    "form": 7,
-    "gen_data": 0,
-    "gen_style": 0,
-    "heel": 0,
-    "levels": {},
-    "max_shadow": 0,
-    "melee": 0,
-    "name": "Trung Vũ Lưu Phong BUFF",
-    "need_shadow": 0,
-    "param1": 0,
-    "param2": 0,
-    "physical": 0,
-    "precast": "tien_giai_hoa",
-    "series": 3,
-    "start_event": 0,
-    "start_skill": 0,
-    "state": 0,
-    "stop_when_move": 0,
-    "style": 0,
-    "target_ally": 0,
-    "target_enemy": 0,
-    "target_self": 1,
-    "time_per_cast": 0,
-    "use_ar": 0,
-    "vanish_event": 0,
-    "vanish_skill": 0,
-    "wait": 0
   }
 }

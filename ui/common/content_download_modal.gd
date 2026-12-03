@@ -50,7 +50,7 @@ func _build_ui() -> void:
 	
 	# StyleBox khung hoàng kim wuxia
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.08, 0.06, 0.04, 0.96)
+	sb.bg_color = Color(0.08, 0.06, 0.04, 1.0)
 	sb.border_color = Color(0.85, 0.70, 0.35, 0.75)
 	sb.border_width_left = 2
 	sb.border_width_top = 2

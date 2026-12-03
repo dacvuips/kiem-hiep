@@ -21,6 +21,8 @@ const SLOT_RECTS := {
 	Equipment.Part.AMULET: Rect2(292.0, 95.0, 109.0, 63.0),   # SlotRight1
 	Equipment.Part.WEAPON: Rect2(292.0, 165.0, 109.0, 221.0), # SlotRight2
 	Equipment.Part.FOOT: Rect2(292.0, 398.0, 109.0, 109.0),   # SlotRight3
+	Equipment.Part.SIGNET: Rect2(274.0, 516.0, 54.0, 61.0),   # SlotRight4 (Ấn)
+	Equipment.Part.SHIPIN: Rect2(335.0, 516.0, 65.0, 61.0),   # SlotRight5 (Trang sức)
 }
 
 const LOADING_TIMEOUT := 5.0

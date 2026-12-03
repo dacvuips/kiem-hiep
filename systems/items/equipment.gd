@@ -4,12 +4,14 @@ class_name Equipment
 ## (chỉ nhận dữ liệu thuần: {ô: ItemInstance} + ngũ hành nhân vật). Kết quả đi vào CombatantStats.build()
 ## qua CombatantBuild — không cộng chỉ số ở nơi nào khác.
 
-## Ô trang bị (ITEM_PART gốc) — 10 ô chính + ngựa.
-enum Part { HEAD, BODY, BELT, WEAPON, FOOT, CUFF, AMULET, RING1, RING2, PENDANT, HORSE, MASK, MANTLE }
+## Ô trang bị (ITEM_PART gốc) — 10 ô chính + ngựa, mặt nạ, phi phong, ấn (itempart_signet), trang sức (itempart_shipin).
+## Chỉ thêm ô MỚI vào CUỐI: save lưu đồ đang mặc theo số ô.
+enum Part { HEAD, BODY, BELT, WEAPON, FOOT, CUFF, AMULET, RING1, RING2, PENDANT, HORSE, MASK, MANTLE, SIGNET, SHIPIN }
 const PART_NAMES := {
 	Part.HEAD: "Mũ", Part.BODY: "Áo", Part.BELT: "Thắt lưng", Part.WEAPON: "Vũ khí", Part.FOOT: "Giày",
 	Part.CUFF: "Bao tay", Part.AMULET: "Dây chuyền", Part.RING1: "Nhẫn 1", Part.RING2: "Nhẫn 2",
 	Part.PENDANT: "Ngọc bội", Part.HORSE: "Ngựa", Part.MASK: "Mặt nạ", Part.MANTLE: "Phi phong",
+	Part.SIGNET: "Ấn", Part.SHIPIN: "Trang sức",
 }
 
 ## Ô đeo theo loại đồ (nhẫn có 2 ô).
@@ -22,6 +24,8 @@ const DETAIL_TO_PARTS := {
 	ItemDatabase.Detail.HORSE: [Part.HORSE],
 	ItemDatabase.Detail.MASK: [Part.MASK],
 	ItemDatabase.Detail.MANTLE: [Part.MANTLE],
+	ItemDatabase.Detail.SIGNET: [Part.SIGNET],
+	ItemDatabase.Detail.SHIPIN: [Part.SHIPIN],
 }
 
 ## Số dòng ẩn tối đa (MAX_ITEM_MAGICATTRIB / 2 gốc, trừ đi dòng chẵn — thực tế 3 dòng ẩn).
@@ -34,7 +38,7 @@ const ACTIVATED_BY := {
 	Part.FOOT: [Part.WEAPON, Part.HEAD], Part.CUFF: [Part.FOOT, Part.RING1],
 	Part.AMULET: [Part.BELT, Part.RING2], Part.RING1: [Part.WEAPON, Part.HEAD],
 	Part.RING2: [Part.CUFF, Part.PENDANT], Part.PENDANT: [Part.FOOT, Part.RING1],
-	Part.HORSE: [], Part.MASK: [], Part.MANTLE: [],
+	Part.HORSE: [], Part.MASK: [], Part.MANTLE: [], Part.SIGNET: [], Part.SHIPIN: [],
 }
 
 ## g_nAccrueSeries gốc (KMath.cpp): Kim sinh Thủy, Mộc sinh Hỏa, Thủy sinh Mộc, Hỏa sinh Thổ, Thổ sinh Kim.

@@ -136,6 +136,10 @@ func _ready() -> void:
 
 	if player:
 
+		var damage_flash := DamageFlashOverlay.new()
+		add_child(damage_flash)
+		damage_flash.setup(player)
+
 		skill_bar_ui.setup(player)
 
 		status_hud.setup(player)
@@ -2267,84 +2271,41 @@ func _on_exit_button_pressed() -> void:
 
 	add_child(overlay)
 
-	var dim := ColorRect.new()
-
-	dim.color = Color(0, 0, 0, 0.55)
-
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-
+	var dim := GameUi.dim_rect()
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
-
 	overlay.add_child(dim)
 
 	var center := CenterContainer.new()
-
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-
 	dim.add_child(center)
 
-	_exit_confirm = PanelContainer.new()
-
-	var style := StyleBoxFlat.new()
-
-	style.bg_color = Color(0.08, 0.06, 0.04, 0.96)
-
-	style.border_color = Color(0.83, 0.68, 0.21)
-
-	style.set_border_width_all(2)
-
-	style.set_corner_radius_all(8)
-
-	style.set_content_margin_all(20)
-
-	_exit_confirm.add_theme_stylebox_override("panel", style)
-
+	_exit_confirm = GameUi.panel(GameUi.WINDOW)
+	_exit_confirm.custom_minimum_size = Vector2(440, 140)
 	center.add_child(_exit_confirm)
 
 	var vbox := VBoxContainer.new()
-
-	vbox.add_theme_constant_override("separation", 16)
-
+	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_theme_constant_override("separation", 20)
 	_exit_confirm.add_child(vbox)
 
-	var message := Label.new()
-
-	if AccountApi.is_gm():
-
-		message.text = "Bạn có chắc muốn thoát trận?\n(GM) Toàn bộ tiến trình sẽ được lưu lại."
-
-	else:
-
-		message.text = "Bạn có chắc muốn thoát trận?\nTiến trình trận sẽ không được lưu — nhân vật trở về trạng thái trước khi vào."
-
-	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-
-	message.add_theme_color_override("font_color", Color(0.9, 0.88, 0.8))
-
+	var message := GameUi.label("Bạn có chắc chắn muốn thoát trận", GameUi.TEXT, 18, HORIZONTAL_ALIGNMENT_CENTER)
 	vbox.add_child(message)
 
 	var button_row := HBoxContainer.new()
-
 	button_row.alignment = BoxContainer.ALIGNMENT_CENTER
-
-	button_row.add_theme_constant_override("separation", 12)
-
+	button_row.add_theme_constant_override("separation", 16)
 	vbox.add_child(button_row)
 
-	var confirm_button := Button.new()
-
-	confirm_button.text = "Thoát"
-
+	var confirm_button := GameUi.button("Thoát", GameUi.PRIMARY)
+	confirm_button.custom_minimum_size = Vector2(120, GameUi.PRIMARY_HEIGHT)
+	confirm_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	confirm_button.pressed.connect(_on_exit_confirmed)
-
 	button_row.add_child(confirm_button)
 
-	var cancel_button := Button.new()
-
-	cancel_button.text = "Hủy"
-
+	var cancel_button := GameUi.button("Hủy", GameUi.BUTTON)
+	cancel_button.custom_minimum_size = Vector2(120, GameUi.PRIMARY_HEIGHT)
+	cancel_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	cancel_button.pressed.connect(_on_exit_cancelled.bind(overlay))
-
 	button_row.add_child(cancel_button)
 
 func _on_exit_confirmed() -> void:
@@ -2354,6 +2315,11 @@ func _on_exit_confirmed() -> void:
 	if tree != null:
 
 		tree.paused = false
+	## Chiến trường Tống Kim: rời qua BattleClient (ngắt server chiến trường rồi về Hub) — thay nút "Rời trận" cũ.
+	var battle: Node = tree.get_first_node_in_group("battle_client") if tree != null else null
+	if battle != null and battle.has_method("leave_now"):
+		battle.leave_now()
+		return
 
 	var pubg_cls = load("res://systems/pubg/pubg_manager.gd")
 	if pubg_cls and pubg_cls.is_active:

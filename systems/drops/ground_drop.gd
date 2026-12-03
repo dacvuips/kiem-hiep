@@ -279,26 +279,25 @@ func _notice(player: Node, text: String) -> void:
 
 const GROUND_DRAW_SCALE := 0.85
 
-func _draw_sheet_frame(sheet: Texture2D, frames: int, frame: int, lift: float, max_dim: float = 0.0) -> void:
+## Khung hình đang vẽ (dùng chung cho 2D _draw và 3D World3DView): {"tex", "src": vùng cắt, "dst": chữ nhật vẽ
+## (toạ độ node, gốc = chỗ rơi)} — rỗng = không có ảnh (vẽ hình tròn / ô màu dự phòng).
+func _sheet_frame(sheet: Texture2D, frames: int, frame: int, lift: float, max_dim: float = 0.0) -> Dictionary:
 	var fw := sheet.get_width() / float(maxi(frames, 1))
 	var fh := float(sheet.get_height())
 	var s := GROUND_DRAW_SCALE
 	if max_dim > 0.0:
 		s = minf(s, minf(max_dim / maxf(fw, 1.0), max_dim / maxf(fh, 1.0)))
 	var dst_size := Vector2(fw * s, fh * s)
-	draw_texture_rect_region(
-		sheet,
-		Rect2(Vector2(-dst_size.x * 0.5, -dst_size.y + 3.0 + lift), dst_size),
-		Rect2(Vector2(frame * fw, 0.0), Vector2(fw, fh))
-	)
+	return {"tex": sheet, "src": Rect2(Vector2(frame * fw, 0.0), Vector2(fw, fh)),
+		"dst": Rect2(Vector2(-dst_size.x * 0.5, -dst_size.y + 3.0 + lift), dst_size)}
 
-func _draw() -> void:
-	if _time > LIFETIME - BLINK_TIME and int(_time * 4.0) % 2 == 0:
-		return
+func _icon_frame(lift: float) -> Dictionary:
+	var s := minf(24.0 / _icon.get_width(), 24.0 / _icon.get_height())
+	return {"tex": _icon, "src": Rect2(Vector2.ZERO, _icon.get_size()),
+		"dst": Rect2(Vector2(-_icon.get_width() * s * 0.5, -_icon.get_height() * s - 3 + lift), _icon.get_size() * s)}
+
+func ground_frame() -> Dictionary:
 	var lift := 0.0   ## nằm yên trên đất, không bay lơ lửng
-	if _hover:
-		draw_arc(Vector2(0, -10 + lift), 14.0, 0.0, TAU, 24, Color(1, 1, 1, 0.8), 1.5)
-	draw_circle(Vector2(0, 0), 5.0, Color(0, 0, 0, 0.25))
 	if amount > 0:
 		var tier := money_tier_for_amount(amount)
 		var fall_info: Array = MONEY_FALL_META.get(tier, [13, 1000.0 / 73.0])
@@ -310,14 +309,11 @@ func _draw() -> void:
 		if sheet != null:
 			var frames := fall_frames if fall_sheet != null else MONEY_FRAMES
 			var frame := clampi(int(_time * fall_fps), 0, frames - 1) if fall_sheet != null else (int(_time * MONEY_FPS) % frames)
-			_draw_sheet_frame(sheet, frames, frame, lift)
-		else:
-			draw_circle(Vector2(0, -8 + lift), 6.0, Color(0.35, 0.22, 0.02))
-			draw_circle(Vector2(0, -8 + lift), 4.5, _color)
-			draw_circle(Vector2(-1.2, -9.5 + lift), 1.5, Color(1, 1, 0.8, 0.85))
-	elif item != null and item.misc_id in ["6_1_206", "6_1_213", "6_1_196"] and _get_scroll_sheet() != null:
-		_draw_sheet_frame(_get_scroll_sheet(), SCROLL_FRAMES, int(_time * SCROLL_FPS) % SCROLL_FRAMES, lift, 36.0)
-	elif item != null and not _ground_info.is_empty():
+			return _sheet_frame(sheet, frames, frame, lift)
+		return {}
+	if item != null and item.misc_id in ["6_1_206", "6_1_213", "6_1_196"] and _get_scroll_sheet() != null:
+		return _sheet_frame(_get_scroll_sheet(), SCROLL_FRAMES, int(_time * SCROLL_FPS) % SCROLL_FRAMES, lift, 36.0)
+	if item != null and not _ground_info.is_empty():
 		var fall_frames := int(_ground_info.get("fall_frames", 0))
 		var fall_fps := float(_ground_info.get("fall_fps", 15.0))
 		var fall_stem := str(_ground_info.get("fall", ""))
@@ -327,15 +323,38 @@ func _draw() -> void:
 			var frames := fall_frames if use_fall else maxi(int(_ground_info.get("frames", 1)), 1)
 			var fps := fall_fps if use_fall else float(_ground_info.get("fps", 8.0))
 			var frame := clampi(int(_time * fps), 0, frames - 1) if use_fall else (int(_time * fps) % frames)
-			_draw_sheet_frame(sheet, frames, frame, lift, 44.0 if not use_fall else 0.0)
-		elif _icon != null:
-			var s := minf(24.0 / _icon.get_width(), 24.0 / _icon.get_height())
-			draw_texture_rect(_icon, Rect2(Vector2(-_icon.get_width() * s * 0.5, -_icon.get_height() * s - 3 + lift), _icon.get_size() * s), false)
-		else:
-			draw_rect(Rect2(-7, -18 + lift, 14, 14), _color)
-	elif _icon != null:
-		var s := minf(24.0 / _icon.get_width(), 24.0 / _icon.get_height())
-		draw_texture_rect(_icon, Rect2(Vector2(-_icon.get_width() * s * 0.5, -_icon.get_height() * s - 3 + lift), _icon.get_size() * s), false)
+			return _sheet_frame(sheet, frames, frame, lift, 44.0 if not use_fall else 0.0)
+	if _icon != null:
+		return _icon_frame(lift)
+	return {}
+
+## Đang chớp tắt (sắp biến mất) -> lúc này không vẽ.
+func blink_hidden() -> bool:
+	return _time > LIFETIME - BLINK_TIME and int(_time * 4.0) % 2 == 0
+
+func label_text() -> String:
+	return _label
+
+func label_color() -> Color:
+	return _color
+
+func is_hovered() -> bool:
+	return _hover
+
+func _draw() -> void:
+	if blink_hidden():
+		return
+	var lift := 0.0
+	if _hover:
+		draw_arc(Vector2(0, -10 + lift), 14.0, 0.0, TAU, 24, Color(1, 1, 1, 0.8), 1.5)
+	draw_circle(Vector2(0, 0), 5.0, Color(0, 0, 0, 0.25))
+	var fr := ground_frame()
+	if not fr.is_empty():
+		draw_texture_rect_region(fr["tex"], fr["dst"], fr["src"])
+	elif amount > 0:
+		draw_circle(Vector2(0, -8 + lift), 6.0, Color(0.35, 0.22, 0.02))
+		draw_circle(Vector2(0, -8 + lift), 4.5, _color)
+		draw_circle(Vector2(-1.2, -9.5 + lift), 1.5, Color(1, 1, 0.8, 0.85))
 	else:
 		draw_rect(Rect2(-7, -18 + lift, 14, 14), _color)
 	var font := ThemeDB.fallback_font

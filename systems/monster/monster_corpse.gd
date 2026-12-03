@@ -29,6 +29,7 @@ static func spawn(parent: Node, monster_id: int, dir64: int, world_pos: Vector2,
 		node = MonsterCorpse.new()
 		node._sprite = MonsterSprite.new()
 		node.add_child(node._sprite)
+		GameSettings.mark_monster_body(node._sprite)
 
 	node.position = world_pos
 	node.scale = Vector2.ONE * scale_factor

@@ -187,6 +187,10 @@ static func apply(s: CombatantStats, attrib_name: String, v: Vector3i) -> bool:
 			s.ignore_defense_p += v.x
 		"anti_lightingres_yan_p", "anti_lightingres_p":
 			s.ignore_lighting_res_p += v.x
+		"anti_fireres_yan_p":
+			s.ignore_fire_res_p += v.x
+		"enhance_714_auto":
+			s.enhance_hon_thien_p += v.x
 		"enhance_717_auto":
 			s.enhance_luong_nghi_p += v.x
 		"staticmagicshield_p":

@@ -36,7 +36,7 @@ func _ready() -> void:
 	# Khung Popup trung tâm
 	_panel = PanelContainer.new()
 	var panel_sb := StyleBoxFlat.new()
-	panel_sb.bg_color = Color(0.06, 0.08, 0.09, 0.98)
+	panel_sb.bg_color = Color(0.06, 0.08, 0.09, 1.0)
 	panel_sb.border_width_left = 2
 	panel_sb.border_width_top = 2
 	panel_sb.border_width_right = 2

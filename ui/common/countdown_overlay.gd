@@ -139,13 +139,26 @@ func _execute_sequence() -> void:
 	# Bước 4: GO!
 	await _play_go_step()
 
+func _exit_tree() -> void:
+	_is_running = false
+	if _current_tween and _current_tween.is_valid():
+		_current_tween.kill()
+	if _glow_tween and _glow_tween.is_valid():
+		_glow_tween.kill()
+
 func _play_step(step: int, size: Vector2) -> void:
+	if not _is_running or not is_instance_valid(self) or not is_inside_tree():
+		return
+	if not is_instance_valid(_tex_rect) or not is_instance_valid(_glow_rect):
+		return
 	_current_step = step
 	step_changed.emit(step)
 
 	var tex: Texture2D = _textures.get(step)
 	if tex == null:
-		await get_tree().create_timer(1.0).timeout
+		var tree := get_tree()
+		if tree != null:
+			await tree.create_timer(1.0).timeout
 		return
 
 	_center_rect(_tex_rect, size)
@@ -190,9 +203,15 @@ func _play_step(step: int, size: Vector2) -> void:
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_glow_tween.tween_property(_glow_rect, "modulate:a", 0.0, 0.35)
 
-	await get_tree().create_timer(1.0).timeout
+	var tree := get_tree()
+	if tree != null:
+		await tree.create_timer(1.0).timeout
 
 func _play_go_step() -> void:
+	if not _is_running or not is_instance_valid(self) or not is_inside_tree():
+		return
+	if not is_instance_valid(_tex_rect) or not is_instance_valid(_glow_rect):
+		return
 	_current_step = 4
 	step_changed.emit(4)
 

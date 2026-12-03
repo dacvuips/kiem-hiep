@@ -81,6 +81,12 @@ func set_event_override(event_id: String, start: int, end: int, by: String) -> D
 	return await _call(HTTPClient.METHOD_POST, "/internal/game/event-override",
 		{"event_id": event_id, "start": start, "end": end, "by": by})
 
+## Trời GM chỉnh {enabled, weather, shift} — lưu ở server tài khoản để MỌI tiến trình game nhận qua heartbeat.
+## Trả {ok, world_env: {enabled, weather, shift}}.
+func set_world_env(cfg: Dictionary, by: String) -> Dictionary:
+	return await _call(HTTPClient.METHOD_POST, "/internal/game/world-env",
+		{"enabled": cfg["enabled"], "weather": cfg["weather"], "shift": cfg["shift"], "by": by})
+
 func _call(method: HTTPClient.Method, path: String, body: Dictionary) -> Dictionary:
 	var http := HTTPRequest.new()
 	http.timeout = 10.0

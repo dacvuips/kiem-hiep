@@ -33,6 +33,7 @@ func _run(pe: PotionEffect, n: int) -> void:
 func _bag_stack_tests() -> void:
 	check("Kim Sáng Dược chồng 50", ItemDatabase.max_stack("1_0_0_1") == 50)
 	check("Thuốc Tống Kim chồng 50", ItemDatabase.max_stack("6_155") == 50)
+	check("Thổ Địa Phù chồng 50", ItemDatabase.max_stack("5_0_0") == 50)
 	check("Trang bị không chồng", ItemDatabase.max_stack("") == 1)
 	var p := PlayerProfile.new()
 	p.gold = 10_000_000

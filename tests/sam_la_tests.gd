@@ -165,6 +165,26 @@ func test_vo_hinh_doc_and_buff_not_trigger() -> void:
 			break
 	check("Chiêu tấn công thực sự (Âm Phong Thực Cốt) -> CÓ nổ skill 180", triggered)
 
+	# 5. Hình Tiêu Cốt Lập 1066 (150, chỉ có độc sát) -> CÓ nổ skill 180 (CalcDamage damage_poison gốc gọi AttackSkill)
+	ctl._auto_attack_cooldowns[SAM_LA] = 0.0
+	triggered = false
+	for i in 100:
+		ctl.trigger_auto_attack_skills(me, enemy, {"id": 1066, "child": 100328, "has_damage": true})
+		if float(ctl._auto_attack_cooldowns.get(SAM_LA, 0.0)) > 0.0:
+			triggered = true
+			break
+	check("Hình Tiêu Cốt Lập (độc sát) -> CÓ nổ skill 180", triggered)
+
+	# 6. Bách Độc Xuyên Tâm 384 (vật lý + độc sát) -> CÓ nổ skill 180
+	ctl._auto_attack_cooldowns[SAM_LA] = 0.0
+	triggered = false
+	for i in 100:
+		ctl.trigger_auto_attack_skills(me, enemy, {"id": 384, "has_damage": true})
+		if float(ctl._auto_attack_cooldowns.get(SAM_LA, 0.0)) > 0.0:
+			triggered = true
+			break
+	check("Bách Độc Xuyên Tâm (vật lý + độc) -> CÓ nổ skill 180", triggered)
+
 	me.queue_free()
 	enemy.queue_free()
 	await get_tree().process_frame

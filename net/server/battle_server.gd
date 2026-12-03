@@ -95,6 +95,7 @@ var _marshal_stage := 0            ## 0 chưa ra, 1 đã ra phe đầu, 2 đã r
 ## Phe đã hạ Nguyên Soái phe kia trước ("song" / "jin"), "both" = cả 2 Nguyên Soái đều bị hạ, "" = chưa.
 var marshal_death := ""
 var _trap_at := {}                 ## character_id -> lần qua cổng / bị cổng từ chối gần nhất
+var _kill_feed: Array[Dictionary] = []
 var _state_acc := 0.0
 var _report_acc := REPORT_EVERY
 
@@ -204,7 +205,7 @@ func _next_phase() -> void:
 			for c in gs.in_world_conns():
 				var m: Dictionary = members.get(c.character_id, {})
 				_send(c, {"op": "result", "winner": winner, "song_points": points["song"], "jin_points": points["jin"],
-					"me": _me(m), "reward": rewards.get(c.character_id, {})})
+					"me": _me(m), "reward": rewards.get(c.character_id, {}), "top": _top_leaderboard()})
 		"ended":
 			for c in gs.in_world_conns():
 				gs.kick(c, "battle_end", "Trận Tống Kim đã kết thúc")
@@ -213,6 +214,7 @@ func _next_phase() -> void:
 			points = {"song": 0, "jin": 0}
 			winner = ""
 			members.clear()
+			_kill_feed.clear()
 			_draw_areas()
 			_protect_until.clear()
 			_clear_marshals()
@@ -314,6 +316,7 @@ func on_monster_killed(m: ServerMonster, killer) -> void:
 		gain += floori(bonus_rate(side) * MARSHAL_POINTS)
 	k["points"] = int(k["points"]) + gain
 	points[side] = int(points[side]) + gain
+	_push_kill_feed(killer.entity.name, side, "Nguyên Soái " + SIDE_NAMES[m.battle_side], m.battle_side, gain)
 	_broadcast_notice("%s phe %s đã hạ Nguyên Soái phe %s (+%d điểm)!" % [killer.entity.name, SIDE_NAMES[side], SIDE_NAMES[m.battle_side], gain])
 
 # ---------------------------------------------------------------- thưởng cuối trận
@@ -418,7 +421,7 @@ func _join(c, side: String) -> void:
 	if mine - other >= BALANCE:
 		_reject(c, "Hiện tại binh lực phe ta là %d người, địch phương là %d người, cách biệt %d người. Quân lực phe ta đã dư sức, tráng sĩ hãy vào phe %s hoặc đợi trận sau." % [mine, other, mine - other, SIDE_NAMES[_other(side)]])
 		return
-	members[cid] = {"side": side, "name": c.entity.name, "points": 0, "kills": 0, "deaths": 0, "streak": 0}
+	members[cid] = {"side": side, "name": c.entity.name, "points": 0, "kills": 0, "deaths": 0, "streak": 0, "max_streak": 0}
 	_arrived.erase(cid)
 	_place_home(c)
 	gs.refresh_camp(c)
@@ -491,11 +494,13 @@ func on_died(c) -> void:
 	var gain := KILL_POINTS
 	k["kills"] = int(k["kills"]) + 1
 	k["streak"] = int(k["streak"]) + 1
+	k["max_streak"] = maxi(int(k.get("max_streak", 0)), int(k["streak"]))
 	if int(k["streak"]) % STREAK_EVERY == 0:
 		gain += STREAK_POINTS
 		gs.notice(killer, "Liên trảm %d người! Thêm %d điểm." % [int(k["streak"]), STREAK_POINTS])
 	k["points"] = int(k["points"]) + gain
 	points[k["side"]] = int(points[k["side"]]) + gain
+	_push_kill_feed(killer.entity.name, str(k["side"]), c.entity.name, str(victim["side"]), gain)
 	gs.notice(killer, "Bạn đã hạ %s (+%d điểm)." % [c.entity.name, gain])
 	gs.notice(c, "Bạn bị %s hạ." % killer.entity.name)
 
@@ -510,13 +515,64 @@ func on_revive(c) -> bool:
 
 # ---------------------------------------------------------------- gửi trạng thái
 
+func _push_kill_feed(killer: String, k_side: String, victim: String, v_side: String, gain: int) -> void:
+	_kill_feed.append({"killer": killer, "k_side": k_side, "victim": victim, "v_side": v_side, "points": gain})
+	if _kill_feed.size() > 5:
+		_kill_feed.pop_front()
+
+func _marshals_info() -> Dictionary:
+	var out := {"song": -1, "jin": -1, "next_in": 0}
+	for s in SIDES:
+		if marshals.has(s):
+			var m = marshals[s]
+			if is_instance_valid(m) and m.cur_hp > 0.0:
+				out[s] = clampi(roundi(100.0 * m.cur_hp / maxf(1.0, m.max_hp)), 1, 100)
+			else:
+				out[s] = 0
+	if phase == "fight":
+		var elapsed := fight_seconds - phase_left
+		if _marshal_stage == 0:
+			out["next_in"] = ceili(maxf(0.0, fight_seconds * MARSHAL_FIRST - elapsed))
+		elif _marshal_stage == 1:
+			out["next_in"] = ceili(maxf(0.0, fight_seconds * MARSHAL_SECOND - elapsed))
+	return out
+
+func _top_leaderboard(limit := 10) -> Array[Dictionary]:
+	var rows: Array = members.values().duplicate()
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var pa := int(a.get("points", 0))
+		var pb := int(b.get("points", 0))
+		if pa != pb:
+			return pa > pb
+		var ka := int(a.get("kills", 0))
+		var kb := int(b.get("kills", 0))
+		if ka != kb:
+			return ka > kb
+		return int(a.get("deaths", 0)) < int(b.get("deaths", 0)))
+	var out: Array[Dictionary] = []
+	for i in mini(limit, rows.size()):
+		var r: Dictionary = rows[i]
+		out.append({
+			"name": str(r.get("name", "")),
+			"side": str(r.get("side", "")),
+			"points": int(r.get("points", 0)),
+			"kills": int(r.get("kills", 0)),
+			"deaths": int(r.get("deaths", 0)),
+			"max_streak": int(r.get("max_streak", 0)),
+		})
+	return out
+
 func _me(m: Dictionary) -> Dictionary:
-	return {"side": m.get("side", ""), "points": m.get("points", 0), "kills": m.get("kills", 0), "deaths": m.get("deaths", 0)}
+	return {"side": m.get("side", ""), "points": m.get("points", 0), "kills": m.get("kills", 0),
+		"deaths": m.get("deaths", 0), "streak": m.get("streak", 0), "max_streak": m.get("max_streak", 0)}
 
 func _state_for(c) -> Dictionary:
 	return {"op": "state", "phase": phase, "left": ceili(phase_left), "song": count("song"), "jin": count("jin"), "areas": area_of,
 		"song_points": points["song"], "jin_points": points["jin"], "me": _me(members.get(c.character_id, {})),
-		"protect": maxf(0.0, float(_protect_until.get(c.character_id, 0.0)) - gs.now())}
+		"protect": maxf(0.0, float(_protect_until.get(c.character_id, 0.0)) - gs.now()),
+		"marshals": _marshals_info(),
+		"kill_feed": _kill_feed.slice(maxi(0, _kill_feed.size() - 3)),
+		"top": _top_leaderboard()}
 
 func _send(c, msg: Dictionary) -> void:
 	var b := NetProto.writer(NetProto.S_BATTLE)

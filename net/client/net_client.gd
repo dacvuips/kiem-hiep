@@ -21,6 +21,7 @@ signal drops_received(drops: Array)
 signal picked(drop_id: int, amount: int, item: Dictionary)
 signal drop_gone(drop_id: int)
 signal server_notice(text: String)
+signal world_env_changed    ## GM vừa đổi trời / thời tiết (S_WORLD_ENV) — WorldClock đã nhận
 signal event_times_changed   ## lịch sự kiện năm GM đặt vừa đổi (S_EVENT_TIMES)
 signal trade_invite(from_eid: int, from_name: String)
 signal trade_state(partner_eid: int, partner_name: String, mine: Dictionary, theirs: Dictionary)
@@ -156,6 +157,7 @@ func disconnect_from_server() -> void:
 	status = Status.OFFLINE
 	my_eid = 0
 	SeasonalEvents.use_local_overrides()   ## rời online: lịch sự kiện về bản của máy
+	WorldClock.use_local_config()          ## trời / thời tiết GM: về bản của máy
 
 func is_in_world() -> bool:
 	return status == Status.IN_WORLD
@@ -676,6 +678,8 @@ func _on_packet(pkt: PackedByteArray) -> void:
 			my_eid = b.get_u32()
 			var feet := Vector2(b.get_float(), b.get_float())
 			var my_name := NetProto.get_str(b)
+			if b.get_available_bytes() >= 4:
+				WorldClock.set_server_unix(b.get_u32())   ## server mới gửi kèm giờ Unix (server cũ thì thôi, dùng giờ máy)
 			status = Status.IN_WORLD
 			_pending_damage.clear()   ## đòn gom từ phiên / map trước không gửi sang map mới
 			_pending_mstate.clear()
@@ -777,6 +781,9 @@ func _on_packet(pkt: PackedByteArray) -> void:
 		NetProto.S_EVENT_TIMES:
 			SeasonalEvents.apply_remote_overrides(JSON.parse_string(NetProto.get_str(b, 65535)))
 			event_times_changed.emit()
+		NetProto.S_WORLD_ENV:
+			WorldClock.apply_config(JSON.parse_string(NetProto.get_str(b, 4096)))
+			world_env_changed.emit()
 		NetProto.S_ITEM_DUR:
 			_on_item_dur(b)
 		NetProto.S_TRADE_INVITE:

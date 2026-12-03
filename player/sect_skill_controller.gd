@@ -996,14 +996,17 @@ func trigger_auto_attack_skills(caster: Node2D, target: Node2D, source_skill: Di
 	## Các bùa chú của Ngũ Độc (không có sát thương trực tiếp, chỉ áp bùa/giảm kháng):
 	## Băng Lam Huyền Tinh (64), Cửu Thiên Cuồng Lôi (67), Xích Diễm Thực Thiên (70),
 	## Xuyên Tâm Độc Thích (72), Vạn Độc Thực Tâm (73), Xuyên Y Phá Giáp (356),
-	## Bách Độc Xuyên Tâm (384), Đoạn Cân Hủ Cốt (390), Hấp Tinh Yểm (711), Hình Tiêu Cốt Lập (1066)
-	if src_id in [64, 67, 70, 72, 73, 356, 384, 390, 711, 1066]:
+	## Đoạn Cân Hủ Cốt (390), Hấp Tinh Yểm (711).
+	## KHÔNG chặn chiêu có sát thương trực tiếp: Hình Tiêu Cốt Lập (1066, độc sát), Bách Độc Xuyên Tâm (384, vật lý + độc sát)
+	## -> KNpc::ReceiveDamage gốc gọi CalcDamage từng loại (bReturn FALSE) -> Npc[nAttacker].AttackSkill => kích Sâm La.
+	if src_id in [64, 67, 70, 72, 73, 356, 390, 711]:
 		return
 	## Phải có sát thương thực sự (has_damage) theo đúng logic CalcDamage gốc (nMin + nMax > 0)
 	if source_skill.has("has_damage") and not source_skill.get("has_damage", false):
 		return
 
 	_try_sam_la_doc_hai(caster, target)
+	_try_hon_thien_khi_cong(caster, target)
 
 	## Cửu Kiếm Hợp Nhất (Hoa Sơn 150): tự động kích hoạt Độc Cô Cửu Kiếm (1368 - phóng 9 thanh phi kiếm)
 	## Chỉ áp dụng khi người chơi gắn skill ở ô thi triển liên tục (và đang bật); nếu không để ở slot liên tục thì không áp dụng.
@@ -1047,6 +1050,41 @@ func _try_sam_la_doc_hai(caster: Node2D, target: Node2D) -> void:
 		return
 	_auto_attack_cooldowns[sam_la.id] = interval
 	_cast_auto_attack_missile(caster, target, child_id, child_lvl, hon_anh_tung_sanh_def())
+
+## Hỗn Thiên Khí Công (Cái Bang 120, skill 714) — gaibang120 gốc (script/skill/gaibang.lua):
+##   autoattackskill 720 cùng cấp; autoattackskillplus: tỉ lệ 1% (cấp 1) -> 5% (cấp 15) -> 6% (cấp 20), cách 12 giây.
+## Ô Y Quyết (180) cộng thêm enhance_714_auto 2% -> 20% vào tỉ lệ. 720 = Quyết chú (gaibang120zuzhou) lên mục tiêu trúng đòn:
+## giảm phòng thủ vật lý 2->8->10%, kháng hỏa 3->12->15%, phòng vật lý/hỏa tối đa 1->6% / 1->12%, phản đòn tầm xa 4->25->30%,
+## duy trì 3 -> 8 -> 9 giây (mốc cấp 1 / 15 / 20).
+const HON_THIEN_WAIT := 12.0
+
+func _try_hon_thien_khi_cong(caster: Node2D, target: Node2D) -> void:
+	var hon_thien := _find_sect_skill("cai_bang_hon_thien_khi_cong")
+	if hon_thien == null or not is_skill_usable(hon_thien) or float(_auto_attack_cooldowns.get(hon_thien.id, 0.0)) > 0.0:
+		return
+	var lvl := _learned_level(hon_thien)
+	var rate := link_level(lvl, [[1, 1], [15, 5], [20, 6]])
+	var c_stats: CombatantStats = caster.get("combat_stats") if "combat_stats" in caster else null
+	if c_stats != null:
+		rate += float(c_stats.enhance_hon_thien_p)
+	if randf() * 100.0 >= rate:
+		return
+	_auto_attack_cooldowns[hon_thien.id] = HON_THIEN_WAIT
+	var status: StatusEffectController = target.get_node_or_null("StatusEffectController")
+	if status == null:
+		return
+	var pts := [[1, 3], [15, 8], [20, 9]]
+	var attribs := {
+		"physicsres_p": Vector3i(-int(link_level(lvl, [[1, 2], [15, 8], [20, 10]])), 0, 0),
+		"fireres_p": Vector3i(-int(link_level(lvl, [[1, 3], [15, 12], [20, 15]])), 0, 0),
+		"physicsresmax_p": Vector3i(-int(link_level(lvl, [[1, 1], [15, 1], [20, 6]])), 0, 0),
+		"fireresmax_p": Vector3i(-int(link_level(lvl, [[1, 1], [15, 2], [20, 12]])), 0, 0),
+		"rangedamagereturn_p": Vector3i(-int(link_level(lvl, [[1, 4], [15, 25], [20, 30]])), 0, 0),
+	}
+	var quyet_chu := _find_sect_skill("cai_bang_quyet_chu")
+	var meta := {"name": "Hỗn Thiên Khí Công - Quyết Chú", "icon": (quyet_chu.icon if quyet_chu else hon_thien.icon),
+			"is_debuff": true, "state_id": 120}
+	status.apply_state("cai_bang_quyet_chu", attribs, link_level(lvl, pts), meta)
 
 static var _hon_anh_def: SkillDefinition
 
@@ -1140,6 +1178,17 @@ func _cast_auto_attack_missile(caster: Node2D, target: Node2D, child_skill_id: i
 		var target_eid := int(target.net_eid) if "net_eid" in target else 0
 		NetClient.send_cast(child_skill_id, level, 0, target_eid, target.global_position)
 
+## Hàm Link gốc (script/skill/head.lua): nội suy thẳng giữa các mốc [[cấp, giá trị], ...], ngoài mốc thì giữ mốc đầu/cuối.
+static func link_level(level: int, pts: Array) -> float:
+	if level <= int(pts[0][0]):
+		return float(pts[0][1])
+	for k in range(1, pts.size()):
+		var a: Array = pts[k - 1]
+		var b: Array = pts[k]
+		if level <= int(b[0]):
+			return float(a[1]) + (float(b[1]) - float(a[1])) * float(level - int(a[0])) / float(int(b[0]) - int(a[0]))
+	return float(pts[pts.size() - 1][1])
+
 ## Kích hoạt kỹ năng tự động khi nhận sát thương / bị đánh trúng (autoreplyskill trong VLTK gốc).
 func trigger_auto_reply_skills(victim: Node2D, attacker: Node2D = null) -> void:
 	if victim == null or not is_instance_valid(victim) or not victim.is_inside_tree():
@@ -1162,47 +1211,68 @@ func trigger_auto_reply_skills(victim: Node2D, attacker: Node2D = null) -> void:
 				var buff_duration := 1.0 + 2.0 * progress  ## Thời gian duy trì: 1s ở lv 1 -> 3s ở lv 20
 				_trigger_du_long_chan_khi(victim, lvl, buff_duration, chinh_chien)
 
-	## Côn Lôn: Thiên Cương Khí Kính (con_lon_thien_cuong_khi_kinh)
-	## Tự động kích hoạt Tiên Thiên Cương Khí (Skill ID 1239): bỏ qua kháng lôi 15%, tăng tỷ lệ Lưỡng Nghi Chân Khí 15%, ngũ hành tương khắc 50%, duy trì 15 giây.
+	## Côn Lôn: Thiên Cương Khí Kính (con_lon_thien_cuong_khi_kinh) — kl_adskill gốc: autoreplyskill 1239 Tiên Thiên Cương Khí,
+	## 3% / 30 giây (cấp 1) -> 5% / 20 giây (cấp 19-20); bỏ qua kháng lôi 5->15%, +3->15% tỉ lệ Lưỡng Nghi Chân Khí, 5->15 giây.
 	var thien_cuong := _find_sect_skill("con_lon_thien_cuong_khi_kinh")
 	if thien_cuong != null and is_skill_usable(thien_cuong):
 		var cd_tc: float = _auto_reply_cooldowns.get("con_lon_thien_cuong_khi_kinh", 0.0)
 		if cd_tc <= 0.0:
 			var lvl_tc := _learned_level(thien_cuong)
 			var progress_tc := clampf(float(lvl_tc - 1) / 19.0, 0.0, 1.0)
-			var chance_tc := 0.03 + 0.02 * progress_tc  ## Tỷ lệ kích hoạt: 3% ở lv 1 -> 5% ở lv 20
+			var chance_tc := link_level(lvl_tc, [[1, 3], [19, 5], [20, 5]]) / 100.0
 			if randf() < chance_tc:
-				var cd_duration_tc := 30.0 - 15.0 * progress_tc  ## Giãn cách: 30s ở lv 1 -> 15s ở lv 20
+				var cd_duration_tc := link_level(lvl_tc, [[1, 30], [19, 20], [20, 20]])
 				_auto_reply_cooldowns["con_lon_thien_cuong_khi_kinh"] = cd_duration_tc
 				var buff_duration_tc := 5.0 + 10.0 * progress_tc  ## Thời gian duy trì: 5s ở lv 1 -> 15s ở lv 20
 				_trigger_thien_cuong_khi_kinh(victim, lvl_tc, buff_duration_tc, thien_cuong)
 
 	## Võ Đang: Chân Võ Thất Tiết (vo_dang_chan_vo_that_tiet)
-	## Tự động kích hoạt Âm Dương Khí Quyết (Skill ID 1238 / State 192): chuyển hóa sát thương thành nội lực (50% lv1 -> 200% lv20), tăng ngũ hành tương khắc (20% -> 50%), duy trì 5s -> 15s.
+	## wd_adskill gốc: autoreplyskill 1238 Âm Dương Khí Quyết, 3% / 30 giây (cấp 1) -> 5% / 20 giây (cấp 19-20);
+	## chuyển sát thương thành nội lực 50% -> 200%, duy trì 5 -> 15 giây.
 	var chan_vo := _find_sect_skill("vo_dang_chan_vo_that_tiet")
 	if chan_vo != null and is_skill_usable(chan_vo):
 		var cd_cv: float = _auto_reply_cooldowns.get("vo_dang_chan_vo_that_tiet", 0.0)
 		if cd_cv <= 0.0:
 			var lvl_cv := _learned_level(chan_vo)
 			var progress_cv := clampf(float(lvl_cv - 1) / 19.0, 0.0, 1.0)
-			var chance_cv := 0.03 + 0.07 * progress_cv  ## Tỷ lệ kích hoạt: 3% ở lv 1 -> 10% ở lv 20
+			var chance_cv := link_level(lvl_cv, [[1, 3], [19, 5], [20, 5]]) / 100.0
 			if randf() < chance_cv:
-				var cd_duration_cv := 30.0 - 10.0 * progress_cv  ## Giãn cách: 30s ở lv 1 -> 20s ở lv 20
+				var cd_duration_cv := link_level(lvl_cv, [[1, 30], [19, 20], [20, 20]])
 				_auto_reply_cooldowns["vo_dang_chan_vo_that_tiet"] = cd_duration_cv
 				var buff_duration_cv := 5.0 + 10.0 * progress_cv  ## Thời gian duy trì: 5s ở lv 1 -> 15s ở lv 20
 				_trigger_chan_vo_that_tiet(victim, lvl_cv, buff_duration_cv, chan_vo)
 
-	## Thiên Nhẫn: Liệt Hỏa Phần Thiên (thien_nhan_liet_hoa_phan_thien)
-	## Tự động phản kích Hỏa sát và có tỷ lệ kích hoạt Ma Âm Phệ Phách (Skill ID 1236 / 723 / State 121) làm đối thủ hoảng loạn.
+	## Thiếu Lâm: Kim Quyền La Hán — sl_adskill gốc: autoreplyskill 1230 Minh Kính Vô Di, 3% / 30 giây (cấp 1) -> 5% / 20 giây
+	## (cấp 19-20); phản đòn cận chiến + tầm xa 10% -> 50% sát thương, duy trì 10 -> 15 giây.
+	var kim_quyen := _find_sect_skill("thieu_lam_kim_quyen_la_han")
+	if kim_quyen != null and is_skill_usable(kim_quyen) and float(_auto_reply_cooldowns.get(kim_quyen.id, 0.0)) <= 0.0:
+		var lvl_kq := _learned_level(kim_quyen)
+		if randf() < link_level(lvl_kq, [[1, 3], [19, 5], [20, 5]]) / 100.0:
+			_auto_reply_cooldowns[kim_quyen.id] = link_level(lvl_kq, [[1, 30], [19, 20], [20, 20]])
+			var ret := int(link_level(lvl_kq, [[1, 10], [20, 50]]))
+			_trigger_self_reply_state(victim, kim_quyen, 1230, lvl_kq, link_level(lvl_kq, [[1, 10], [20, 15]]), 188, "Minh Kính Vô Di",
+					{"meleedamagereturn_p": Vector3i(ret, 0, 0), "rangedamagereturn_p": Vector3i(ret, 0, 0)})
+
+	## Cái Bang: Ô Y Quyết — gb_adskill gốc: autoreplyskill 1237 Thiên Hành Khí Công, 3% / 30 giây (cấp 1) -> 10% / 20 giây
+	## (cấp 19-20); +2% -> 20% tỉ lệ tự kích Hỗn Thiên Khí Công, bỏ qua kháng hỏa 6% -> 20%, duy trì 5 -> 15 giây.
+	var o_y := _find_sect_skill("cai_bang_o_y_quyet")
+	if o_y != null and is_skill_usable(o_y) and float(_auto_reply_cooldowns.get(o_y.id, 0.0)) <= 0.0:
+		var lvl_oy := _learned_level(o_y)
+		if randf() < link_level(lvl_oy, [[1, 3], [19, 10], [20, 10]]) / 100.0:
+			_auto_reply_cooldowns[o_y.id] = link_level(lvl_oy, [[1, 30], [19, 20], [20, 20]])
+			_trigger_self_reply_state(victim, o_y, 1237, lvl_oy, link_level(lvl_oy, [[1, 5], [20, 15]]), 191, "Thiên Hành Khí Công",
+					{"enhance_714_auto": Vector3i(int(link_level(lvl_oy, [[1, 2], [20, 20]])), 0, 0),
+					"anti_fireres_yan_p": Vector3i(int(link_level(lvl_oy, [[1, 6], [20, 20]])), 0, 0)})
+
+	## Thiên Nhẫn: Liệt Hỏa Phần Thiên (thien_nhan_liet_hoa_phan_thien) — tr_adskill gốc CHỈ có autoreplyskill 1236 Ma Âm Phệ Phách:
+	## 1% / 30 giây (cấp 1) -> 3% / 20 giây (cấp 19-20). Giãn cách chỉ tính khi đã kích (KNpc::ReplySkill). Không có hỏa sát phản đòn.
 	var liet_hoa := _find_sect_skill("thien_nhan_liet_hoa_phan_thien")
 	if liet_hoa != null and is_skill_usable(liet_hoa):
-		var cd_lh: float = _auto_reply_cooldowns.get("thien_nhan_liet_hoa_phan_thien", 0.0)
-		if cd_lh <= 0.0:
+		if float(_auto_reply_cooldowns.get(liet_hoa.id, 0.0)) <= 0.0:
 			var lvl_lh := _learned_level(liet_hoa)
-			var progress_lh := clampf(float(lvl_lh - 1) / 19.0, 0.0, 1.0)
-			var cd_duration_lh := 30.0 - 10.0 * progress_lh  ## Giãn cách phản kích: 30s ở lv 1 -> 20s ở lv 20
-			_auto_reply_cooldowns["thien_nhan_liet_hoa_phan_thien"] = cd_duration_lh
-			_trigger_liet_hoa_phan_thien(victim, attacker, lvl_lh, progress_lh, liet_hoa)
+			if randf() < link_level(lvl_lh, [[1, 1], [19, 3], [20, 3]]) / 100.0:
+				_auto_reply_cooldowns[liet_hoa.id] = link_level(lvl_lh, [[1, 30], [19, 20], [20, 20]])
+				_trigger_liet_hoa_phan_thien(victim, lvl_lh, liet_hoa)
 
 	## Thúy Yên: Huyền Băng Vô Tắc (advancedskill.lua cy_adskill) — bị đánh trúng có xác suất tự thi triển Dung Tuyết Vô Tung
 	## (skill 1235) ẩn thân. Tỷ lệ / giãn cách đọc thẳng từ autoreplyskill gốc: 5% / 20 giây (cấp 1) -> 10% / 10 giây (cấp 19-20).
@@ -1269,64 +1339,63 @@ func _trigger_dau_dung_duong_tien(victim: Node2D, level: int, parent_skill: Skil
 	if NetClient.is_in_world() and victim.is_in_group("player"):
 		NetClient.send_cast(1987, level, NetProto.CAST_SUPPORT, 0, victim.global_position)
 
-func _trigger_liet_hoa_phan_thien(victim: Node2D, attacker: Node2D, level: int, progress: float, parent_skill: SkillDefinition) -> void:
-	## 1. Hỏa sát phản kích (100 điểm ở lv 1 -> 500 điểm ở lv 20)
-	var fire_dmg := int(100.0 + 400.0 * progress)
-	if attacker != null and is_instance_valid(attacker) and attacker is Node2D:
-		if attacker.has_method("take_damage"):
-			attacker.take_damage(fire_dmg)
-		elif attacker.has_method("take_damage_from"):
-			var mods := CombatFormulas.HitModifiers.new()
-			mods.attacker_node = victim
-			mods.is_melee = true
-			mods.use_attack_rating = false
-			attacker.take_damage_from(victim, null, fire_dmg, fire_dmg, CombatFormulas.DamageType.FIRE, ElementTypes.ElementType.HOA, mods)
+## Skill tự kích khi bị đánh mà chỉ là trạng thái lên CHÍNH MÌNH (MisslesForm 7, TargetSelf): áp trạng thái + vẽ ảnh xuất chiêu
+## của skill gốc `vltk_id`; online báo server như buff (CAST_SUPPORT, không khoá động tác) để người khác thấy hình.
+func _trigger_self_reply_state(victim: Node2D, parent_skill: SkillDefinition, vltk_id: int, level: int, seconds: float,
+		state_id: int, state_name: String, attribs: Dictionary) -> void:
+	var status: StatusEffectController = victim.get_node_or_null("StatusEffectController")
+	if status != null:
+		var meta := {"name": state_name, "icon": parent_skill.icon if parent_skill else null, "is_debuff": false, "state_id": state_id}
+		status.apply_state(parent_skill.id + "_auto", attribs, seconds, meta)
+	if VltkSkillData.has_skill(vltk_id):
+		VltkSkillRunner.play_precast(victim, VltkSkillData.skill(vltk_id, level))
+	if NetClient.is_in_world() and victim.is_in_group("player"):
+		NetClient.send_cast(vltk_id, level, NetProto.CAST_SUPPORT, 0, victim.global_position)
 
-	## 2. Tỷ lệ kích hoạt Ma Âm Phệ Phách: 1% ở lv 1 -> 3% ở lv 20
-	var chance := 0.01 + 0.02 * progress
-	if randf() <= chance:
-		## Hoạt ảnh xuất chiêu Tiên Giới Hỏa quanh người
-		if VltkSkillData.has_skill(1226):
-			VltkSkillRunner.play_precast(victim, VltkSkillData.skill(1226, level))
-		elif VltkSkillData.has_skill(1236):
-			VltkSkillRunner.play_precast(victim, VltkSkillData.skill(1236, level))
+## Ma Âm Phệ Phách 1236 (tianren120) -> start event 723 (quntisuijizoudong): tối đa 6 địch quanh mình (tầm 180) hoảng loạn.
+func _trigger_liet_hoa_phan_thien(victim: Node2D, level: int, parent_skill: SkillDefinition) -> void:
+	## Hoạt ảnh xuất chiêu Tiên Giới Hỏa quanh người
+	if VltkSkillData.has_skill(1226):
+		VltkSkillRunner.play_precast(victim, VltkSkillData.skill(1226, level))
+	elif VltkSkillData.has_skill(1236):
+		VltkSkillRunner.play_precast(victim, VltkSkillData.skill(1236, level))
 
-		## Thời gian hoảng loạn: 1s ở lv 1 -> 4s ở lv 20
-		var confuse_duration := 1.0 + 3.0 * progress
-		## Tỷ lệ trúng hiệu ứng: 35% ở lv 1 -> 85% ở lv 20 (miss rate 65% -> 15%)
-		var hit_chance := 0.35 + 0.50 * progress
-		var radius := 180.0
-		var max_targets := 6
+	## randmove[2]: 1 giây (cấp 1) -> 3 giây (cấp 15) -> 4 giây (cấp 20)
+	var confuse_duration := link_level(level, [[1, 1], [15, 3], [20, 4]])
+	## missle_missrate: 65% (cấp 1) -> 20% (cấp 15) -> 15% (cấp 20) trượt
+	var hit_chance := 1.0 - link_level(level, [[1, 65], [15, 20], [20, 15]]) / 100.0
+	var radius := 180.0
+	var max_targets := 6
 
-		var targets: Array[Node2D] = []
-		var tree := victim.get_tree()
-		if tree != null:
-			var enemies := tree.get_nodes_in_group("enemies")
-			for e in enemies:
-				if e is Node2D and is_instance_valid(e) and not (e as Node).is_queued_for_deletion():
-					if (e as Node2D).global_position.distance_to(victim.global_position) <= radius:
-						targets.append(e as Node2D)
-						if targets.size() >= max_targets:
-							break
+	var targets: Array[Node2D] = []
+	var tree := victim.get_tree()
+	if tree != null:
+		var enemies := tree.get_nodes_in_group("enemies")
+		for e in enemies:
+			if e is Node2D and is_instance_valid(e) and not (e as Node).is_queued_for_deletion():
+				if (e as Node2D).global_position.distance_to(victim.global_position) <= radius:
+					targets.append(e as Node2D)
+					if targets.size() >= max_targets:
+						break
 
-		for t in targets:
-			if randf() <= hit_chance:
-				var status: StatusEffectController = t.get_node_or_null("StatusEffectController")
-				if status != null:
-					var attribs := {
-						"randmove": Vector3i(1, int(confuse_duration * 18), 0)
-					}
-					var meta := {
-						"name": "Ma Âm Phệ Phách",
-						"icon": parent_skill.icon if parent_skill else null,
-						"is_debuff": true,
-						"state_id": 121
-					}
-					status.apply_state("debuff_hoang_loan_121", attribs, confuse_duration, meta)
+	for t in targets:
+		if randf() <= hit_chance:
+			var status: StatusEffectController = t.get_node_or_null("StatusEffectController")
+			if status != null:
+				var attribs := {
+					"randmove": Vector3i(1, int(confuse_duration * 18), 0)
+				}
+				var meta := {
+					"name": "Ma Âm Phệ Phách",
+					"icon": parent_skill.icon if parent_skill else null,
+					"is_debuff": true,
+					"state_id": 121
+				}
+				status.apply_state("debuff_hoang_loan_121", attribs, confuse_duration, meta)
 
-		## Đồng bộ mạng nếu đang online
-		if NetClient.is_in_world() and victim.is_in_group("player"):
-			NetClient.send_cast(1226, level, 0, 0, victim.global_position)
+	## Đồng bộ mạng nếu đang online
+	if NetClient.is_in_world() and victim.is_in_group("player"):
+		NetClient.send_cast(1226, level, 0, 0, victim.global_position)
 
 func _trigger_thien_cuong_khi_kinh(victim: Node2D, level: int, duration: float, parent_skill: SkillDefinition) -> void:
 	var status: StatusEffectController = victim.get_node_or_null("StatusEffectController")
@@ -1334,11 +1403,9 @@ func _trigger_thien_cuong_khi_kinh(victim: Node2D, level: int, duration: float, 
 		var progress := clampf(float(level - 1) / 19.0, 0.0, 1.0)
 		var ignore_light := int(5.0 + 10.0 * progress)
 		var enhance_luong_nghi := int(3.0 + 12.0 * progress)
-		var series_dmg := int(20.0 + 30.0 * progress)
 		var attribs := {
 			"anti_lightingres_yan_p": Vector3i(ignore_light, 0, 0),
 			"enhance_717_auto": Vector3i(enhance_luong_nghi, 0, 0),
-			"seriesdamage_p": Vector3i(series_dmg, 0, 0),
 		}
 		var meta := {
 			"name": "Thiên Cương Khí Kính",
@@ -1363,10 +1430,8 @@ func _trigger_chan_vo_that_tiet(victim: Node2D, level: int, duration: float, par
 	if status != null:
 		var progress := clampf(float(level - 1) / 19.0, 0.0, 1.0)
 		var dmg_to_mana := int(50.0 + 150.0 * progress)
-		var series_dmg := int(20.0 + 30.0 * progress)
 		var attribs := {
 			"damage2addmana_p": Vector3i(dmg_to_mana, int(duration * 18), 0),
-			"seriesdamage_p": Vector3i(series_dmg, int(duration * 18), 0),
 		}
 		var meta := {
 			"name": "Chân Võ Thất Tiết",

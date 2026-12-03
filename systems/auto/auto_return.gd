@@ -5,7 +5,7 @@ extends RefCounted
 ##      rồi dùng Thổ Địa Phù thật trong hành trang (ItemConsumer, như người chơi bấm "Về Thành") -> về Character Hub.
 ##   2. Character Hub mở -> on_hub_ready(): đếm ngược COUNTDOWN_SEC (có nút Huỷ) — chỗ này sau sẽ chen các bước Hậu cần
 ##      (rút tiền, bán, sửa, cất, mua dược) — rồi go_back(): vào lại đúng bản đồ, ưu tiên ĐÚNG PHÒNG cũ (vào bằng ID nên không bị
-##      chặn chờ 30 phút); phòng đã đóng / đầy thì tạo phòng mới cùng bản đồ. Không có điểm cũ (hoặc tắt "Quay lại điểm cũ") thì
+##      chặn chờ 10 phút); phòng đã đóng / đầy thì tạo phòng mới cùng bản đồ. Không có điểm cũ (hoặc tắt "Quay lại điểm cũ") thì
 ##      vào "Bản đồ luyện công" đã chọn.
 ##   3. Vào map xong -> AutoController thấy vé "arriving" đúng bản đồ: bật lại auto + đi bộ về toạ độ cũ (take_arrival()).
 ## Vé chỉ nằm trong bộ nhớ (static) — tắt game là thôi, không lưu file. Online mọi bước vẫn là thao tác bình thường của người chơi

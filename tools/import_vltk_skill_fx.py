@@ -60,6 +60,22 @@ SERVER_OVERRIDES = {
     69: {"attack_radius": 100},
     1376: {"vanish_skill": 1412},
 }
+## Sự kiện va chạm lấy theo bản 15 phái thay vì VNG (người dùng chốt 2026-12-02): {skill: (skill nổ ra, cấp bật)}.
+##   Vô Ảnh Xuyên tầng 2 Truy Tâm Tỏa Mệnh (1097) nổ tiếp tầng 3 Ngân Đao Xạ Nguyệt (340, skill con Nhiếp Hồn Nguyệt Ảnh) —
+##   jx15 tangmen.lua feidaotang150_2: skill_collideevent {{1,0},{10,0},{10,1},{20,1}} -> 340, skill_eventskilllevel 1->20.
+COLLIDE_EVENT_OVERRIDES = {
+    1097: (340, 10),
+}
+
+
+def apply_collide_event_override(sid, s):
+    if sid not in COLLIDE_EVENT_OVERRIDES:
+        return
+    event_skill, from_level = COLLIDE_EVENT_OVERRIDES[sid]
+    n = max((len(v) for v in s.get("levels", {}).values()), default=20)
+    s["collide_event"], s["collide_skill"], s["event_level"] = 0, event_skill, 0
+    s["levels"]["skill_collideevent"] = [[1 if lv >= from_level else 0, 0, event_skill] for lv in range(1, n + 1)]
+    s["levels"]["skill_eventskilllevel"] = [[lv, 0, 0] for lv in range(1, n + 1)]
 ## Nguồn chuẩn: client VNG (bản mới nhất) — Skills.txt, Missles.txt, script/skill/*.lua và sprite đều đọc thẳng từ pak của nó.
 ## Bản Anh-Việt cũ thiếu nhiều skill/đạn (441 đạn so với 737 của VNG) nên chỉ còn làm nguồn dự phòng cho file không có trong VNG.
 VNG_CLIENT = r"D:\game\source_vo-lam-truyen-ky\vng\Level Up Games\Vo Lam Truyen Ky 2.0"
@@ -523,6 +539,7 @@ def main():
         s = build_skill(*skill_rows[sid])
         if sid in SERVER_OVERRIDES:
             s.update(SERVER_OVERRIDES[sid])
+        apply_collide_event_override(sid, s)
         precast = export_anim(paks, s.pop("precast"), anim_cache)
         s["precast"] = precast or ""
         name_key = str(sid if not jx15 or sid in roots else sid + vltk_source.FX_ID_OFFSET)

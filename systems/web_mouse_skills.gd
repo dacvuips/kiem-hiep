@@ -170,6 +170,8 @@ static func apply_shortcut(index: int, player: Node) -> void:
 		set_left(skill)
 	else:
 		set_right(player, skill)
+	if player.has_method("show_skill_range"):
+		player.show_skill_range(skill)
 
 ## Skill gắn trên thanh số 1..9 của WebHudBar (index 0..8), lưu theo nhân vật.
 static func bar_skill_id(index: int) -> String:

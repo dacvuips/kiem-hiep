@@ -23,6 +23,9 @@ var grant_ack := 0
 var drops: Dictionary = {}        ## drop_id -> {pos, owner, amount | item}
 var picked: Array = []            ## [{id, amount, item}]
 var notices: Array = []
+var world_env: Dictionary = {}    ## trời GM chỉnh (S_WORLD_ENV mới nhất)
+var world_env_count := 0
+var server_unix := 0              ## giờ Unix server gửi kèm S_WELCOME (0 = server cũ)
 var trade_invites: Array = []     ## [{from, name}]
 var trade: Dictionary = {}        ## trạng thái giao dịch mới nhất {partner, mine, theirs}
 var trade_ended: Array = []       ## [{ok, msg}]
@@ -323,6 +326,14 @@ func send_profile(data: Dictionary) -> void:
 	NetProto.put_json(b, data)
 	_send(b, NetProto.CH_RELIABLE)
 
+## C_EVENT (sự kiện năm / lệnh GM: gm_time, gm_world_env...).
+func event(op: String, args := {}) -> void:
+	var payload: Dictionary = args.duplicate()
+	payload["op"] = op
+	var b := NetProto.writer(NetProto.C_EVENT)
+	NetProto.put_str(b, JSON.stringify(payload))
+	_send(b, NetProto.CH_RELIABLE)
+
 func close() -> void:
 	peer.close()
 	closed = true
@@ -358,6 +369,8 @@ func _on_packet(pkt: PackedByteArray) -> void:
 			eid = b.get_u32()
 			feet = Vector2(b.get_float(), b.get_float())
 			name = NetProto.get_str(b)
+			if b.get_available_bytes() >= 4:
+				server_unix = b.get_u32()
 			in_world = true
 		NetProto.S_ERROR:
 			error_code = NetProto.get_str(b)
@@ -432,6 +445,10 @@ func _on_packet(pkt: PackedByteArray) -> void:
 			drops.erase(b.get_u32())
 		NetProto.S_NOTICE:
 			notices.append(NetProto.get_str(b))
+		NetProto.S_WORLD_ENV:
+			var we: Variant = JSON.parse_string(NetProto.get_str(b, 4096))
+			world_env = we if we is Dictionary else {}
+			world_env_count += 1
 		NetProto.S_TRADE_INVITE:
 			var from := b.get_u32()
 			trade_invites.append({"from": from, "name": NetProto.get_str(b)})

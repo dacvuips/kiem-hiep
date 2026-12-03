@@ -696,6 +696,7 @@ func _show_region(rx: int, ry: int, info: Array = []) -> void:
 					cs.texture = ctex
 					cs.centered = false
 					cs.position = Vector2(float(c[1]), float(c[2]))
+					cs.set_meta("img", str(c[0]))   # chế độ 3D: cỏ / hoa / đá trên lớp phủ thì dựng đứng (theo tên ảnh)
 					_insert_cover(cs, int(c[3]) * 1000000000000 + (int(c[4]) + 1000) * 1000000000 + int(c[5]))
 					made.append(cs)
 			if not hide_structures:

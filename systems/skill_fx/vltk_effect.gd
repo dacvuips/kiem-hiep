@@ -9,11 +9,20 @@ const SCENE := preload("res://systems/skill_fx/VltkEffect.tscn")
 ## Đè lên nhân vật/đạn cùng hàng y (gốc vẽ hiệu ứng sau nhân vật).
 const DRAW_Z := 1
 
+## Trời tối thì chiêu soi sáng quanh nó; sương mù bị chiêu đẩy ra (WorldAmbience / FogField đọc nhóm này).
+func _enter_tree() -> void:
+	add_to_group("fx_light")
+
 var end_tick := 0          ## số nhịp (18/giây) — ngoài dùng để biết hiệu ứng đã hết chưa (SpecialMovieIsAllEnd)
 var follow: Node2D = null
 var _speed_scale: float = 1.0   ## > 1 = hoạt ảnh chạy nhanh hơn (skill hỗ trợ)
 
 var _anim: Dictionary = {}
+var _ground_fx := false   ## hình vẽ trên mặt đất (ground_anims.json)
+
+## Chế độ 3D: hình VẼ TRÊN MẶT ĐẤT đang sát đất -> nằm phẳng theo mặt đất thay vì dựng đứng.
+func is_ground_fx() -> bool:
+	return _ground_fx and _z < VltkMissile.GROUND_FX_Z
 var _interval := 1
 var _image_dir := 0
 var _frames_per_dir := 1
@@ -38,6 +47,8 @@ static func get_add_material() -> CanvasItemMaterial:
 static func spawn(parent: Node, phase: Variant, logic_pos: Vector2, z: float, dir_index: int, follow_node: Node2D = null, speed: float = 1.0) -> VltkEffect:
 	if not (phase is Dictionary) or parent == null:
 		return null
+	if GameSettings.hide_skill_fx():
+		return null   ## Cài đặt "Tắt hiệu ứng skill": hiệu ứng thuần hình ảnh -> không sinh (giảm tải)
 	var anim := VltkSkillData.anim(str(phase.get("anim", "")))
 	if anim.is_empty():
 		return null
@@ -48,6 +59,7 @@ static func spawn(parent: Node, phase: Variant, logic_pos: Vector2, z: float, di
 
 func _setup(phase: Dictionary, anim: Dictionary, logic_pos: Vector2, z: float, dir_index: int, follow_node: Node2D) -> void:
 	_anim = anim
+	_ground_fx = VltkSkillData.is_ground_anim(str(phase.get("anim", "")))
 	var dirs := maxi(1, int(phase.get("dirs", 1)))
 	var frames := maxi(1, int(phase.get("frames", 1)))
 	_interval = maxi(1, int(phase.get("interval", 1)))

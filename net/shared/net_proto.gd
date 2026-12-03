@@ -90,7 +90,7 @@ const C_RPS := 41        ## str json {op: "invite" {eid} | "answer" {eid, accept
 const C_STALL := 13       ## u8 op (SocialServer.STALL_* / TRADE_OPEN / TRADE_CLOSE), rồi: OPEN str title | BROWSE u32 seller | BUY u32 seller, str uid
 
 # server -> game
-const S_WELCOME := 1      ## u32 my_eid, f32 x, f32 y, str name
+const S_WELCOME := 1      ## u32 my_eid, f32 x, f32 y, str name, [u32 giờ Unix server — WorldClock; máy cũ bỏ qua]
 const S_ERROR := 2        ## str code, str message (rồi ngắt kết nối)
 const S_SPAWN := 3        ## u32 eid, u8 kind, str name, u16 level, i8 camp, u8 nation, str stall_title ("" = không bày bán), f32 x, f32 y, u8 dir, u8 action, u8 z, u8 flags, u8 hp,
                           ## rồi: người chơi = look; quái = u16 monster_id, u8 series, u8 blue_boss
@@ -150,6 +150,7 @@ const S_TEAM_INVITE := 25 ## u32 captain_eid, str captain_name — được mờ
 const S_TEAM_APPLY := 48  ## u32 applicant_eid, str applicant_name, u16 applicant_level — có người xin vào đội
 const S_EVENT_TIMES := 49 ## str json {event_id: {start, end}} — lịch sự kiện năm GM đặt (gửi lúc vào + khi đổi); máy chơi chỉ nhận
 const S_AUCTION := 51     ## json nén {op: "list" | "mine" | "hint" | "done" | "event", ...} — Đấu Giá
+const S_WORLD_ENV := 52   ## str json {enabled, weather (-1 ngẫu nhiên | 0..7), shift (giây)} — trời GM chỉnh (WorldClock), gửi lúc vào + khi đổi
 const S_RPS := 50         ## str json {op: "invite" {from, name} | "state" {...RpsServer.state_for} | "end" {msg}} — Oẳn tù xì
 const S_STALL_ITEMS := 23 ## u32 seller_eid, str title ("" = quầy đóng), u16 n, n x str json đồ (có giá)
 const MAX_PROFILE_BYTES := 512 * 1024

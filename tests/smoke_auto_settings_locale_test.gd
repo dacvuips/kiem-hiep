@@ -134,7 +134,6 @@ func _ready() -> void:
 	for loc in locales:
 		loc_mgr.set_locale(loc, false)
 		inv_win._notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
-		assert(inv_win._tt_btn.text == tr("Tiền Trang"), "Tiền Trang button text mismatch in %s" % loc)
 		assert(inv_win.get_node("%SortButton").text == tr("Sắp Xếp"), "Sort button text mismatch in %s" % loc)
 		assert(inv_win.get_node("%ShopButton").text == tr("Hiệu Thuốc"), "Shop button text mismatch in %s" % loc)
 	

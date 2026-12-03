@@ -67,6 +67,13 @@ func deal_damage(target: Node, skill: Dictionary = {}) -> void:
 		var high := int((stats.damage_max if stats.damage_max >= 0.0 else stats.damage) * mult)
 		if low > 0 or high > 0:
 			has_damage = true
+		## KNpc::ReceiveDamage gốc gọi CalcDamage riêng từng loại (vật lý/băng/hỏa/lôi/độc): loại nào nMin + nMax > 0 cũng
+		## là đòn có sát thương (kích AttackSkill — skill 180). VD Hình Tiêu Cốt Lập chỉ có độc sát.
+		if not has_damage and not stats.is_state_only:
+			for r in stats.extra_damage_ranges.values():
+				if r is Vector2i and (r as Vector2i).x + (r as Vector2i).y > 0:
+					has_damage = true
+					break
 		var attacker := attacker_stats if attacker_stats else CombatantStats.new()
 		var damage_type: CombatFormulas.DamageType = stats.main_damage_type if stats.main_damage_type >= 0 \
 				else CombatFormulas.DamageType.PHYSICS

@@ -1056,6 +1056,22 @@ func give_mantle_set(target_profile: PlayerProfile) -> int:
 	profile_modified.emit(target_profile)
 	return count
 
+## Cấp bộ Ấn + Trang sức thử nghiệm (ItemGenerator.signet_shipin_test_items) — trả về số món đã vào hành trang.
+func give_signet_shipin_set(target_profile: PlayerProfile) -> int:
+	if target_profile == null:
+		target_profile = GameManager.local_profile
+	if target_profile == null:
+		return 0
+	var count := 0
+	for it in ItemGenerator.signet_shipin_test_items():
+		if it and target_profile.add_item(it):
+			count += 1
+	SaveManager.save_profile(target_profile)
+	SaveManager.flush_online.call_deferred()
+	log_action("GIVE_SIGNET_SHIPIN", target_profile.display_name, "Cấp bộ Ấn + Trang sức thử nghiệm (%d món)" % count)
+	profile_modified.emit(target_profile)
+	return count
+
 ## Cấp trọn bộ 10 Trang Bị Xanh Cấp 10 (Full 6 dòng thuộc tính tối đa)
 func give_blue_set(target_profile: PlayerProfile, elem: int = -1) -> int:
 	if target_profile == null:

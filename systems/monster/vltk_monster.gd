@@ -179,6 +179,7 @@ func _ready() -> void:
 
 	_sprite = MonsterSprite.new()
 	add_child(_sprite)
+	GameSettings.mark_monster_body(_sprite)   ## Cài đặt "Tắt ảnh quái": ẩn hình, giữ tên + máu
 	_sprite.set_resource(str(data.get("res", "")))
 
 	status_controller = StatusControllerScript.new()

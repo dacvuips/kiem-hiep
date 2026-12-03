@@ -1906,13 +1906,13 @@ func _join_by_id() -> void:
 	_join_room(st, room, true)
 
 ## Kiểm tra điều kiện khi vào phòng từ Danh Sách Phòng:
-## 1. Cooldown 30 phút sau khi rời phòng luyện công
+## 1. Cooldown 10 phút (GameManager.TRAINING_COOLDOWN_SECONDS) sau khi rời phòng luyện công
 ## 2. Cấp độ phù hợp: đạt đủ cấp tối thiểu của phòng, và phòng 8x chỉ người từ 8x trở xuống mới được vào
 func check_list_join_requirements(room: Dictionary) -> String:
 	if AccountApi.is_gm():
 		return ""
 
-	# Cooldown 30 phút sau khi rời phòng
+	# Cooldown 10 phút sau khi rời phòng (giới hạn số người trong phòng vẫn kiểm ở join_problem + FieldServer)
 	if GameManager != null and GameManager.has_method("get_training_cooldown_remaining"):
 		var remaining: int = GameManager.get_training_cooldown_remaining()
 		if remaining > 0:
