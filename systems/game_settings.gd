@@ -15,6 +15,24 @@ static var _zoom := DEFAULT_ZOOM
 static var _wheel_zoom := true
 static var _locale := DEFAULT_LOCALE
 static var _render_3d := false
+static var _render_choice_pending := false
+
+## Vừa tạo nhân vật -> lần vào map đầu tiên hiện 2 thẻ "2D" / "3D" cho chọn (RenderModeChooser). Lưu trong file cài đặt
+## để thoát game trước khi vào map thì lần sau vẫn hỏi. Chọn xong thì tắt cờ; đổi lại ở Cài đặt.
+static func render_choice_pending() -> bool:
+	_load()
+	return _render_choice_pending
+
+static func request_render_choice() -> void:
+	_load()
+	_render_choice_pending = true
+	_write_section("graphics", "ask_render_mode", true)
+
+static func finish_render_choice(on_3d: bool) -> void:
+	_load()
+	_render_choice_pending = false
+	_write_section("graphics", "ask_render_mode", false)
+	set_render_3d(on_3d)
 
 ## Chế độ hiển thị map đánh quái: false = 2D (mặc định), true = 3D (thử nghiệm). Chỉ đổi phần VẼ — chỉ số, combat,
 ## server y nguyên. Map chưa có bản 3D thì vẫn vẽ 2D. Lưu mục [graphics] render_3d.
@@ -73,6 +91,7 @@ static func _load() -> void:
 	_wheel_zoom = bool(cfg.get_value("camera", "wheel_zoom", true))
 	_locale = str(cfg.get_value("general", "locale", DEFAULT_LOCALE))
 	_render_3d = bool(cfg.get_value("graphics", "render_3d", false))
+	_render_choice_pending = bool(cfg.get_value("graphics", "ask_render_mode", false))
 
 ## Đọc lại file trước khi ghi để không đè mục [audio] của MusicManager.
 static func _write(key: String, value: Variant) -> void:

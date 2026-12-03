@@ -201,7 +201,16 @@ func _ready() -> void:
 		_setup_gm_buttons()
 
 	var tm_intro: Node = get_node_or_null("/root/TutorialManager")
-	if tm_intro and tm_intro.has_method("is_in_intro_flow") and tm_intro.is_in_intro_flow():
+	var in_intro: bool = tm_intro != null and tm_intro.has_method("is_in_intro_flow") and tm_intro.is_in_intro_flow()
+	## Nhân vật mới vào map lần đầu: 2 thẻ chọn 2D / 3D; hướng dẫn tân thủ (nếu có) chạy sau khi chọn xong.
+	var render_chooser: RenderModeChooser = null
+	if GameSettings.render_choice_pending():
+		render_chooser = RenderModeChooser.open(self)
+	if in_intro and render_chooser != null:
+		render_chooser.chosen.connect(func(_on_3d: bool) -> void:
+			if is_instance_valid(tm_intro) and is_inside_tree():
+				tm_intro.continue_in_game_tutorial(self), CONNECT_ONE_SHOT)
+	elif in_intro:
 		tm_intro.continue_in_game_tutorial(self)
 	elif (GameManager.field_map is Dictionary and GameManager.field_map.get("survivor_mode", false) == true) or (GameModeManager.is_offline() and GameManager.current_stage != null):
 		var p_prof := GameManager.local_profile

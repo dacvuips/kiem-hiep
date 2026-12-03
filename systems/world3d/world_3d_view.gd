@@ -138,7 +138,7 @@ func _build_viewport() -> void:
 
 ## ---------- xoay góc nhìn ----------
 ## Xoay camera (không có nút trên màn hình):
-##   - Điện thoại: 2 ngón tay trên map (không trên nút HUD): kéo ngang = xoay, kéo dọc = ngẩng / cúi, chụm / mở = zoom.
+##   - Điện thoại: vuốt 1 ngón trên chỗ trống (kiểu PUBG, xem dưới); 2 ngón tay trên map (không trên nút HUD): kéo ngang = xoay, kéo dọc = ngẩng / cúi, chụm / mở = zoom.
 ##   - Máy tính: giữ chuột giữa + kéo, hoặc giữ Alt + kéo chuột trái (laptop không có chuột giữa).
 var _mid_drag := false
 
@@ -156,20 +156,51 @@ var _pinch_dist := 0.0
 var _gesture_on := false
 var _gesture_acc := 0.0     ## quãng kéo cộng dồn khi đang có 2 ngón, chưa bắt đầu xoay
 
+## ---- 1 ngón trên map (kiểu PUBG) ----
+## Điện thoại: vuốt 1 ngón trên chỗ trống của map (không trên nút / joystick) = xoay camera; chạm nhanh vẫn là đi tới / chọn
+## mục tiêu (Player làm lúc NHẤC tay, hỏi touch_rotated()). Chỉ chạm thật — chạm giả từ chuột máy tính (DEVICE_ID_EMULATION)
+## không tính, máy tính vẫn bấm-giữ chuột để đi như cũ.
+const SWIPE_GAIN := 0.6       ## nhân với độ nhạy kéo (_drag_rotate): vuốt hết bề ngang màn hình ~ 1 vòng
+var _swipe_index := -1        ## ngón đang vuốt xoay (-1 = không)
+var _swipe_acc := 0.0
+static var _touch_rotated := false   ## lần chạm 1 ngón gần nhất đã thành vuốt xoay -> Player bỏ "chạm = đi"
+
+static func swipe_rotate_enabled() -> bool:
+	return is_active() and DisplayServer.is_touchscreen_available()
+
+static func touch_rotated() -> bool:
+	return _touch_rotated
+
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch and e.pressed:
 		_touches[e.index] = e.position
 		_pinch_dist = _touch_spread()
 		_gesture_acc = 0.0
+		if _touches.size() == 1:
+			_touch_rotated = false
+			_swipe_acc = 0.0
+			_swipe_index = e.index if e.device != InputEvent.DEVICE_ID_EMULATION else -1
+		else:
+			_swipe_index = -1   ## ngón thứ 2 -> cử chỉ 2 ngón (xoay + zoom) bên dưới
 	elif e is InputEventScreenDrag and _touches.has(e.index):
 		_touches[e.index] = e.position
 		if _touches.size() < 2:
+			if e.index == _swipe_index:
+				if not _touch_rotated:
+					_swipe_acc += e.relative.length()
+					if _swipe_acc < GESTURE_START_PX:
+						return
+					_touch_rotated = true
+					_cancel_touch_walk()
+				_drag_rotate(e.relative * SWIPE_GAIN)
+				get_viewport().set_input_as_handled()
 			return
 		if not _gesture_on:
 			_gesture_acc += e.relative.length()
 			if _gesture_acc < GESTURE_START_PX:
 				return
 			_gesture_on = true
+			_touch_rotated = true
 			_cancel_touch_walk()
 			_pinch_dist = _touch_spread()
 		## Mỗi ngón góp 1/n chuyển động -> kéo 2 ngón cùng chiều = xoay; khoảng cách đổi = zoom.
@@ -183,6 +214,8 @@ func _unhandled_input(e: InputEvent) -> void:
 ## Nhấc tay: gọi từ _input để không bỏ sót.
 func _touch_released(index: int) -> void:
 	_touches.erase(index)
+	if index == _swipe_index:
+		_swipe_index = -1
 	_pinch_dist = _touch_spread()
 	if _touches.size() < 2:
 		_gesture_on = false

@@ -563,46 +563,65 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		## 3D trên điện thoại (kiểu PUBG): 1 ngón trên map để dành vuốt xoay camera (World3DView) -> đi / chọn mục tiêu khi
+		## NHẤC tay mà chưa vuốt. Chuột thật (máy tính) không qua nhánh này.
+		if event.device == InputEvent.DEVICE_ID_EMULATION and World3DView.swipe_rotate_enabled():
+			if event.pressed:
+				_touch_tap_down = true
+			elif _touch_tap_down:
+				_touch_tap_down = false
+				if not World3DView.touch_rotated():
+					_on_map_press(event)
+				_move_follow_held = false
+				_mouse_holding = false
+			get_viewport().set_input_as_handled()
+			return
 		if event.pressed:
-			## Bấm trúng Tiêu Xa = tự động theo sau bảo vệ tiêu xa
-			var cart := _pick_escort_cart_at(World3DView.mouse_world(self))
-			if cart != null:
-				start_follow(cart)
-				get_viewport().set_input_as_handled()
-				return
-			## Bản web, Shift + bấm trái = ra skill chuột trái tại con trỏ (gốc Shift+LButton -> Mouse_Force0).
-			if WebHudBar.enabled() and event.shift_pressed:
-				cast_left_skill_at(World3DView.mouse_world(self))
-				get_viewport().set_input_as_handled()
-				return
-			## Bấm trúng quái / người chơi khác = CHỌN làm mục tiêu đánh (hiện vòng đỏ xoay dưới chân), không chạy tới điểm bấm.
-			var picked := pick_target_at(World3DView.mouse_world(self))
-			if picked != null:
-				set_target(picked, true)
-				## Bản web: bấm trái vào quái = đuổi theo và đánh LIÊN TỤC bằng skill chuột trái (ô T) — gốc Npc::m_nPeopleIdx.
-				if WebHudBar.enabled() and picked.is_in_group("enemies"):
-					start_left_attack(picked)
-				## Bấm vào người chơi khác: hiện menu (Tán gẫu / Hảo hữu / Tổ đội / Theo sau / Tin tức / Cừu sát / Sổ đen).
-				if picked is RemotePlayer:
-					PlayerMenu.open(self, picked as RemotePlayer, get_viewport().get_mouse_position())
-				get_viewport().set_input_as_handled()
-				return
-			## Bấm 1 lần = TỰ TÌM ĐƯỜNG vòng vật cản (có map chính); giữ chuột quá HOLD_FOLLOW_TIME thì bám theo con trỏ.
-			auto.on_manual_input()
-			_clear_chase_main()
-			if GmManager and GmManager.is_noclip:
-				_set_move_target(World3DView.mouse_world(self))
-			else:
-				var feet := World3DView.mouse_world(self) + Vector2(0, VltkWorld.FEET_OFFSET)
-				if VltkWorld.current == null or not walk_to_feet(feet):
-					_set_move_target(World3DView.mouse_world(self))
-			_show_route = false  ## bấm chuột trên map chính: không vẽ đường chấm (chỉ mini map / nhập toạ độ mới có)
-			_move_follow_held = false
-			_mouse_hold_time = 0.0
-			_mouse_holding = true
+			_on_map_press(event)
 		else:
 			_move_follow_held = false
 			_mouse_holding = false
+
+var _touch_tap_down := false
+
+## Bấm trái trên map: chọn tiêu xa / mục tiêu, hoặc chạy tới chỗ bấm.
+func _on_map_press(event: InputEventMouseButton) -> void:
+	## Bấm trúng Tiêu Xa = tự động theo sau bảo vệ tiêu xa
+	var cart := _pick_escort_cart_at(World3DView.mouse_world(self))
+	if cart != null:
+		start_follow(cart)
+		get_viewport().set_input_as_handled()
+		return
+	## Bản web, Shift + bấm trái = ra skill chuột trái tại con trỏ (gốc Shift+LButton -> Mouse_Force0).
+	if WebHudBar.enabled() and event.shift_pressed:
+		cast_left_skill_at(World3DView.mouse_world(self))
+		get_viewport().set_input_as_handled()
+		return
+	## Bấm trúng quái / người chơi khác = CHỌN làm mục tiêu đánh (hiện vòng đỏ xoay dưới chân), không chạy tới điểm bấm.
+	var picked := pick_target_at(World3DView.mouse_world(self))
+	if picked != null:
+		set_target(picked, true)
+		## Bản web: bấm trái vào quái = đuổi theo và đánh LIÊN TỤC bằng skill chuột trái (ô T) — gốc Npc::m_nPeopleIdx.
+		if WebHudBar.enabled() and picked.is_in_group("enemies"):
+			start_left_attack(picked)
+		## Bấm vào người chơi khác: hiện menu (Tán gẫu / Hảo hữu / Tổ đội / Theo sau / Tin tức / Cừu sát / Sổ đen).
+		if picked is RemotePlayer:
+			PlayerMenu.open(self, picked as RemotePlayer, get_viewport().get_mouse_position())
+		get_viewport().set_input_as_handled()
+		return
+	## Bấm 1 lần = TỰ TÌM ĐƯỜNG vòng vật cản (có map chính); giữ chuột quá HOLD_FOLLOW_TIME thì bám theo con trỏ.
+	auto.on_manual_input()
+	_clear_chase_main()
+	if GmManager and GmManager.is_noclip:
+		_set_move_target(World3DView.mouse_world(self))
+	else:
+		var feet := World3DView.mouse_world(self) + Vector2(0, VltkWorld.FEET_OFFSET)
+		if VltkWorld.current == null or not walk_to_feet(feet):
+			_set_move_target(World3DView.mouse_world(self))
+	_show_route = false  ## bấm chuột trên map chính: không vẽ đường chấm (chỉ mini map / nhập toạ độ mới có)
+	_move_follow_held = false
+	_mouse_hold_time = 0.0
+	_mouse_holding = true
 
 # ------------------------------------------------------------ chọn mục tiêu
 

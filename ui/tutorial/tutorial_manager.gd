@@ -30,6 +30,7 @@ func notify_character_created() -> void:
 	_completed = false
 	_is_in_intro_flow = false
 	_save_state()
+	GameSettings.request_render_choice()   ## vào map lần đầu: hỏi chơi 2D hay 3D
 
 func set_last_learned_skill(id: String) -> void:
 	last_learned_skill_id = id
