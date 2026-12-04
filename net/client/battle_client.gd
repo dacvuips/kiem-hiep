@@ -11,7 +11,8 @@ const BattleStatsHud := preload("res://ui/battle/battle_stats_hud.gd")
 ##     (server dịch chuyển). Mới hồi sinh: cổng hậu doanh chưa cho ra vài giây.
 ##   - Khai chiến: người phe kia thành địch (RemotePlayer.set_pk_enemy) — chiêu đánh trúng gửi server như cừu sát.
 ##   - Chết bấm "Về thành dưỡng sức": về hậu doanh phe mình (VltkWorld.respawn_point; server kéo về đúng điểm).
-##   - Quân nhu quan (dấu + tên trên bản đồ, ở hậu doanh): đứng gần thì hiện nút mở BattleShopWindow mua thuốc.
+##   - Quân nhu quan (dấu + tên trên bản đồ, ở hậu doanh): đứng gần thì hiện nút / bấm thẳng vào dấu trên map -> mở Hiệu Thuốc
+##     (PotionShopWindow: lưới Dược Điếm + tab Quân Nhu Tống Kim, mua qua C_SHOP_BUY như trong Hành trang).
 ##   - Nguyên Soái phe mình không phải mục tiêu (bỏ khỏi nhóm "enemies"); Nguyên Soái phe kia đánh được.
 
 const HUB_SCENE := "res://ui/character_hub/CharacterHub.tscn"
@@ -86,7 +87,7 @@ func _build_hud() -> void:
 	_shop_button.custom_minimum_size = Vector2(170, 44)
 	_shop_button.position = Vector2(-190, -22)
 	_shop_button.visible = false
-	_shop_button.pressed.connect(func() -> void: BattleShopWindow.open(self))
+	_shop_button.pressed.connect(open_shop)
 	right.add_child(_shop_button)
 
 ## Hiện nút Quân nhu quan khi đứng gần Quân nhu quan của trại mình.
@@ -97,6 +98,33 @@ func _process(_d: float) -> void:
 		var feet := player.global_position + Vector2(0, VltkWorld.FEET_OFFSET)
 		near = feet.distance_to(_camps[area]["doctor"]) <= BattleServer.DOCTOR_REACH - 40.0
 	_shop_button.visible = near
+
+## Mở Hiệu Thuốc của Quân nhu quan (cùng cửa sổ Dược Điếm trong Hành trang).
+func open_shop() -> void:
+	PotionShopWindow.open(self)
+
+func near_quartermaster() -> bool:
+	return _shop_button != null and _shop_button.visible
+
+## Bấm trái trúng dấu Quân nhu quan trên map: đứng gần thì mở Hiệu Thuốc (ăn luôn cú bấm, không chạy tới); xa thì để
+## người chơi chạy tới như bấm map thường.
+## Dùng _input (trước Player._unhandled_input chạy tới chỗ bấm); bấm lên khung giao diện thì bỏ qua.
+func _input(event: InputEvent) -> void:
+	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
+		return
+	if not near_quartermaster() or not _camps.has(area) or UiPopups.any_open(get_tree()):
+		return
+	if get_viewport().gui_get_hovered_control() != null:
+		return
+	if quartermaster_hit(World3DView.screen_to_world((event as InputEventMouseButton).position, get_viewport(), false)):
+		get_viewport().set_input_as_handled()
+		open_shop()
+
+## Điểm mặt đất `at` có trúng dấu Quân nhu quan của trại mình không.
+func quartermaster_hit(at: Vector2) -> bool:
+	return _camps.has(area) and at.distance_to(_camps[area]["doctor"]) <= QUARTERMASTER_CLICK
+
+const QUARTERMASTER_CLICK := 70.0   ## bán kính bấm trúng dấu Quân nhu quan (px, tính ở chân)
 
 ## Dấu Quân nhu quan ở 2 hậu doanh (chưa có hình NPC trong dữ liệu game): vòng tròn + tên.
 class QuartermasterMarker extends Node2D:

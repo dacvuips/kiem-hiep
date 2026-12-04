@@ -7,7 +7,6 @@ const EscortWindow = preload("res://ui/events/escort_window.gd")
 const SiegeWindow = preload("res://ui/events/siege_window.gd")
 const LanternWindow = preload("res://ui/events/lantern_window.gd")
 const TongKimLolShopWindow = preload("res://ui/battle/tong_kim_lol_shop_window.gd")
-const BattleShopWindow = preload("res://ui/battle/battle_shop_window.gd")
 const FriendWindow = preload("res://ui/social/friend_window.gd")
 
 func _ready() -> void:
@@ -29,7 +28,6 @@ func _test_windows_have_scroll() -> void:
 		SiegeWindow.new(profile),
 		LanternWindow.new(profile),
 		TongKimLolShopWindow.new(),
-		BattleShopWindow.new(),
 		FriendWindow.new(profile)
 	]
 

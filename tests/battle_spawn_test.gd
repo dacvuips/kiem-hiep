@@ -84,6 +84,52 @@ func _ready() -> void:
 	## Đứng yên vài giây vẫn ở trong trại (không bị gói khác kéo ra giữa map).
 	await get_tree().create_timer(3.0).timeout
 	check("vài giây sau vẫn ở trong doanh trại", rect.has_point(feet.call()), feet.call())
+
+	## Quân nhu quan: đứng gần -> nút hiện; bấm nút / bấm thẳng vào dấu trên map -> Hiệu Thuốc (PotionShopWindow, có tab Dược Điếm).
+	var doctor: Vector2 = bcl._camps[bcl.area]["doctor"]
+	pl.global_position = doctor + Vector2(60, 0) - Vector2(0, RemotePlayer.FEET_OFFSET)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check("đứng gần Quân nhu quan: hiện nút", bcl.near_quartermaster())
+	bcl._shop_button.pressed.emit()
+	await get_tree().process_frame
+	var shops := get_tree().root.find_children("*", "PotionShopWindow", true, false)
+	check("bấm nút Quân nhu quan: mở Hiệu Thuốc (Dược Điếm)", shops.size() == 1 and shops[0]._tab_buttons[0].text == "Dược Điếm", shops.size())
+	for w in shops:
+		w.close_requested.emit()
+	await get_tree().create_timer(0.5).timeout
+	check("đóng Hiệu Thuốc", get_tree().root.find_children("*", "PotionShopWindow", true, false).is_empty())
+	## Bấm chuột trái lên dấu Quân nhu quan trên map.
+	await get_tree().create_timer(2.0).timeout   ## camera bám theo nhân vật vừa dời tới
+	## Server kéo vị trí tự dời ở client về chỗ cũ -> đặt lại ngay trước khi bấm (camera đã ở gần đó).
+	pl.global_position = doctor + Vector2(60, 0) - Vector2(0, RemotePlayer.FEET_OFFSET)
+	await get_tree().process_frame
+	var vp := get_viewport()
+	var screen: Vector2 = vp.get_canvas_transform() * doctor
+	var mv := InputEventMouseMotion.new()
+	mv.position = screen
+	mv.global_position = screen
+	vp.push_input(mv, true)
+	await get_tree().process_frame
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = true
+	ev.position = screen
+	ev.global_position = screen
+	var hit_at := World3DView.screen_to_world(screen, vp, false)
+	check("bấm trúng dấu trên map (toạ độ)", bcl.quartermaster_hit(hit_at), [hit_at, doctor])
+	vp.push_input(ev, true)   ## toạ độ trong viewport (không qua phép co giãn cửa sổ)
+	await get_tree().process_frame
+	shops = get_tree().root.find_children("*", "PotionShopWindow", true, false)
+	check("bấm vào Quân nhu quan trên map: mở Hiệu Thuốc", shops.size() == 1, shops.size())
+	## Mua qua server chiến trường (C_SHOP_BUY): có thông báo trả về (mua được / không đủ tiền).
+	if shops.size() == 1:
+		var got := [""]
+		NetClient.server_notice.connect(func(t: String) -> void: got[0] = t)
+		shops[0]._buy(PotionShop.items()[0], 1)
+		await wait_until(func() -> bool: return got[0] != "", 5.0)
+		check("mua thuốc trong chiến trường: server trả lời", got[0] != "", got[0])
+		print("  (server: %s)" % got[0])
 	_end()
 
 func _camp_rect(area: String) -> Rect2:
