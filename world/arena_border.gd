@@ -22,7 +22,7 @@ func _draw() -> void:
 		return
 	var half := _size * 0.5
 	var rect := Rect2(-half, _size)
-	# Vẽ đường viền sáng phát quang giới hạn vùng chơi (140x80 region)
+	# Vẽ đường viền sáng phát quang giới hạn vùng chơi (cả map của trận PUBG / Lộn Xộn)
 	draw_rect(rect, Color(_color.r, _color.g, _color.b, 0.25), false, 12.0)
 	draw_rect(rect, Color(_color.r, _color.g, _color.b, 0.6), false, 6.0)
 	draw_rect(rect, Color(1.0, 1.0, 0.8, 0.95), false, 2.0)

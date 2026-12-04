@@ -129,17 +129,15 @@ func _ready() -> void:
 	}
 	var field_entry: Dictionary = PubgManager.start_match(prof, room_info)
 	assert(field_entry.has("dir"), "field_entry phải có dir")
-	assert(str(field_entry["dir"]).contains("map_tongkim1"), "Map phải là map_tongkim1")
+	assert(SurvivalMaps.has_map(int(field_entry.get("survival_map", 0))) and str(field_entry["dir"]) == SurvivalMaps.dir_of(PubgManager.map_id), "Map phải là 1 map sinh tồn (SurvivalMaps)")
 	assert(PubgManager.is_active == true, "PubgManager phải ở trạng thái active")
 	assert(PubgManager.current_squad_size == 4, "Squad size phải là 4")
 
-	# Kiểm tra kích thước khung giới hạn: 140 region x 80 region
-	# 1 region = 512px -> 140 * 512 = 71680px, 80 * 512 = 40960px
+	# Khung giới hạn = cả map sinh tồn của trận
 	var box: Rect2 = PubgManager.fixed_outer_boundary
 	print("  Khung giới hạn: W=%f px, H=%f px" % [box.size.x, box.size.y])
-	assert(is_equal_approx(box.size.x, 71680.0), "Chiều ngang phải đúng 140 region (71680px)")
-	assert(is_equal_approx(box.size.y, 40960.0), "Chiều dọc phải đúng 80 region (40960px)")
-	print("✓ Khung phát sáng giới hạn 140x80 region hoàn toàn chính xác!")
+	assert(box.has_area() and box == SurvivalMaps.arena_box(PubgManager.map_id), "Khung phải là cả map của trận")
+	print("✓ Khung giới hạn = cả map %s" % SurvivalMaps.name_of(PubgManager.map_id))
 
 	# Kiểm tra level 200 trong trận
 	assert(prof.level == 200, "Level nhân vật trong trận phải được đặt thành 200")
@@ -243,7 +241,7 @@ func _ready() -> void:
 	GameManager.field_map = {
 		"pubg": true,
 		"is_pubg": true,
-		"dir": "res://world/maps/map_tongkim1"
+		"dir": SurvivalMaps.dir_of(319)
 	}
 	var main_scene = load("res://Main.tscn")
 	var main_node = main_scene.instantiate()

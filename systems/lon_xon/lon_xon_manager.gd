@@ -9,6 +9,7 @@ static var is_active := false
 static var match_confirmed := false
 static var host := 0
 static var box := Rect2()
+static var map_id := 0
 static var backup_profile_data: Dictionary = {}
 
 ## Tin "match" của LonXonServer (lúc đang ở Hub) -> mục map cho Character Hub._enter_field_map.
@@ -23,10 +24,15 @@ static func start_online(profile: PlayerProfile, msg: Dictionary) -> Dictionary:
 	box = Rect2(float(b[0]), float(b[1]), float(b[2]), float(b[3])) if b.size() >= 4 else Rect2()
 	var sp_arr: Array = msg.get("spawn", [])
 	var spawn: Vector2 = Vector2(float(sp_arr[0]), float(sp_arr[1])) if sp_arr.size() >= 2 else box.get_center()
-	var title := "Lộn Xộn — Host %d" % host
+	map_id = int(msg.get("map", 0))   ## map của host do server bốc ngẫu nhiên (SurvivalMaps)
+	if not SurvivalMaps.has_map(map_id):
+		push_error("Lộn Xộn: server gửi map lạ %d" % map_id)
+		map_id = int(SurvivalMaps.ids()[0])
+	var title := "Lộn Xộn — Host %d — %s" % [host, SurvivalMaps.name_of(map_id)]
+	var dir := SurvivalMaps.dir_of(map_id)
 	return {
 		"id": MAP_ID, "name": title, "title": title, "kind": "Battlefield",
-		"dir": PubgManager.TONGKIM1_DIR, "folder": PubgManager.TONGKIM1_DIR,
+		"dir": dir, "folder": dir, "survival_map": map_id,
 		"lon_xon": true, "lonxon_online": true, "lonxon_host": host,
 		"arena_box": box, "arena_center": box.get_center(), "arena_size": box.size,
 		"spawn_pos": spawn, "start": [int(spawn.x / PubgManager.REGION_PX), int(spawn.y / PubgManager.REGION_PX)],

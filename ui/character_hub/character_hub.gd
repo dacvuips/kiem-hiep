@@ -2184,7 +2184,7 @@ func _on_back_pressed() -> void:
 		return
 	get_tree().change_scene_to_file(SELECT_SCENE_PATH)
 
-## PubgServer báo đã ghép trận (đội chờ của mình vừa được đưa vào 1 trận): chuẩn bị trận online rồi vào map Tống Kim 1.
+## PubgServer báo đã ghép trận (đội chờ của mình vừa được đưa vào 1 trận): chuẩn bị trận online rồi vào map của trận (SurvivalMaps).
 func _on_pubg_hub_message(msg: Dictionary) -> void:
 	if str(msg.get("op", "")) != "match" or PubgManager.is_active or _profile == null:
 		return

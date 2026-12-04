@@ -1,7 +1,7 @@
 extends SocialWindow
 class_name PubgWindow
 ## Modal Chiến Trường Sinh Tồn (PUBG Võ Lâm / Battle Royale)
-## Chế độ Solo (1 người) & Đội (2 - 3 - 4 người) trên bản đồ Tống Kim 1
+## Chế độ Solo (1 người) & Đội (2 - 3 - 4 người) trên 1 map 8x+ ngẫu nhiên (SurvivalMaps)
 
 var _profile: PlayerProfile
 var _on_play: Callable
@@ -612,7 +612,7 @@ func _render_tab_rules() -> void:
 
 	var d1 := Label.new()
 	d1.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	d1.text = "• Trận chiến diễn ra trên chiến trường Tống Kim 1 mới.\n• Khi bắt đầu, người chơi được thả vào 1 vị trí ngẫu nhiên và bị giới hạn bởi một Khung Sáng Cố Định kích thước 140 region x 80 region (71.680 x 40.960 pixel).\n• Người chơi tuyệt đối không thể di chuyển vượt ra ngoài khung sáng bảo vệ này cho tới khi vòng chơi kết thúc."
+	d1.text = "• Mỗi trận chọn ngẫu nhiên 1 bản đồ (đủ cả map và quái gốc): %s.\n• Khi bắt đầu, người chơi được thả vào 1 vị trí ngẫu nhiên, khung chơi là toàn bộ bản đồ.\n• Người chơi không thể đi ra ngoài bản đồ cho tới khi vòng chơi kết thúc." % ", ".join(SurvivalMaps.MAPS.map(func(m): return str(m.name)))
 	v_box.add_child(d1)
 
 	var r2 := Label.new()
@@ -1742,7 +1742,7 @@ func _do_enter_match(room_data: Dictionary) -> void:
 	close_requested.emit()
 	queue_free()
 
-	# Gọi callback chuyển map vào Tống Kim 1
+	# Gọi callback chuyển map vào map của trận
 	if _on_play.is_valid():
 		_on_play.call(field_entry)
 	elif GameManager and GameManager.has_method("enter_field_map"):

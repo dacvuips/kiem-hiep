@@ -165,6 +165,10 @@ func run() -> void:
 	check("Quái trong trận chỉ trong khung chơi", gs.monsters.size() > 0 and gs.monsters.all(func(x) -> bool: return (m.box as Rect2).has_point(x.pos)),
 		gs.monsters.size())
 	check("Đội chờ đã đóng khi vào trận", ps.rooms.is_empty() and ps.room_of.is_empty())
+	check("Trận chơi trên 1 map sinh tồn, khung = cả map", not m.is_empty() and SurvivalMaps.has_map(int(m.map))
+		and (m.box as Rect2) == SurvivalMaps.arena_box(int(m.map)) and int(a.last("match").get("map", 0)) == int(m.map), m.get("map"))
+	check("Quái trong trận = toàn bộ quái gốc của map", gs.monsters.size() == SurvivalMaps.grid(int(m.map)).data.npcs.filter(
+		func(n) -> bool: return str(n.get("role", "")) == "monster" and not MonsterData.monster(int(n.get("t", -1))).is_empty()).size(), gs.monsters.size())
 
 	## Vào trận (kết nối thường)
 	for x in [a, b, c, d]:

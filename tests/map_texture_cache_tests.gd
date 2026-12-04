@@ -3,7 +3,7 @@ extends Node
 ## đi xuyên nhiều khối map -> cache ảnh không phình mãi, ảnh của vùng đã đi xa được bỏ, vùng đang hiện không mất hình.
 ## Chạy: KIEMHIEP_NO_SAVE=1 godot --headless --path . res://tests/map_texture_cache_tests.tscn
 
-var MAP_DIR := OS.get_environment("MAP_CACHE_DIR") if OS.has_environment("MAP_CACHE_DIR") else "res://world/maps/map_tongkim1"
+var MAP_DIR := OS.get_environment("MAP_CACHE_DIR") if OS.has_environment("MAP_CACHE_DIR") else "res://world/maps/sinh_ton/map_319"
 const STEP_PX := 24.0          ## mỗi khung hình đi chừng này px (~ chạy ngựa nhanh)
 const WALK_REGIONS := 120      ## đi 120 vùng = 61.440 px (~4 khối map)
 

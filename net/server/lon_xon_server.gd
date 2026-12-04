@@ -2,8 +2,8 @@ extends RefCounted
 class_name LonXonServer
 ## LỘN XỘN ONLINE (docs/plans/lon-xon.md) — hỗn chiến tự do, chạy ngay trên game server thế giới cạnh PubgServer.
 ##
-## - HOST_COUNT host dựng sẵn (lần đầu có người hỏi), sống mãi: mỗi host 1 khung 140x80 region ngẫu nhiên trên Tống Kim 1
-##   (như PUBG, KHÔNG vòng bo, KHÔNG hết giờ), 1 "phòng" thực thể riêng (room_id + cell_base) -> ngoài host không thấy / đánh được.
+## - HOST_COUNT host dựng sẵn (lần đầu có người hỏi), sống mãi: mỗi host 1 map ngẫu nhiên trong SurvivalMaps (map 8x+ ngoài trời,
+##   khung = cả map, quái gốc của map — như PUBG, KHÔNG vòng bo, KHÔNG hết giờ). Host vắng hết người -> dọn quái, bốc map mới; 1 "phòng" thực thể riêng (room_id + cell_base) -> ngoài host không thấy / đánh được.
 ## - Từ Hub (kết nối sảnh): OP_STATE xem số người từng host, OP_JOIN {host} giữ chỗ -> "match". Game vào map bằng kết nối thường
 ##   (HELLO_WORLD): server thay hồ sơ bằng HỒ SƠ TẠM (LonXonRules.apply_start: cấp 50) — KHÔNG BAO GIỜ LƯU.
 ## - Mỗi người 1 phe: ai cũng đánh được nhau (trừ người vừa hồi sinh, SPAWN_PROTECT_SEC).
@@ -14,7 +14,7 @@ class_name LonXonServer
 ##   bảng Top 5 + số hạng 1/2/3 phát cho cả host khi đổi.
 ##
 ## Tin game -> server: C_LONXON u8 op + str json. Server -> game: S_LONXON json {op: ...}:
-##   "hosts" {hosts: [{host, players, cap}]}          "match" {host, rid, box, spawn}         "reject" {msg}       "none"
+##   "hosts" {hosts: [{host, players, cap, map}]}     "match" {host, rid, map, box, spawn}         "reject" {msg}       "none"
 ##   "board" {top: [{name, score, tokens, eid}], badges: {eid: hạng}, sizes: {eid: Lệnh Bài}}   "tokens" {n, score}
 ##   "died" {respawn_in, items, tokens, killer}        "respawn" {}                           "level" {level, gained}
 
@@ -36,13 +36,12 @@ const BOARD_EVERY := 0.5          ## gộp tin bảng điểm: tối đa 2 lần
 const DEATH_SCATTER := 46.0       ## bán kính rải đồ quanh xác
 
 var gs   ## GameServer
-var hosts := {}          ## rid -> {host, rid, slot, base, box, monsters: [], members: {cid: true}, joined: {cid: true},
+var hosts := {}          ## rid -> {host, rid, slot, base, map, box, monsters: [], members: {cid: true}, joined: {cid: true},
                          ##   reserved_at: {cid: giây}, tokens: {cid: int}, board_dirty}
 var host_of := {}        ## character_id -> rid (đã giữ chỗ / đang ở trong)
 var dead_at := {}        ## character_id -> lúc chết (đang chờ hồi sinh)
 var protect_until := {}  ## character_id -> hết miễn sát thương sau hồi sinh
 var drafted := {}        ## character_id -> true (đã chọn thẻ 5x của lần sống này)
-var grid: MapGrid
 var _board_in := 0.0
 var _tick_in := 0.0
 ## Chỉ cho bài test online (LONXON_TEST_SPAWN=1): mọi người vào / hồi sinh sát tâm khung host (bot đi bộ không phải băng cả khung).
@@ -54,18 +53,22 @@ func _init(server) -> void:
 		test_spawn = gs._env("LONXON_TEST_SPAWN", "0") == "1"
 	if test_spawn:
 		print("Lộn Xộn: LONXON_TEST_SPAWN=1 — vào / hồi sinh sát tâm khung (chỉ dùng khi test)")
-	## Nạp sẵn lưới Tống Kim 1 lúc server khởi động (~5 giây): nạp giữa chừng lúc người đầu tiên vào host làm cả server khựng
-	## (mọi người khác mất phản hồi). Dùng chung với PUBG.
+	## Nạp sẵn lưới các map sinh tồn lúc server khởi động: nạp giữa chừng lúc người đầu tiên vào host làm cả server khựng
+	## (mọi người khác mất phản hồi). Dùng chung với PUBG (SurvivalMaps giữ cache).
 	if gs is Node:
 		var t0 := Time.get_ticks_msec()
-		_grid()
-		print("Lộn Xộn: nạp sẵn bản đồ Tống Kim 1 (%d ms)" % (Time.get_ticks_msec() - t0))
+		var n := SurvivalMaps.preload_all()
+		print("Lộn Xộn / PUBG: nạp sẵn %d bản đồ sinh tồn (%d ms)" % [n, Time.get_ticks_msec() - t0])
 
-func _grid() -> MapGrid:
-	if grid == null:
-		var p = gs.get("pubg")
-		grid = p._grid() if p != null else MapGrid.load_from(PubgManager.TONGKIM1_DIR)   ## dùng chung bản đồ đã nạp của PUBG
-	return grid
+## Lưới map của host.
+func _grid_of(h: Dictionary) -> MapGrid:
+	return SurvivalMaps.grid(int(h.get("map", 0)))
+
+## Bốc ngẫu nhiên map cho host (lúc dựng + mỗi khi host vắng hết người).
+func _roll_map(h: Dictionary) -> void:
+	var id := SurvivalMaps.random_id()
+	h["map"] = id
+	h["box"] = SurvivalMaps.arena_box(id)
 
 ## Dựng HOST_COUNT host (lần đầu cần). Quái sinh khi host có người đầu tiên.
 func _ensure_hosts() -> void:
@@ -74,9 +77,11 @@ func _ensure_hosts() -> void:
 	for i in LonXonRules.HOST_COUNT:
 		var slot := FIRST_SLOT + i
 		var rid := RID_BASE + i + 1
-		hosts[rid] = {"host": i + 1, "rid": rid, "slot": slot, "base": Vector2i(0, slot * ROOM_CELLS),
-			"box": PubgManager.generate_random_arena_box(), "monsters": [], "members": {}, "joined": {}, "reserved_at": {},
+		var h := {"host": i + 1, "rid": rid, "slot": slot, "base": Vector2i(0, slot * ROOM_CELLS),
+			"map": 0, "box": Rect2(), "monsters": [], "members": {}, "joined": {}, "reserved_at": {},
 			"tokens": {}, "board_dirty": false}
+		_roll_map(h)
+		hosts[rid] = h
 
 func host_by_index(n: int) -> Dictionary:
 	_ensure_hosts()
@@ -95,7 +100,7 @@ func has_room(rid: int) -> bool:
 	return hosts.has(rid)
 
 func grid_of_room(rid: int) -> MapGrid:
-	return _grid() if hosts.has(rid) else null
+	return _grid_of(hosts[rid]) if hosts.has(rid) else null
 
 ## Cùng host, khác người, bên bị đánh không đang miễn sát thương sau hồi sinh.
 func allows_hit(a, b) -> bool:
@@ -140,7 +145,8 @@ func _hosts_msg() -> Dictionary:
 	var out: Array = []
 	for rid in hosts:
 		var h: Dictionary = hosts[rid]
-		out.append({"host": int(h.host), "players": (h.members as Dictionary).size(), "cap": LonXonRules.HOST_CAPACITY})
+		out.append({"host": int(h.host), "players": (h.members as Dictionary).size(), "cap": LonXonRules.HOST_CAPACITY,
+			"map": SurvivalMaps.name_of(int(h.map))})
 	out.sort_custom(func(a, b): return int(a.host) < int(b.host))
 	return {"op": "hosts", "hosts": out}
 
@@ -170,12 +176,12 @@ func _join(c, n: int) -> void:
 func _match_msg(h: Dictionary) -> Dictionary:
 	var box: Rect2 = h.box
 	var c := box.get_center()
-	return {"op": "match", "host": int(h.host), "rid": int(h.rid), "box": [box.position.x, box.position.y, box.size.x, box.size.y],
+	return {"op": "match", "host": int(h.host), "rid": int(h.rid), "map": int(h.map), "box": [box.position.x, box.position.y, box.size.x, box.size.y],
 		"spawn": [c.x, c.y]}
 
 ## Quái của map nằm trong khung host (như PubgServer._spawn_monsters) — hồi sinh theo nhịp thường của GameServer.
 func _spawn_monsters(h: Dictionary) -> void:
-	var g := _grid()
+	var g := _grid_of(h)
 	if g == null:
 		return
 	var box: Rect2 = h.box
@@ -191,7 +197,7 @@ func _spawn_monsters(h: Dictionary) -> void:
 		mon.cell_base = h.base
 		gs.add_monster(mon)
 		h.monsters.append(mon)
-	print("Lộn Xộn: host %d — %d quái" % [int(h.host), (h.monsters as Array).size()])
+	print("Lộn Xộn: host %d map %s — %d quái" % [int(h.host), SurvivalMaps.name_of(int(h.map)), (h.monsters as Array).size()])
 
 # ---------------------------------------------------------------- vào / trong host
 
@@ -227,7 +233,7 @@ func place(c) -> void:
 ## Chỗ đứng ngẫu nhiên trong khung host (giữa 80% khung, ô đi được).
 func random_spot(h: Dictionary) -> Vector2:
 	var box: Rect2 = h.box
-	var g := _grid()
+	var g := _grid_of(h)
 	if test_spawn and g != null:
 		## Test: mọi người đứng chung 1 chỗ cạnh con quái đầu tiên của host (khung ngẫu nhiên — tâm khung có thể không có quái gần).
 		var anchor: Vector2 = (h.monsters[0] as ServerMonster).pos + Vector2(160, 0) if not (h.monsters as Array).is_empty() else box.get_center()
@@ -388,6 +394,17 @@ func _remove_member(cid: int) -> void:
 	h.reserved_at.erase(cid)
 	h.tokens.erase(cid)
 	_mark_board(h)
+	if (h.members as Dictionary).is_empty():
+		_reset_host(h)
+
+## Host vắng hết người: dọn quái + đồ dưới đất, bốc map mới (quái map mới sinh khi có người vào lại).
+func _reset_host(h: Dictionary) -> void:
+	for mon: ServerMonster in h.monsters:
+		gs.remove_monster(mon)
+	h.monsters.clear()
+	if gs.has_method("clear_room_drops"):
+		gs.clear_room_drops(int(h.rid))
+	_roll_map(h)
 
 func tick(delta: float) -> void:
 	_board_in -= delta

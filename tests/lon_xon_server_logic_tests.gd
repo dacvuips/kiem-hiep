@@ -255,11 +255,23 @@ func run() -> void:
 	lx.tick(1.0)
 	check("Không vào kịp 90 giây: bỏ chỗ", not lx.host_by_index(1).members.has(4))
 
+	# --- Host vắng hết người: dọn quái + bốc map mới
+	var h2 := lx.host_by_index(4)
+	var e5 := _conn(5, "Em")
+	e5.hub = true
+	lx.handle(e5, LonXonServer.OP_JOIN, {"host": 4})
+	check("Host 4 có quái của map đã bốc", h2.members.has(5) and not (h2.monsters as Array).is_empty() and SurvivalMaps.has_map(int(h2.map))
+		and int(e5.last("match").get("map", 0)) == int(h2.map))
+	gs.t += LonXonServer.JOIN_TIMEOUT + 1.0
+	lx.tick(1.0)
+	check("Host vắng hết người: dọn quái, bốc map mới", (h2.members as Dictionary).is_empty() and (h2.monsters as Array).is_empty()
+		and SurvivalMaps.has_map(int(h2.map)) and (h2.box as Rect2) == SurvivalMaps.arena_box(int(h2.map)))
+
 	# --- Host đầy
 	var full := lx.host_by_index(5)
 	for i in LonXonRules.HOST_CAPACITY:
 		full.members[100 + i] = true
-	var e := _conn(5, "Em")
+	var e := _conn(6, "Em")
 	e.hub = true
 	lx.handle(e, LonXonServer.OP_JOIN, {"host": 5})
-	check("Host đầy 50 người: từ chối", not e.last("reject").is_empty() and not full.members.has(5))
+	check("Host đầy 50 người: từ chối", not e.last("reject").is_empty() and not full.members.has(6))

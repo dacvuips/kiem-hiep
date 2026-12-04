@@ -46,9 +46,9 @@ func _ready() -> void:
 func _manager_tests() -> void:
 	var p := _profile()
 	GameManager.local_profile = p
-	var entry := LonXonManager.start_online(p, {"op": "match", "host": 3, "rid": 8000003, "box": [1000, 2000, 71680, 40960], "spawn": [5000, 6000]})
+	var entry := LonXonManager.start_online(p, {"op": "match", "host": 3, "rid": 8000003, "map": 336, "box": [1000, 2000, 71680, 40960], "spawn": [5000, 6000]})
 	check("Mục map: cờ Lộn Xộn online", bool(entry.get("lon_xon")) and bool(entry.get("lonxon_online")) and int(entry.get("lonxon_host")) == 3)
-	check("Mục map: map Tống Kim 1 + khung", str(entry.get("dir")) == PubgManager.TONGKIM1_DIR and (entry.arena_box as Rect2).size == Vector2(71680, 40960))
+	check("Mục map: map server bốc (Phong Lăng Độ) + khung", str(entry.get("dir")) == SurvivalMaps.dir_of(336) and int(entry.get("survival_map")) == 336 and (entry.arena_box as Rect2).size == Vector2(71680, 40960))
 	check("Mục map: không phải PUBG (không mở thẻ 8x / vòng bo)", not entry.has("pubg") and not entry.has("is_pubg"))
 	check("Đang ở Lộn Xộn, host 3", LonXonManager.is_active and LonXonManager.host == 3)
 	## Trong host: hồ sơ thành bản tạm -> rời: trả lại nguyên vẹn
@@ -72,7 +72,7 @@ func _window_tests() -> void:
 	win._pick_host(2)
 	win._on_start_pressed()
 	check("Bắt Đầu: đang vào host 2", win._joining and win._status.text.contains("Host 2"))
-	win._on_lonxon_message({"op": "match", "host": 2, "rid": 8000002, "box": [0, 0, 100, 100], "spawn": [50, 50]})
+	win._on_lonxon_message({"op": "match", "host": 2, "rid": 8000002, "map": 224, "box": [0, 0, 100, 100], "spawn": [50, 50]})
 	check("Server báo match: vào map Lộn Xộn host 2", played.size() == 1 and int(played[0].get("lonxon_host")) == 2)
 	await get_tree().process_frame
 	check("Cửa sổ tự đóng", not is_instance_valid(win))

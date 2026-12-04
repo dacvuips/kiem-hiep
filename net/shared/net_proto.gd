@@ -6,12 +6,13 @@ class_name NetProto
 ## 1 = không tin cậy (vị trí server gửi xuống, gói sau ghi đè gói trước).
 ## WebSocket luôn tin cậy — vẫn chạy đúng, chỉ tốn hơn chút.
 
-const VERSION := 9               ## 4: C_MOVE kèm dấu giờ, S_STATE kèm tuổi mẫu; 5: ngoại hình kèm skill + cấp hào quang (buff đồng đội);
+const VERSION := 10              ## 4: C_MOVE kèm dấu giờ, S_STATE kèm tuổi mẫu; 5: ngoại hình kèm skill + cấp hào quang (buff đồng đội);
                                   ## 6: cờ trạng thái u16 trong S_SPAWN / S_STATE (thêm FLAG_HIDE)
                                   ## 7: C_DAMAGE_BATCH flags thêm bit1 = rút độc (server không chặn trần max_hit), số đòn từ bit2;
                                   ##    C_MSTATE_BATCH (bùa áp lên quái gom theo nhịp)
                                   ## 8: Đấu Giá (C_AUCTION / S_AUCTION)
                                   ## 9: ngoại hình thêm mã phi phong (LOOK_RES_KEYS 5 mã)
+                                  ## 10: PUBG / Lộn Xộn chơi trên map ngẫu nhiên (tin "match" kèm "map" = SurvivalMaps id)
 const TICK_RATE := 18             ## mô phỏng server (khớp GAME_FPS VLTK gốc)
 const SNAPSHOT_EVERY := 1         ## gửi vị trí MỖI tick = 18 lần/giây (9 lần/giây cách 111ms -> bộ đệm nội suy hay rỗng, khựng)
 const SNAPSHOT_MS := 1000.0 * SNAPSHOT_EVERY / TICK_RATE   ## khoảng cách 2 lượt gửi vị trí (~55.6ms)

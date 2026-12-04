@@ -3,23 +3,19 @@ extends Node
 ## HỆ THỐNG ĐIỀU HÀNH CHẾ ĐỘ PUBG VÕ LÂM (BATTLE ROYALE)
 ## - Quản lý danh sách phòng (ID phòng, trạng thái, số người chơi, chế độ 1, 2, 3, 4 người)
 ## - Đồng đội 2-4 người xuất hiện chung 1 chỗ, không đánh được nhau, tên màu xanh dương
-## - Bản đồ Tống Kim 1 (tongkim1), giới hạn ngẫu nhiên cố định 140x80 region
+## - Bản đồ: mỗi trận chọn ngẫu nhiên 1 map 8x+ ngoài trời (SurvivalMaps), khung chơi = cả map, quái = toàn bộ quái gốc của map
 ## - Vòng bo 7 phút co dần, hiển thị trên minimap, rút máu khi đứng ngoài bo
 ## - Cấu hình nhân vật Level 200, cộng điểm tiềm năng và kỹ năng trước khi vào game, nút lưu điểm
 ## - Quái rớt đồ Hoàng Kim Môn Phái 90%
 ## - Đồ chỉ phục vụ cho màn chơi, hết màn chơi tất cả đều mất
 
 const SAVE_BUILD_PATH := "user://pubg_build.json"
-const TONGKIM1_DIR := "res://world/maps/map_tongkim1"
 const REGION_PX := 512.0
-const ARENA_REGIONS_W := 140.0
-const ARENA_REGIONS_H := 80.0
+## Mã mục map (GameManager.field_map.id) của trận PUBG.
+const FIELD_MAP_ID := 44
 
-# Giới hạn map Tống Kim 1 trong map.json
-const MAP_MIN_RX := 76
-const MAP_MAX_RX := 654
-const MAP_MIN_RY := 799
-const MAP_MAX_RY := 1150
+## Map (SurvivalMaps) của trận đang chơi.
+static var map_id: int = 0
 
 
 ## Dữ liệu phòng
@@ -79,7 +75,7 @@ const ZONE_TICK_SEC := 1.0
 const ZONE_WARN_SEC := [120, 60]
 const WEATHER_COUNT := 6          ## FarmTimeSystem.Weather: SUNNY..WINDY
 
-static var fixed_outer_boundary: Rect2 = Rect2() # Khung sáng cố định 140 region x 80 region
+static var fixed_outer_boundary: Rect2 = Rect2() # Khung sáng cố định = cả map của trận (SurvivalMaps.arena_box)
 static var zone_center: Vector2 = Vector2.ZERO      ## vòng an toàn đang có (co mượt khi đang thu)
 static var zone_radius: float = 0.0
 static var zone_next_center: Vector2 = Vector2.ZERO ## vòng sắp co tới
@@ -568,19 +564,11 @@ static func load_build() -> void:
 			if (s_val + dx_val + v_val + e_val) > 0 or d.get("has_custom_build", false) == true:
 				has_custom_build = true
 
-## Tính toán khung ngẫu nhiên 140 region x 80 region trên bản đồ Tống Kim 1
-static func generate_random_arena_box() -> Rect2:
-	var max_rx: int = MAP_MAX_RX - int(ARENA_REGIONS_W)
-	var max_ry: int = MAP_MAX_RY - int(ARENA_REGIONS_H)
-	var rx: int = randi_range(MAP_MIN_RX, max_rx)
-	var ry: int = randi_range(MAP_MIN_RY, max_ry)
-
-	var px_x: float = float(rx) * REGION_PX
-	var px_y: float = float(ry) * REGION_PX
-	var px_w: float = ARENA_REGIONS_W * REGION_PX # 71680.0 px
-	var px_h: float = ARENA_REGIONS_H * REGION_PX # 40960.0 px
-
-	return Rect2(px_x, px_y, px_w, px_h)
+## Mục map (GameManager.field_map) dùng chung cho trận offline / online: thư mục + tên map của trận.
+static func _map_fields(id: int) -> Dictionary:
+	var title := "Chiến Trường Sinh Tồn — %s" % SurvivalMaps.name_of(id)
+	var dir := SurvivalMaps.dir_of(id)
+	return {"id": FIELD_MAP_ID, "name": title, "title": title, "kind": "Battlefield", "dir": dir, "folder": dir, "survival_map": id}
 
 ## Bắt đầu trận đấu PUBG
 static func start_match(profile: PlayerProfile, room: Dictionary) -> Dictionary:
@@ -605,8 +593,9 @@ static func start_match(profile: PlayerProfile, room: Dictionary) -> Dictionary:
 	if SaveManager != null and SaveManager.has_signal("profile_changed"):
 		SaveManager.profile_changed.emit(profile)
 
-	# 3. Tạo khung cố định 140 region x 80 region
-	fixed_outer_boundary = generate_random_arena_box()
+	# 3. Chọn ngẫu nhiên 1 map sinh tồn, khung chơi = cả map
+	map_id = SurvivalMaps.random_id()
+	fixed_outer_boundary = SurvivalMaps.arena_box(map_id)
 	start_zone(fixed_outer_boundary, randi())
 
 	# 4. Tạo vị trí xuất hiện (Tất cả thành viên trong squad xuất hiện chung 1 chỗ)
@@ -649,13 +638,8 @@ static func start_match(profile: PlayerProfile, room: Dictionary) -> Dictionary:
 		})
 
 	# 6. Cấu hình field_map cho GameManager
-	var field_entry := {
-		"id": 44,
-		"name": "Chiến Trường Sinh Tồn (PUBG)",
-		"title": "Chiến Trường Sinh Tồn (PUBG)",
-		"kind": "Battlefield",
-		"dir": TONGKIM1_DIR,
-		"folder": TONGKIM1_DIR,
+	var field_entry := _map_fields(map_id)
+	field_entry.merge({
 		"pubg": true,
 		"is_pubg": true,
 		"arena_box": fixed_outer_boundary,
@@ -666,7 +650,7 @@ static func start_match(profile: PlayerProfile, room: Dictionary) -> Dictionary:
 		"squad_size": current_squad_size,
 		"room_id": room.get("id", "PUBG-101"),
 		"no_monsters": false
-	}
+	})
 
 	return field_entry
 
@@ -897,14 +881,19 @@ static func start_online_match(profile: PlayerProfile, msg: Dictionary) -> Dicti
 	for n in msg.get("squad", []):
 		current_squad_members.append({"name": str(n), "is_self": profile != null and str(n) == profile.display_name,
 			"color": Color(0.2, 0.65, 1.0), "squad_id": 1, "pos": spawn_pos})
-	return {
-		"id": 44, "name": "Chiến Trường Sinh Tồn (PUBG)", "title": "Chiến Trường Sinh Tồn (PUBG)", "kind": "Battlefield",
-		"dir": TONGKIM1_DIR, "folder": TONGKIM1_DIR, "pubg": true, "is_pubg": true, "pubg_online": true,
+	map_id = int(msg.get("map", 0))   ## map của trận do server chọn ngẫu nhiên (SurvivalMaps)
+	if not SurvivalMaps.has_map(map_id):
+		push_error("PUBG: server gửi map lạ %d" % map_id)
+		map_id = int(SurvivalMaps.ids()[0])
+	var entry := _map_fields(map_id)
+	entry.merge({
+		"pubg": true, "is_pubg": true, "pubg_online": true,
 		"arena_box": fixed_outer_boundary, "arena_center": fixed_outer_boundary.get_center(), "arena_size": fixed_outer_boundary.size,
 		"spawn_pos": spawn_pos, "start": [int(spawn_pos.x / REGION_PX), int(spawn_pos.y / REGION_PX)],
 		"squad_size": current_squad_size, "room_id": active_room["id"], "no_monsters": false,
 		"total_match_players": int(msg.get("players", 1)),
-	}
+	})
+	return entry
 
 ## Dựng lại vòng bo y hệt server: cùng khung + seed, tua tới `elapsed` giây kể từ đầu trận (vào trễ / nối lại vẫn khớp).
 static func sync_zone(seed_value: int, elapsed: float) -> void:

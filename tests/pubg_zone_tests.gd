@@ -24,7 +24,7 @@ func _ready() -> void:
 	get_tree().quit(1 if _fail > 0 else 0)
 
 func _one_match(seed_value: int) -> void:
-	var box := PubgManager.generate_random_arena_box()
+	var box := SurvivalMaps.arena_box(SurvivalMaps.random_id())
 	PubgManager.fixed_outer_boundary = box
 	PubgManager.start_zone(box, 1000 + seed_value)
 	var verbose := seed_value == 0
@@ -106,7 +106,7 @@ func _one_match(seed_value: int) -> void:
 
 ## Báo trước 120s và 60s trước MỖI lần bo co, đúng thời điểm, mỗi mốc 1 lần; có file thoại giọng đọc cho từng mốc.
 func _test_warnings() -> void:
-	var box := PubgManager.generate_random_arena_box()
+	var box := SurvivalMaps.arena_box(SurvivalMaps.random_id())
 	PubgManager.fixed_outer_boundary = box
 	PubgManager.start_zone(box, 99)
 	var warns: Array = []
@@ -126,7 +126,7 @@ func _test_warnings() -> void:
 		check("Có thoại %ds: %s" % [sec, path], FileAccess.file_exists(path) and FileAccess.get_file_as_bytes(path).size() > 10000)
 
 func _test_damage_and_overlay() -> void:
-	var box := PubgManager.generate_random_arena_box()
+	var box := SurvivalMaps.arena_box(SurvivalMaps.random_id())
 	PubgManager.fixed_outer_boundary = box
 	PubgManager.start_zone(box, 7)
 	PubgManager.is_active = true

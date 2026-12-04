@@ -8,7 +8,8 @@ class_name PubgServer
 ## 2. GHÉP TRẬN theo kiểu đội (Solo / Duo / Trio / Squad): đội cùng kiểu vào hàng chờ; đủ PubgManager.match_capacity người, hoặc chờ
 ##    quá SEARCH_SEC mà có >= min_squads đội -> mở trận. Đội bật tự ghép mà thiếu người được gộp với đội tự ghép khác.
 ##    Trận mới đấu < BACKFILL_MAX_SEC còn chỗ thì nhận thêm đội.
-## 3. TRẬN: map Tống Kim 1, khung 140x80 region ngẫu nhiên, quái trong khung (rớt Hoàng Kim môn phái 90%, thuốc 50%, ngựa 20%),
+## 3. TRẬN: 1 map ngẫu nhiên trong SurvivalMaps (map 8x+ ngoài trời, đủ cả map + quái gốc), khung = cả map, quái của map
+##    (rớt Hoàng Kim môn phái 90%, thuốc 50%, ngựa 20%),
 ##    vòng bo theo seed (PubgManager — máy người chơi tính + trừ máu). Mỗi trận = 1 "phòng" thực thể riêng (room_id + cell_base
 ##    như FieldServer) nên không ai ngoài trận thấy / đánh được người trong trận. Khác đội trong trận đánh được nhau.
 ##    Người chơi vào trận bằng kết nối thường (HELLO_WORLD): server thay hồ sơ bằng HỒ SƠ TẠM cấp 200 (PubgManager.apply_match_build)
@@ -55,10 +56,9 @@ var gs   ## GameServer
 var rooms := {}          ## mã "PUBG-1234" -> đội chờ {id, mode, fill, quick, password, leader, members: [cid], ready: {cid: bool},
                          ##   searching, search_since, chat: [], created}
 var room_of := {}        ## character_id -> mã đội chờ
-var matches := {}        ## rid -> trận {rid, slot, base, mode, box, seed, started, squads: [{sid, members, names}], alive: {cid: true},
+var matches := {}        ## rid -> trận {rid, slot, base, mode, map, box, seed, started, squads: [{sid, members, names}], alive: {cid: true},
                          ##   joined: {cid: true}, ranks: {sid: hạng}, state "playing" | "ended", ended_at, monsters, spawn: {sid: Vector2}}
 var match_of := {}       ## character_id -> rid trận đã ghép (kể cả chưa vào kịp)
-var grid: MapGrid        ## map Tống Kim 1 (nạp lần đầu cần)
 var min_squads := 2
 var search_sec := PubgManager.MATCH_SEARCH_SEC
 var always_open := false
@@ -76,10 +76,9 @@ func _init(server) -> void:
 	print("Chiến Trường Sinh Tồn: giờ mở %s (UTC%+d)%s, tối thiểu %d đội/trận, tìm trận %ds" % [PubgManager.schedule_text(),
 		tz_offset_sec / 3600, " — LUÔN MỞ" if always_open else "", min_squads, int(search_sec)])
 
-func _grid() -> MapGrid:
-	if grid == null:
-		grid = MapGrid.load_from(PubgManager.TONGKIM1_DIR)
-	return grid
+## Lưới map của trận (SurvivalMaps giữ sẵn, dùng chung với Lộn Xộn).
+func _grid_of(m: Dictionary) -> MapGrid:
+	return SurvivalMaps.grid(int(m.get("map", 0)))
 
 ## Giây trong ngày theo giờ Việt Nam (không phụ thuộc múi giờ máy chủ).
 func now_sec_of_day() -> int:
@@ -102,7 +101,7 @@ func has_room(rid: int) -> bool:
 	return matches.has(rid)
 
 func grid_of_room(rid: int) -> MapGrid:
-	return _grid() if matches.has(rid) else null
+	return _grid_of(matches[rid]) if matches.has(rid) else null
 
 ## Khác đội trong cùng trận, cả 2 còn sống, trận đang đấu.
 func allows_hit(a, b) -> bool:
@@ -463,7 +462,8 @@ func _match_players(m: Dictionary) -> int:
 	return n
 
 func _start_match(mode: int, groups: Array) -> void:
-	var g := _grid()
+	var map_id := SurvivalMaps.random_id()
+	var g := SurvivalMaps.grid(map_id)
 	if g == null:
 		for grp in groups:
 			for id in grp:
@@ -473,15 +473,16 @@ func _start_match(mode: int, groups: Array) -> void:
 	if slot == _next_slot:
 		_next_slot += 1
 	var rid := MATCH_RID_BASE + slot
-	var box := PubgManager.generate_random_arena_box()
-	var m := {"rid": rid, "slot": slot, "base": Vector2i(0, slot * ROOM_CELLS), "mode": mode, "box": box, "seed": randi(),
+	var box := SurvivalMaps.arena_box(map_id)
+	var m := {"rid": rid, "slot": slot, "base": Vector2i(0, slot * ROOM_CELLS), "mode": mode, "map": map_id, "box": box, "seed": randi(),
 		"started": gs.now(), "squads": [], "alive": {}, "joined": {}, "ranks": {}, "state": "playing", "ended_at": 0.0,
 		"monsters": [], "spawn": {}, "next_sid": 1, "state_in": 0.0}
 	matches[rid] = m
 	_spawn_monsters(m)
 	for grp in groups:
 		_add_squad(m, grp)
-	print("PUBG: mở trận #%d (%d người/đội) — %d đội, %d người, %d quái" % [rid, mode, m.squads.size(), _match_players(m), m.monsters.size()])
+	print("PUBG: mở trận #%d (%d người/đội) map %s — %d đội, %d người, %d quái" % [rid, mode, SurvivalMaps.name_of(map_id),
+		m.squads.size(), _match_players(m), m.monsters.size()])
 
 ## Đưa 1 nhóm đội chờ (đã gộp) vào trận: đóng đội chờ, cấp điểm thả, báo từng người vào trận.
 func _add_squad(m: Dictionary, grp: Array) -> void:
@@ -501,9 +502,10 @@ func _add_squad(m: Dictionary, grp: Array) -> void:
 	var box: Rect2 = m.box
 	var center := box.get_center()
 	var p := center + Vector2(randf_range(-0.5, 0.5) * box.size.x * SPAWN_SPREAD, randf_range(-0.5, 0.5) * box.size.y * SPAWN_SPREAD)
-	var spawn: Vector2 = _grid().open_spawn_near(p)
+	var g := _grid_of(m)
+	var spawn: Vector2 = g.open_spawn_near(p)
 	if spawn == Vector2.ZERO:
-		spawn = _grid().open_spawn_near(center)
+		spawn = g.open_spawn_near(center)
 	m.spawn[sid] = spawn
 	for cid in members:
 		match_of[cid] = m.rid
@@ -515,14 +517,14 @@ func _match_msg(m: Dictionary, cid: int) -> Dictionary:
 	var sid := _squad_of(m, cid)
 	var sp: Vector2 = m.spawn.get(sid, box.get_center())
 	var squad: Dictionary = _squad(m, sid)
-	return {"op": "match", "rid": m.rid, "mode": m.mode, "box": [box.position.x, box.position.y, box.size.x, box.size.y],
+	return {"op": "match", "rid": m.rid, "mode": m.mode, "map": int(m.map), "box": [box.position.x, box.position.y, box.size.x, box.size.y],
 		"seed": m.seed, "elapsed": gs.now() - float(m.started), "spawn": [sp.x, sp.y], "squad": squad.get("names", []),
 		"squad_id": sid, "players": _match_players(m), "squads": m.squads.size()}
 
-## Quái của map trong khung chơi (map Tống Kim 1 có ~20 nghìn quái, chỉ sinh phần nằm trong khung của trận).
+## Quái của map trong khung chơi (khung = cả map trừ viền -> gần như toàn bộ quái gốc của map, đúng vị trí gốc).
 func _spawn_monsters(m: Dictionary) -> void:
 	var box: Rect2 = m.box
-	for n in _grid().data.get("npcs", []):
+	for n in _grid_of(m).data.get("npcs", []):
 		if str(n.get("role", "")) != "monster":
 			continue
 		if not box.has_point(Vector2(float(n.get("px", 0)), float(n.get("py", 0)))):
@@ -579,7 +581,7 @@ func place(c) -> void:
 	c.entity.cell_base = m.base
 	var sid := _squad_of(m, c.character_id)
 	var sp: Vector2 = m.spawn.get(sid, (m.box as Rect2).get_center())
-	c.entity.pos = _grid().free_near(sp + Vector2(randf_range(-30, 30), randf_range(-20, 20)))
+	c.entity.pos = _grid_of(m).free_near(sp + Vector2(randf_range(-30, 30), randf_range(-20, 20)))
 	c.view_cell = Vector2i(1 << 30, 1 << 30)
 
 ## Sau S_WELCOME + S_PROFILE: báo thông tin trận (khung, seed, thời gian đã đấu) để máy người chơi dựng vòng bo.

@@ -1,6 +1,6 @@
 extends SocialWindow
 class_name LonXonWindow
-## Modal "Lộn Xộn" — hỗn chiến tự do (mỗi người 1 phe, không tổ đội) trên khung Tống Kim 1 như PUBG nhưng KHÔNG có vòng bo,
+## Modal "Lộn Xộn" — hỗn chiến tự do (mỗi người 1 phe, không tổ đội) trên 1 map 8x+ ngẫu nhiên (SurvivalMaps) như PUBG nhưng KHÔNG có vòng bo,
 ## không giới hạn thời gian: chết -> 5 giây hồi sinh trong khung, bị hạ thì rớt hết đồ (trang bị + túi) ra đất.
 ## Server dựng sẵn LonXonRules.HOST_COUNT host; người chơi chọn 1 host rồi bấm Bắt Đầu (kế hoạch: docs/plans/lon-xon.md).
 ## ONLINE (đã đăng nhập, Hub nối server thế giới): mở cửa sổ gửi OP_STATE lấy số người từng host, Bắt Đầu gửi OP_JOIN {host},
@@ -23,6 +23,8 @@ var _selected_host := 1
 var _host_buttons: Array[Button] = []
 ## Số người từng host — sẽ lấy từ server (S_LONXON op "hosts"); tạm 0 khi chưa có server.
 var _host_players: Array[int] = []
+## Tên map từng host (S_LONXON "hosts" .map).
+var _host_maps: Array[String] = []
 
 static func open(host: Node, profile: PlayerProfile, on_play: Callable = Callable()) -> SocialWindow:
 	var script: GDScript = load("res://ui/lon_xon/lon_xon_window.gd")
@@ -37,6 +39,7 @@ func _init(profile: PlayerProfile = null, on_play: Callable = Callable()) -> voi
 	custom_minimum_size = Vector2(WIN_W, 600.0)
 	for i in HOST_COUNT:
 		_host_players.append(0)
+		_host_maps.append("")
 
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 10)
@@ -75,6 +78,7 @@ func _on_lonxon_message(msg: Dictionary) -> void:
 				var i := int(h.get("host", 0)) - 1
 				if i >= 0 and i < _host_players.size():
 					_host_players[i] = int(h.get("players", 0))
+					_host_maps[i] = str(h.get("map", ""))
 			if _tab == 0:
 				_refresh_hosts()
 		"match":
@@ -121,7 +125,7 @@ func _render_play() -> void:
 	_host_buttons.clear()
 	for i in HOST_COUNT:
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(160, 70)
+		b.custom_minimum_size = Vector2(160, 92)
 		b.focus_mode = Control.FOCUS_NONE
 		b.toggle_mode = true
 		b.pressed.connect(_pick_host.bind(i + 1))
@@ -156,7 +160,8 @@ func _refresh_hosts() -> void:
 	for i in _host_buttons.size():
 		var b := _host_buttons[i]
 		var cnt: int = _host_players[i] if i < _host_players.size() else 0
-		b.text = "Host %d\n👤 %d/%d" % [i + 1, cnt, HOST_CAPACITY]
+		var map_name: String = _host_maps[i] if i < _host_maps.size() else ""
+		b.text = ("Host %d\n👤 %d/%d" % [i + 1, cnt, HOST_CAPACITY]) + (("\n" + map_name) if map_name != "" else "")
 		b.button_pressed = (i + 1) == _selected_host
 		b.modulate = Color(1.2, 1.1, 0.6) if (i + 1) == _selected_host else Color(0.85, 0.85, 0.85)
 		b.disabled = cnt >= HOST_CAPACITY
@@ -174,7 +179,7 @@ func _on_start_pressed() -> void:
 # ------------------------------------------------------------------ tab Luật Chơi
 func _render_rules() -> void:
 	var sections := [
-		["🗺️ 1. BẢN ĐỒ & KHUNG CHƠI", "• Diễn ra trên bản đồ Tống Kim 1, mỗi host có 1 khung chơi ngẫu nhiên 140 x 80 region như PUBG.\n• KHÔNG có vòng bo, KHÔNG giới hạn thời gian — host mở liên tục, vào ra lúc nào cũng được.\n• Không thể đi ra ngoài khung chơi."],
+		["🗺️ 1. BẢN ĐỒ & KHUNG CHƠI", "• Mỗi host chơi trên 1 bản đồ ngẫu nhiên (đủ cả map và quái gốc): %s. Host vắng hết người sẽ đổi sang map khác.\n• KHÔNG có vòng bo, KHÔNG giới hạn thời gian — host mở liên tục, vào ra lúc nào cũng được.\n• Không thể đi ra ngoài bản đồ." % ", ".join(SurvivalMaps.MAPS.map(func(m): return str(m.name)))],
 		["⚔️ 2. MỖI NGƯỜI 1 PHE", "• Không tổ đội: ai cũng là đối thủ của nhau.\n• Server có sẵn %d host, mỗi host tối đa %d người." % [HOST_COUNT, HOST_CAPACITY]],
 		["🧙 3. NHÂN VẬT & LÊN CẤP", "• Vào trận là nhân vật cấp 50, được chọn thẻ như PUBG: 1 trong 5 ngựa 5x (Hoàng Phiêu, Tử Lưu, Ngọc Hoa Thông, Hắc Kỳ, Hồng Ly) và 1 trong 14 loại vũ khí 5x — đều dùng được ngay ở cấp 50.\n• Mỗi con quái hạ được: +5 cấp, tối đa cấp 200.\n• Kỹ năng tự mở theo cấp nhân vật, không cần học: cấp 5x chỉ có kỹ năng tới 5x, lên cấp 80 mở 9x, 120 mở 12x, 150 mở 15x, 180 mở 18x.\n• Kỹ năng thường mở ra là MAX; kỹ năng 9x, 12x, 15x, 18x mở ra ở cấp 1, nâng tiếp bằng Đại Thành Bí Kíp.\n• Hồ sơ trong trận là hồ sơ tạm, rời trận là trả lại nhân vật thật nguyên vẹn."],
 		["💀 4. BỊ HẠ GỤC & HỒI SINH", "• Bị hạ gục: TOÀN BỘ trang bị đang mặc và hành trang rớt ra đất ngay tại chỗ, ai cũng nhặt được.\n• Sau 5 giây được hồi sinh tại 1 vị trí ngẫu nhiên trong khung chơi và được chọn lại ngựa 5x + vũ khí 5x."],
