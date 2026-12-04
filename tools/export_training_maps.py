@@ -4,6 +4,10 @@ cho màn "Vượt Ải" (tab Thường: nhóm 1x..12x theo cấp quái).
     python tools/export_training_maps.py                 # xuất mọi map còn thiếu + ghi danh mục
     python tools/export_training_maps.py --only 2 11     # chỉ các map số 2, 11
     python tools/export_training_maps.py --catalog-only  # chỉ ghi lại danh mục (không xuất)
+    python tools/export_training_maps.py --reset-catalog # bỏ mọi mục sửa tay, ghi danh mục lại từ đầu theo script gốc
+
+Danh mục GỘP với file đang có: mục đã có (sửa tay — map 11x/12x, tỉ lệ rơi đồ, arena_center, map sự kiện ...) giữ nguyên,
+chỉ điền "dir" khi vừa xuất hình map + thêm map mới. Gốc không có map 11x/12x: các mục đó là sửa tay, ghi đè sẽ mất.
     python tools/export_training_maps.py --force         # xuất lại cả map đã có
     python tools/export_training_maps.py --extra 378     # xuất map KHÔNG phải map luyện công (VD chiến trường Tống Kim), không vào danh mục
 
@@ -122,6 +126,7 @@ def main():
 	ap.add_argument("--catalog-only", action="store_true")
 	ap.add_argument("--force", action="store_true")
 	ap.add_argument("--extra", type=int, nargs="*", default=[])
+	ap.add_argument("--reset-catalog", action="store_true")
 	args = ap.parse_args()
 
 	spawns = training_maps()
@@ -181,6 +186,17 @@ def main():
 						 for t, c in mons.most_common()],
 			"dir": "res://world/maps/map_%d" % num if os.path.isfile(os.path.join(dest, "map.json")) else "",
 		})
+	if not args.reset_catalog and os.path.isfile(CATALOG):
+		with open(CATALOG, encoding="utf-8") as f:
+			kept = json.load(f).get("maps", [])
+		by_id = {int(e["id"]): e for e in kept}
+		for e in entries:
+			cur = by_id.get(int(e["id"]))
+			if cur is None:
+				kept.append(e)
+			elif not cur.get("dir") and e["dir"]:
+				cur["dir"] = e["dir"]
+		entries = kept
 	os.makedirs(os.path.dirname(CATALOG), exist_ok=True)
 	with open(CATALOG, "w", encoding="utf-8", newline="\n") as f:
 		json.dump({"source": "script/startgame (AddNpcNew) — tools/export_training_maps.py", "maps": entries}, f, ensure_ascii=False, indent=1)
