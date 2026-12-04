@@ -175,6 +175,8 @@ var auction: AuctionServer
 signal char_saved(c: Conn)
 var relation: RelationServer
 var rps: RpsServer
+## Bảng GM trong game (tìm người chơi theo ID nhân vật + thao tác lên hồ sơ server) — GmServer.
+var gm: GmServer
 ## Chiến trường Tống Kim (chỉ tiến trình GAME_BATTLE=1), null = server thế giới thường.
 var battle: BattleServer
 ## Đấu trường PK (GAME_ARENA=1, map 397): phòng 1 chọi 1 + người xem — ArenaServer.
@@ -273,6 +275,7 @@ func _ready() -> void:
 	guild = GuildServer.new(self)
 	relation = RelationServer.new(self)
 	rps = RpsServer.new(self)
+	gm = GmServer.new(self)
 	if _env("GAME_BATTLE", "0") == "1":
 		battle = BattleServer.new(self, map_dir)
 		if not battle.is_ready():
@@ -2025,6 +2028,45 @@ func conn_of_character(character_id: int) -> Conn:
 	var c: Conn = _by_character.get(character_id)
 	return c if c and c.state == ConnState.IN_WORLD and c.entity and _conns.has(c.key) else null
 
+## Mọi người chơi đã vào (trong map + ở Sảnh), bỏ bot — bảng GM tìm theo ID nhân vật.
+func all_player_conns() -> Array:
+	var out := []
+	for c: Conn in _conns.values():
+		if c.state == ConnState.IN_WORLD and c.profile != null and c.character_id != 0:
+			out.append(c)
+	return out
+
+func is_connected_conn(c: Conn) -> bool:
+	return c != null and c.state == ConnState.IN_WORLD and _conns.has(c.key)
+
+## Tên tiến trình server này (bảng GM ghi "đang ở đâu").
+func process_label() -> String:
+	if battle:
+		return "Chiến trường Tống Kim"
+	if arena:
+		return "Đấu trường PK"
+	if field:
+		return "Phòng train chung"
+	return "Thế giới"
+
+func send_gm(c: Conn, d: Dictionary) -> void:
+	var w := NetProto.writer(NetProto.S_GM)
+	NetProto.put_json(w, d)
+	_send(c, w)
+
+## GM đổi phe (màu tên) người chơi: hồ sơ + thực thể + báo người đang thấy (S_CAMP) + lưu.
+func set_camp(c: Conn, camp_id: int) -> void:
+	c.profile.camp = camp_id
+	c.data["camp"] = camp_id
+	if c.entity:
+		c.entity.camp = camp_id
+		var w := NetProto.writer(NetProto.S_CAMP)
+		w.put_u32(c.entity.eid)
+		w.put_8(camp_id)
+		w.put_u8(c.entity.nation)
+		send_to_viewers(c, w)
+	profile_changed(c)
+
 func conn_of_name(character_name: String) -> Conn:
 	var key := character_name.strip_edges().to_lower()
 	for c: Conn in _conns.values():
@@ -2768,6 +2810,8 @@ func _on_seasonal_event(c: Conn, text: String) -> void:
 	if c.profile == null:
 		return
 	var g = JSON.parse_string(text)
+	if g is Dictionary and gm.on_event(c, g):
+		return
 	if g is Dictionary and str(g.get("op", "")) in ["gm_time", "gm_reset"]:
 		_gm_event_time(c, g, str(g["op"]) == "gm_reset")
 		return

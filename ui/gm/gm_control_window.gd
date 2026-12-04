@@ -30,6 +30,12 @@ var _possess_target_id: String = ""
 var _dispenser_res_label: Label = null
 var _aura_filter_category: String = "Tất Cả"
 var _aura_search_keyword: String = ""
+## Tab Người Chơi: ô tìm, danh sách, nhãn + lưới nút của mục tiêu; danh sách server trả gần nhất (online).
+var _player_query: String = ""
+var _player_list_box: VBoxContainer = null
+var _target_label: Label = null
+var _actions_grid: GridContainer = null
+var _server_players: Array[Dictionary] = []
 
 static func open(host: Node) -> SocialWindow:
 	if not AccountApi.has_gm_permission():
@@ -103,6 +109,7 @@ func _init() -> void:
 	NetClient.event_times_changed.connect(func() -> void:
 		if _current_tab == Tab.EVENTS and is_inside_tree():
 			_render_tab())
+	NetClient.gm_message.connect(_on_gm_message)
 	if GmManager != null:
 		if GmManager.has_signal("gm_state_changed"):
 			GmManager.connect("gm_state_changed", _refresh_footer)
@@ -134,6 +141,19 @@ func _ready() -> void:
 func _get_default_player() -> Dictionary:
 	var list := GmManager.get_player_list()
 	return list[0] if not list.is_empty() else {}
+
+## Tab Cấp Tiền Tệ / Tạo Đồ chỉ cấp được vào hồ sơ có trên máy (bản thân). Chọn người chơi khác (online / giả lập) thì
+## quà vẫn vào BẢN THÂN — ghi rõ tên thật nhận quà thay vì tên người đang chọn.
+func _gift_target_name() -> String:
+	if _selected_player.get("profile") is PlayerProfile:
+		return str(_selected_player.get("name", "Bản Thân"))
+	var me := GameManager.local_profile
+	return "Bản Thân (%s)" % (me.display_name if me else "GM")
+
+func _add_gift_target_warning(box: Control) -> void:
+	if _selected_player.is_empty() or _selected_player.get("profile") is PlayerProfile:
+		return
+	box.add_child(SocialUi.label("⚠ Đang chọn %s — tab này chỉ cấp được cho bản thân GM. Với người chơi khác hãy dùng các nút ở tab Người Chơi." % _selected_player.get("name", "người chơi khác"), SocialUi.LABEL_RED, 12))
 
 func _selected_profile() -> PlayerProfile:
 	if _selected_player.get("profile"):
@@ -198,12 +218,14 @@ func _render_tab() -> void:
 # ==============================================================================
 
 func _build_player_tab() -> void:
-	var info_sec := SocialUi.info_box("🔍 Tìm Kiếm & Lựa Chọn Mục Tiêu")
+	var online := GmManager.is_online()
+	var info_sec := SocialUi.info_box("🔍 Tìm Kiếm & Lựa Chọn Mục Tiêu" + ("  (tìm trên toàn máy chủ)" if online else "  (offline: bản thân + người chơi giả lập)"))
 	var search_row := HBoxContainer.new()
 	search_row.add_theme_constant_override("separation", 8)
 
-	var search_input := SocialUi.line_edit("Nhập ID người chơi...")
+	var search_input := SocialUi.line_edit("Nhập ID nhân vật (9 số) hoặc đúng tên...")
 	search_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	search_input.text = _player_query
 	search_row.add_child(search_input)
 
 	var search_btn := SocialUi.small_button("Tìm Kiếm")
@@ -212,23 +234,23 @@ func _build_player_tab() -> void:
 	search_row.add_child(refresh_all_btn)
 	info_sec[1].add_child(search_row)
 
-	var player_list_container := VBoxContainer.new()
-	player_list_container.add_theme_constant_override("separation", 4)
-	info_sec[1].add_child(player_list_container)
+	_player_list_box = VBoxContainer.new()
+	_player_list_box.add_theme_constant_override("separation", 4)
+	info_sec[1].add_child(_player_list_box)
 	_content_area.add_child(info_sec[0])
 
 	var target_sec := SocialUi.info_box("🎯 Thao Tác Với Mục Tiêu Đang Chọn")
-	var target_detail_label := SocialUi.label("Chưa chọn mục tiêu", SocialUi.TEXT, 13)
-	target_detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	target_detail_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	target_sec[1].add_child(target_detail_label)
+	_target_label = SocialUi.label("Chưa chọn mục tiêu", SocialUi.TEXT, 13)
+	_target_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_target_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	target_sec[1].add_child(_target_label)
 
-	var actions_grid := GridContainer.new()
-	actions_grid.columns = 4
-	actions_grid.add_theme_constant_override("h_separation", 8)
-	actions_grid.add_theme_constant_override("v_separation", 8)
-	actions_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	target_sec[1].add_child(actions_grid)
+	_actions_grid = GridContainer.new()
+	_actions_grid.columns = 4
+	_actions_grid.add_theme_constant_override("h_separation", 8)
+	_actions_grid.add_theme_constant_override("v_separation", 8)
+	_actions_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	target_sec[1].add_child(_actions_grid)
 	_content_area.add_child(target_sec[0])
 
 	var mass_sec := SocialUi.info_box("🌍 Dịch Chuyển Hàng Loạt (Sự Kiện)")
@@ -236,17 +258,19 @@ func _build_player_tab() -> void:
 	mass_row.add_theme_constant_override("h_separation", 8)
 	mass_row.add_theme_constant_override("v_separation", 6)
 	mass_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var x_input := GameUi.numeric_line_edit("X: 200")
-	var y_input := GameUi.numeric_line_edit("Y: 200")
-	x_input.text = "200"
-	y_input.text = "200"
-	x_input.custom_minimum_size.x = 80
-	y_input.custom_minimum_size.x = 80
-	mass_row.add_child(SocialUi.label("Tọa độ đích:", SocialUi.TEXT, 13))
+	var x_input := GameUi.numeric_line_edit("X")
+	var y_input := GameUi.numeric_line_edit("Y")
+	var gm_node := GmManager.get_player_node()
+	var here: Vector2 = gm_node.global_position if gm_node else Vector2(200, 200)
+	x_input.text = str(roundi(here.x))
+	y_input.text = str(roundi(here.y))
+	x_input.custom_minimum_size.x = 90
+	y_input.custom_minimum_size.x = 90
+	mass_row.add_child(SocialUi.label("Tọa độ đích (mặc định: chỗ GM đứng):", SocialUi.TEXT, 13))
 	mass_row.add_child(x_input)
 	mass_row.add_child(y_input)
 
-	var mass_map_btn := SocialUi.small_button("🚀 Dịch Chuyển Toàn Map")
+	var mass_map_btn := SocialUi.small_button("🚀 Dịch Chuyển Cùng Chỗ GM")
 	var mass_all_btn := SocialUi.small_button("🌐 Dịch Chuyển TOÀN SERVER")
 	mass_row.add_child(mass_map_btn)
 	mass_row.add_child(mass_all_btn)
@@ -256,215 +280,280 @@ func _build_player_tab() -> void:
 	mass_map_btn.pressed.connect(func() -> void:
 		var pos := Vector2(float(x_input.text), float(y_input.text))
 		GmManager.teleport_all_players(pos, true)
-		_show_toast("Đã dịch chuyển toàn bộ người chơi trong map tới (%d, %d)" % [pos.x, pos.y])
+		if not online:
+			_show_toast("Offline: chỉ dịch chuyển bản thân tới (%d, %d)" % [pos.x, pos.y])
 	)
 	mass_all_btn.pressed.connect(func() -> void:
 		var pos := Vector2(float(x_input.text), float(y_input.text))
 		GmManager.teleport_all_players(pos, false)
-		_show_toast("Đã phát lệnh kéo TOÀN BỘ NGƯỜI CHƠI tới (%d, %d)" % [pos.x, pos.y])
+		if not online:
+			_show_toast("Offline: chỉ dịch chuyển bản thân tới (%d, %d)" % [pos.x, pos.y])
 	)
 
-	var update_target_ui := func() -> void:
-		if _selected_player.is_empty():
-			target_detail_label.text = "Vui lòng chọn 1 người chơi từ danh sách bên trên."
-			return
-		var target_prof: PlayerProfile = _selected_profile()
-		var target_lead: int = target_prof.lead_level if target_prof else int(_selected_player.get("lead_level", 0))
-		var s_text := "ĐANG CHỌN: [%s] (ID: %s)  ·  Cấp: %d  ·  Lãnh đạo: Cấp %d  ·  Phái: %s  ·  Bản đồ: %s  ·  Tọa độ: (%d, %d)" % [
-			_selected_player.get("name", "?"), _selected_player.get("id", "?"),
-			int(_selected_player.get("level", 1)), target_lead, _selected_player.get("sect", "?"),
-			_selected_player.get("map", "?"),
-			roundi(_selected_player.get("pos", Vector2.ZERO).x), roundi(_selected_player.get("pos", Vector2.ZERO).y)
-		]
-		target_detail_label.text = s_text
-
-		for c in actions_grid.get_children():
-			c.queue_free()
-
-		var btn_goto := SocialUi.small_button("📍 Bay Đến")
-		var btn_summon := SocialUi.small_button("🧲 Kéo Lại Đây")
-		var btn_stuck := SocialUi.small_button("🚨 Kích Kẹt Về Làng")
-		var btn_rename := SocialUi.small_button("✏ Đổi Tên Nhân Vật")
-		var btn_mute := SocialUi.small_button("🔇 Cấm Chat 30 Phút")
-		var btn_ban := SocialUi.small_button("⛔ Khóa Nick 3 Ngày")
-		var btn_kick := SocialUi.small_button("⚡ Kích Đăng Xuất")
-		var btn_unlock := SocialUi.small_button("🔓 Mở Khóa Rương")
-		var btn_camp := SocialUi.small_button("🚩 Đổi Phe / Màu PK")
-		var btn_reset := SocialUi.small_button("🔄 Tẩy Tủy Toàn Bộ")
-		var btn_skills := SocialUi.small_button("📜 Học Full Skill Phái")
-		var btn_hkmp := SocialUi.small_button("🏆 Cấp Full Bộ HKMP")
-		var btn_pts := SocialUi.small_button("⭐ +500 Tiềm Năng & Skill")
-		var btn_custom_pot := SocialUi.small_button("✏ Nhập Số Tiềm Năng Tự Tăng")
-		var btn_add_1_lead := SocialUi.small_button("👑 +1 Lãnh Đạo")
-		var btn_add_5_lead := SocialUi.small_button("👑 +5 Lãnh Đạo")
-		var btn_add_10_lead := SocialUi.small_button("👑 +10 Lãnh Đạo")
-		var btn_set_20_lead := SocialUi.small_button("👑 Cấp 20 (Lập Bang)")
-		var btn_set_max_lead := SocialUi.small_button("👑 Max Cấp 100")
-		var btn_lv_minus := SocialUi.small_button("🎖 -1 Cấp")
-		var btn_lv_plus := SocialUi.small_button("🎖 +1 Cấp")
-		var btn_lv_plus10 := SocialUi.small_button("🎖 +10 Cấp")
-		var btn_lv_set := SocialUi.small_button("🎖 Nhập Cấp")
-		for lv_d in [[btn_lv_minus, -1], [btn_lv_plus, 1], [btn_lv_plus10, 10]]:
-			var d_val: int = lv_d[1]
-			(lv_d[0] as Button).pressed.connect(func() -> void:
-				_show_toast(GmManager.change_level_of(_selected_player, d_val, false))
-				_render_tab()
-			)
-		btn_lv_set.pressed.connect(func() -> void:
-			SocialWindow.prompt(get_tree().current_scene, "Đặt Cấp Nhân Vật", "Nhập cấp (1-%d) cho %s:" % [PlayerProfile.MAX_LEVEL, _selected_player.get("name", "người chơi")], func(val_str: String) -> void:
-				var n := int(val_str.strip_edges())
-				if n <= 0:
-					_show_toast("Cấp nhập vào không hợp lệ!")
-					return
-				_show_toast(GmManager.change_level_of(_selected_player, n, true))
-				_render_tab()
-			)
-		)
-
-		btn_goto.pressed.connect(func() -> void:
-			GmManager.goto_player(_selected_player)
-			_show_toast("Đã bay đến người chơi %s" % _selected_player.get("name", ""))
-		)
-		btn_summon.pressed.connect(func() -> void:
-			GmManager.summon_player(_selected_player)
-			_show_toast("Đã kéo người chơi %s lại đây" % _selected_player.get("name", ""))
-		)
-		btn_stuck.pressed.connect(func() -> void:
-			GmManager.kick_stuck(_selected_player)
-			_show_toast("Đã giải kẹt cho %s" % _selected_player.get("name", ""))
-		)
-		btn_rename.pressed.connect(func() -> void:
-			SocialWindow.prompt(get_tree().current_scene, "Đổi Tên Nhân Vật", "Nhập tên mới cho nhân vật:", func(n: String) -> void:
-				GmManager.rename_player(_selected_player, n)
-				_selected_player["name"] = n
-				_render_tab()
-			)
-		)
-		btn_mute.pressed.connect(func() -> void:
-			GmManager.mute_player(_selected_player, 30, "GM cấm ngôn 30 phút")
-			_show_toast("Đã cấm chat %s trong 30 phút" % _selected_player.get("name", ""))
-		)
-		btn_ban.pressed.connect(func() -> void:
-			GmManager.ban_player(_selected_player, 72, "GM khóa tài khoản 3 ngày")
-			_show_toast("Đã khóa nick %s trong 3 ngày" % _selected_player.get("name", ""))
-		)
-		btn_kick.pressed.connect(func() -> void:
-			GmManager.kick_player(_selected_player)
-			_show_toast("Đã gửi lệnh ngắt kết nối %s" % _selected_player.get("name", ""))
-		)
-		btn_unlock.pressed.connect(func() -> void:
-			if _selected_player.get("profile"):
-				GmManager.unlock_security_storage(_selected_player["profile"])
-			_show_toast("Đã xóa pass rương bảo vệ cho %s" % _selected_player.get("name", ""))
-		)
-		btn_camp.pressed.connect(func() -> void:
-			var cur_c: int = int(_selected_player.get("camp", 0)) if _selected_player.has("camp") else (
-				_selected_player.get("profile").get_current_camp() if _selected_player.get("profile") else 0
-			)
-			var next_c: int = (cur_c + 1) % 5
-			GmManager.change_player_camp(_selected_player, next_c)
-			_show_toast("Đã đổi màu PK thành: %s" % Camp.get_camp_name(next_c))
-			_render_tab()
-		)
-		btn_reset.pressed.connect(func() -> void:
-			var p: PlayerProfile = _selected_player.get("profile") if _selected_player.get("profile") else GameManager.local_profile
-			GmManager.reset_skills_and_stats(p)
-			_show_toast("Đã tẩy toàn bộ tiềm năng & kỹ năng cho %s" % _selected_player.get("name", ""))
-		)
-		btn_skills.pressed.connect(func() -> void:
-			var p: PlayerProfile = _selected_player.get("profile") if _selected_player.get("profile") else GameManager.local_profile
-			var c: int = GmManager.learn_all_sect_skills(p)
-			_show_toast("Đã lĩnh hội full %d kỹ năng môn phái cho %s" % [c, _selected_player.get("name", "")])
-		)
-		btn_hkmp.pressed.connect(func() -> void:
-			var p: PlayerProfile = _selected_profile()
-			var c: int = GmManager.give_hkmp_set(p)
-			_show_toast("Đã cấp %d món Trang Bị Hoàng Kim Môn Phái cho %s!" % [c, _selected_player.get("name", "")])
-		)
-		btn_pts.pressed.connect(func() -> void:
-			var p: PlayerProfile = _selected_profile()
-			GmManager.add_free_points(p, 500, 50)
-			_show_toast("Đã cộng +500 tiềm năng và +50 kỹ năng cho %s!" % _selected_player.get("name", ""))
-		)
-		btn_custom_pot.pressed.connect(func() -> void:
-			var p: PlayerProfile = _selected_profile()
-			SocialWindow.prompt(get_tree().current_scene, "Tự Tăng Điểm Tiềm Năng", "Nhập số điểm tiềm năng muốn tăng cho %s:" % _selected_player.get("name", "người chơi"), func(val_str: String) -> void:
-				var n := int(val_str.strip_edges())
-				if n <= 0:
-					_show_toast("Số điểm nhập vào không hợp lệ!")
-					return
-				GmManager.add_potential_points(p, n)
-				_show_toast("Đã tăng +%d điểm tiềm năng cho %s (Hiện có: %d)!" % [n, _selected_player.get("name", ""), p.potential_points])
-			)
-		)
-		btn_add_1_lead.pressed.connect(func() -> void:
-			var p: PlayerProfile = _selected_profile()
-			GmManager.add_player_lead_level(p, 1)
-			_show_toast("Đã tăng +1 cấp lãnh đạo cho %s (Hiện tại: Cấp %d)!" % [_selected_player.get("name", ""), p.lead_level])
-			_render_tab()
-		)
-		btn_add_5_lead.pressed.connect(func() -> void:
-			var p: PlayerProfile = _selected_profile()
-			GmManager.add_player_lead_level(p, 5)
-			_show_toast("Đã tăng +5 cấp lãnh đạo cho %s (Hiện tại: Cấp %d)!" % [_selected_player.get("name", ""), p.lead_level])
-			_render_tab()
-		)
-		btn_add_10_lead.pressed.connect(func() -> void:
-			var p: PlayerProfile = _selected_profile()
-			GmManager.add_player_lead_level(p, 10)
-			_show_toast("Đã tăng +10 cấp lãnh đạo cho %s (Hiện tại: Cấp %d)!" % [_selected_player.get("name", ""), p.lead_level])
-			_render_tab()
-		)
-		btn_set_20_lead.pressed.connect(func() -> void:
-			var p: PlayerProfile = _selected_profile()
-			GmManager.set_player_lead_level(p, 20)
-			_show_toast("Đã đặt cấp lãnh đạo của %s thành Cấp 20 (Đủ chuẩn lập bang)!" % _selected_player.get("name", ""))
-			_render_tab()
-		)
-		btn_set_max_lead.pressed.connect(func() -> void:
-			var p: PlayerProfile = _selected_profile()
-			GmManager.set_player_lead_level(p, 100)
-			_show_toast("Đã đặt cấp lãnh đạo của %s thành Cấp 100 (Tối đa)!" % _selected_player.get("name", ""))
-			_render_tab()
-		)
-
-		for b in [btn_goto, btn_summon, btn_stuck, btn_rename, btn_mute, btn_ban, btn_kick, btn_unlock, btn_camp, btn_reset, btn_skills, btn_hkmp, btn_pts, btn_custom_pot, btn_add_1_lead, btn_add_5_lead, btn_add_10_lead, btn_set_20_lead, btn_set_max_lead, btn_lv_minus, btn_lv_plus, btn_lv_plus10, btn_lv_set]:
-			b.custom_minimum_size = Vector2(0, 32)
-			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			actions_grid.add_child(b)
-
-	var populate_list := func(items: Array[Dictionary]) -> void:
-		for c in player_list_container.get_children():
-			c.queue_free()
-		if items.is_empty():
-			player_list_container.add_child(SocialUi.label("Không tìm thấy người chơi phù hợp.", SocialUi.MUTED, 12))
-			return
-		for p in items:
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 10)
-			var is_sel: bool = str(p.get("id")) == str(_selected_player.get("id"))
-			var label_str := "%s  ·  %s (Cấp %d)  ·  ID: %s  ·  Bản đồ: %s" % [
-				"[Bản Thân]" if p.get("is_self") else "[Người Chơi]",
-				p.get("name"), int(p.get("level")), p.get("id"), p.get("map")
-			]
-			var plabel := SocialUi.label(label_str, SocialUi.LABEL_GREEN if p.get("is_self") else SocialUi.TEXT, 13)
-			plabel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			var pick_btn := SocialUi.small_button("Chọn" if not is_sel else "✔ Đang Chọn")
-			pick_btn.pressed.connect(func() -> void:
-				_selected_player = p
-				update_target_ui.call()
-			)
-			row.add_child(plabel)
-			row.add_child(pick_btn)
-			player_list_container.add_child(row)
-
-	search_btn.pressed.connect(func() -> void: populate_list.call(GmManager.search_players(search_input.text)))
+	var do_search := func(q: String) -> void:
+		_player_query = q.strip_edges()
+		if online:
+			_set_player_list_message("Đang tìm trên máy chủ...")
+			GmManager.server_find(_player_query)
+		else:
+			_populate_player_list(GmManager.search_players(_player_query))
+	search_btn.pressed.connect(func() -> void: do_search.call(search_input.text))
+	search_input.text_submitted.connect(func(t: String) -> void: do_search.call(t))
 	refresh_all_btn.pressed.connect(func() -> void:
 		search_input.text = ""
-		populate_list.call(GmManager.get_player_list())
+		do_search.call("")
 	)
-	populate_list.call(GmManager.get_player_list())
-	update_target_ui.call()
+	if online and not _server_players.is_empty():
+		_populate_player_list(_server_players)   ## vẽ ngay bản vừa có, rồi hỏi lại server
+	do_search.call(_player_query)
+	_update_target_ui()
+
+func _set_player_list_message(text: String) -> void:
+	if _player_list_box == null or not is_instance_valid(_player_list_box):
+		return
+	for c in _player_list_box.get_children():
+		c.queue_free()
+	_player_list_box.add_child(SocialUi.label(text, SocialUi.MUTED, 12))
+
+func _populate_player_list(items: Array) -> void:
+	if _player_list_box == null or not is_instance_valid(_player_list_box):
+		return
+	if items.is_empty():
+		_set_player_list_message("Không tìm thấy người chơi phù hợp%s." % (" (ID %s không online trên máy chủ này)" % _player_query if _player_query != "" else ""))
+		return
+	for c in _player_list_box.get_children():
+		c.queue_free()
+	for p: Dictionary in items:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		var is_sel: bool = not _selected_player.is_empty() and str(p.get("id")) == str(_selected_player.get("id"))
+		var label_str := "%s  ·  %s (Cấp %d)  ·  ID: %s  ·  %s  ·  %s" % [
+			"[Bản Thân]" if p.get("is_self") else "[Người Chơi]",
+			p.get("name"), int(p.get("level")), p.get("id"), p.get("sect", ""), p.get("map")
+		]
+		if p.get("muted", false):
+			label_str += "  ·  🔇"
+		var plabel := SocialUi.label(label_str, SocialUi.LABEL_GREEN if p.get("is_self") else SocialUi.TEXT, 13)
+		plabel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		plabel.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var pick_btn := SocialUi.small_button("Chọn" if not is_sel else "✔ Đang Chọn")
+		pick_btn.pressed.connect(func() -> void:
+			_selected_player = p
+			_populate_player_list(items)
+			_update_target_ui()
+		)
+		row.add_child(plabel)
+		row.add_child(pick_btn)
+		_player_list_box.add_child(row)
+
+## Thao tác lên mục tiêu: online + người khác -> lệnh server (kết quả về _on_gm_message); bản thân / offline -> sửa hồ sơ trên máy.
+func _is_remote_target() -> bool:
+	return GmManager.is_server_target(_selected_player)
+
+## Người chơi khác offline (giả lập) không có hồ sơ: nút sửa hồ sơ không làm gì được — báo thay vì sửa nhầm hồ sơ GM.
+func _local_target_profile() -> PlayerProfile:
+	if _selected_player.get("profile") is PlayerProfile:
+		return _selected_player["profile"]
+	if _selected_player.get("is_self", false):
+		return GameManager.local_profile
+	_show_toast("%s là người chơi giả lập offline — không có hồ sơ để sửa." % _selected_player.get("name", "Mục tiêu"))
+	return null
+
+func _update_target_ui() -> void:
+	if _target_label == null or not is_instance_valid(_target_label):
+		return
+	for c in _actions_grid.get_children():
+		c.queue_free()
+	if _selected_player.is_empty():
+		_target_label.text = "Vui lòng chọn 1 người chơi từ danh sách bên trên."
+		return
+	var target_prof: PlayerProfile = _selected_player.get("profile")
+	var target_lead: int = target_prof.lead_level if target_prof else int(_selected_player.get("lead_level", 0))
+	var target_level: int = target_prof.level if target_prof else int(_selected_player.get("level", 1))
+	var pos: Vector2 = _selected_player.get("pos", Vector2.ZERO)
+	_target_label.text = "ĐANG CHỌN: [%s] (ID: %s)  ·  Cấp: %d  ·  Lãnh đạo: Cấp %d  ·  Phái: %s  ·  Ở: %s  ·  Tọa độ: (%d, %d)%s" % [
+		_selected_player.get("name", "?"), _selected_player.get("id", "?"), target_level, target_lead,
+		_selected_player.get("sect", "?"), _selected_player.get("map", "?"), roundi(pos.x), roundi(pos.y),
+		"  ·  (lệnh gửi lên máy chủ)" if _is_remote_target() else ""
+	]
+
+	var remote := _is_remote_target()
+	var nm: String = str(_selected_player.get("name", "người chơi"))
+	var buttons: Array = []
+	var add := func(text: String, fn: Callable) -> void:
+		var b := SocialUi.small_button(text)
+		b.custom_minimum_size = Vector2(0, 32)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(fn)
+		buttons.append(b)
+
+	add.call("📍 Bay Đến", func() -> void:
+		GmManager.goto_player(_selected_player)
+		if not remote:
+			_show_toast("Đã bay đến %s" % nm))
+	add.call("🧲 Kéo Lại Đây", func() -> void:
+		GmManager.summon_player(_selected_player)
+		if not remote:
+			_show_toast("Người chơi giả lập offline — không kéo được" if not _selected_player.get("is_self", false) else "Mục tiêu là chính bạn"))
+	add.call("🚨 Kích Kẹt Về Làng", func() -> void:
+		GmManager.kick_stuck(_selected_player)
+		if not (GmManager.is_online() and _selected_player.get("server", false)):
+			_show_toast("Đã giải kẹt cho %s" % nm))
+	add.call("✏ Đổi Tên Nhân Vật", func() -> void:
+		if remote:
+			_show_toast("Online: đổi tên người chơi khác làm ở web Admin (tên là duy nhất trong cơ sở dữ liệu).")
+			return
+		SocialWindow.prompt(get_tree().current_scene, "Đổi Tên Nhân Vật", "Nhập tên mới cho nhân vật:", func(n: String) -> void:
+			GmManager.rename_player(_selected_player, n)
+			_selected_player["name"] = n
+			_render_tab()))
+	add.call("🔇 Cấm Chat 30 Phút", func() -> void:
+		GmManager.mute_player(_selected_player, 30, "GM cấm ngôn 30 phút")
+		if not remote:
+			_show_toast("Offline: chỉ ghi sổ cấm chat cục bộ cho %s" % nm))
+	add.call("🔊 Mở Chat", func() -> void:
+		GmManager.unmute_player(_selected_player)
+		if not remote:
+			_show_toast("Đã mở chat (sổ cục bộ) cho %s" % nm))
+	add.call("⛔ Khóa Nick 3 Ngày", func() -> void:
+		if remote:
+			_confirm("Khoá tài khoản của %s trong 3 ngày? Người chơi bị đá ra ngay và không đăng nhập được." % nm, func() -> void:
+				GmManager.ban_player(_selected_player, 72, "GM khóa tài khoản 3 ngày"))
+			return
+		GmManager.ban_player(_selected_player, 72, "GM khóa tài khoản 3 ngày")
+		_show_toast("Offline: chỉ ghi sổ khoá cục bộ cho %s" % nm))
+	add.call("⚡ Kích Đăng Xuất", func() -> void:
+		GmManager.kick_player(_selected_player)
+		if not remote:
+			_show_toast("Chỉ ngắt được người chơi khác đang online."))
+	add.call("🔓 Mở Khóa Rương", func() -> void:
+		if remote:
+			GmManager.server_act(_selected_player, "unlock")
+			return
+		var p := _local_target_profile()
+		if p:
+			GmManager.unlock_security_storage(p)
+			_show_toast("Đã xóa pass rương bảo vệ cho %s" % nm))
+	add.call("🚩 Đổi Phe / Màu PK", func() -> void:
+		var cur_c: int = int(_selected_player.get("camp", 0)) if _selected_player.has("camp") else (
+			_selected_player.get("profile").get_current_camp() if _selected_player.get("profile") else 0)
+		var next_c: int = (cur_c + 1) % 5
+		GmManager.change_player_camp(_selected_player, next_c)
+		if not remote:
+			_show_toast("Đã đổi màu PK thành: %s" % Camp.get_camp_name(next_c))
+			_render_tab())
+	add.call("🔄 Tẩy Tủy Toàn Bộ", func() -> void:
+		if remote:
+			GmManager.server_act(_selected_player, "reset")
+			return
+		var p := _local_target_profile()
+		if p:
+			GmManager.reset_skills_and_stats(p)
+			_show_toast("Đã tẩy toàn bộ tiềm năng & kỹ năng cho %s" % nm))
+	add.call("📜 Học Full Skill Phái", func() -> void:
+		if remote:
+			GmManager.server_act(_selected_player, "skills")
+			return
+		var p := _local_target_profile()
+		if p:
+			_show_toast("Đã lĩnh hội full %d kỹ năng môn phái cho %s" % [GmManager.learn_all_sect_skills(p), nm]))
+	add.call("🏆 Cấp Full Bộ HKMP", func() -> void:
+		if remote:
+			GmManager.server_act(_selected_player, "hkmp")
+			return
+		var p := _local_target_profile()
+		if p:
+			_show_toast("Đã cấp %d món Trang Bị Hoàng Kim Môn Phái cho %s!" % [GmManager.give_hkmp_set(p), nm]))
+	add.call("⭐ +500 Tiềm Năng & Skill", func() -> void:
+		if remote:
+			GmManager.server_act(_selected_player, "points", {"potential": 500, "skill": 50})
+			return
+		var p := _local_target_profile()
+		if p:
+			GmManager.add_free_points(p, 500, 50)
+			_show_toast("Đã cộng +500 tiềm năng và +50 kỹ năng cho %s!" % nm))
+	add.call("✏ Nhập Số Tiềm Năng Tự Tăng", func() -> void:
+		SocialWindow.prompt(get_tree().current_scene, "Tự Tăng Điểm Tiềm Năng", "Nhập số điểm tiềm năng muốn tăng cho %s:" % nm, func(val_str: String) -> void:
+			var n := int(val_str.strip_edges())
+			if n <= 0:
+				_show_toast("Số điểm nhập vào không hợp lệ!")
+				return
+			if remote:
+				GmManager.server_act(_selected_player, "points", {"potential": n, "skill": 0})
+				return
+			var p := _local_target_profile()
+			if p:
+				GmManager.add_potential_points(p, n)
+				_show_toast("Đã tăng +%d điểm tiềm năng cho %s (Hiện có: %d)!" % [n, nm, p.potential_points])))
+	for ld in [["👑 +1 Lãnh Đạo", 1, false], ["👑 +5 Lãnh Đạo", 5, false], ["👑 +10 Lãnh Đạo", 10, false],
+			["👑 Cấp 20 (Lập Bang)", 20, true], ["👑 Max Cấp 100", 100, true]]:
+		var v: int = ld[1]
+		var absolute: bool = ld[2]
+		add.call(ld[0], func() -> void:
+			if remote:
+				GmManager.server_act(_selected_player, "lead", {"value": v, "abs": absolute})
+				return
+			var p := _local_target_profile()
+			if p == null:
+				return
+			if absolute:
+				GmManager.set_player_lead_level(p, v)
+			else:
+				GmManager.add_player_lead_level(p, v)
+			_show_toast("Cấp lãnh đạo của %s: Cấp %d" % [nm, p.lead_level])
+			_render_tab())
+	for lv_d in [["🎖 -1 Cấp", -1], ["🎖 +1 Cấp", 1], ["🎖 +10 Cấp", 10]]:
+		var d_val: int = lv_d[1]
+		add.call(lv_d[0], func() -> void:
+			_show_toast(GmManager.change_level_of(_selected_player, d_val, false))
+			if not remote:
+				_render_tab())
+	add.call("🎖 Nhập Cấp", func() -> void:
+		SocialWindow.prompt(get_tree().current_scene, "Đặt Cấp Nhân Vật", "Nhập cấp (1-%d) cho %s:" % [PlayerProfile.MAX_LEVEL, nm], func(val_str: String) -> void:
+			var n := int(val_str.strip_edges())
+			if n <= 0:
+				_show_toast("Cấp nhập vào không hợp lệ!")
+				return
+			_show_toast(GmManager.change_level_of(_selected_player, n, true))
+			if not remote:
+				_render_tab()))
+
+	for b in buttons:
+		_actions_grid.add_child(b)
+
+## Hộp xác nhận cho thao tác nặng (khoá nick).
+func _confirm(text: String, on_yes: Callable) -> void:
+	SocialWindow.prompt(get_tree().current_scene, "Xác Nhận", text + "\nGõ CO để đồng ý:", func(v: String) -> void:
+		if v.strip_edges().to_upper() in ["CO", "CÓ", "YES", "Y"]:
+			on_yes.call()
+		else:
+			_show_toast("Đã huỷ."))
+
+## Trả lời của server cho bảng GM (S_GM): danh sách tìm được / kết quả 1 thao tác.
+func _on_gm_message(d: Dictionary) -> void:
+	match str(d.get("op", "")):
+		"players":
+			_server_players.clear()
+			for row in d.get("list", []):
+				if row is Dictionary:
+					_server_players.append(GmManager.info_from_row(row))
+			if _current_tab == Tab.PLAYER:
+				## Mục tiêu đang chọn có trong danh sách mới -> lấy bản mới (cấp, toạ độ...)
+				for p in _server_players:
+					if not _selected_player.is_empty() and str(p["id"]) == str(_selected_player.get("id")):
+						_selected_player = p
+				_populate_player_list(_server_players)
+				_update_target_ui()
+		"done":
+			_show_toast(str(d.get("msg", "")))
+			var row: Variant = d.get("player")
+			if row is Dictionary and str(row.get("id", "")) == str(_selected_player.get("id", "")):
+				_selected_player = GmManager.info_from_row(row)
+			elif str(d.get("act", "")) in ["kick", "ban"] and bool(d.get("ok", false)):
+				_selected_player = _get_default_player()
+			if _current_tab == Tab.PLAYER:
+				GmManager.server_find(_player_query)   ## làm mới danh sách (cấp / chỗ đứng / ai vừa bị đá)
+				_update_target_ui()
 
 # ==============================================================================
 # TAB 2: QUYỀN NĂNG BẢN THÂN
@@ -938,11 +1027,12 @@ func _update_dispenser_summary() -> void:
 	]
 
 func _build_dispenser_tab() -> void:
-	var target_name: String = _selected_player.get("name", "Bản Thân")
+	var target_name: String = _gift_target_name()
 	var target_p: PlayerProfile = _selected_player.get("profile") if _selected_player.get("profile") else GameManager.local_profile
 
 	var info_sec := SocialUi.info_box("🎁 Mục Tiêu Nhận Quà: %s" % target_name)
-	info_sec[1].add_child(SocialUi.label("Bạn có thể đổi mục tiêu nhận quà tại Tab [1. Người Chơi].", SocialUi.MUTED, 12))
+	info_sec[1].add_child(SocialUi.label("Bạn có thể đổi mục tiêu nhận quà tại Tab [2. Người Chơi].", SocialUi.MUTED, 12))
+	_add_gift_target_warning(info_sec[1])
 
 	var res_box := PanelContainer.new()
 	var res_sb := StyleBoxFlat.new()
@@ -1187,7 +1277,7 @@ func _build_dispenser_tab() -> void:
 # ==============================================================================
 
 func _build_item_creator_tab() -> void:
-	var target_name: String = _selected_player.get("name", "Bản Thân")
+	var target_name: String = _gift_target_name()
 	var target_p: PlayerProfile = _selected_profile()
 	if target_p == null:
 		target_p = GameManager.local_profile
@@ -1196,6 +1286,7 @@ func _build_item_creator_tab() -> void:
 	var sect_str: String = target_p.sect_id if target_p else "Vô Môn Phái"
 	var info_sec := SocialUi.info_box("🛠 Mục Tiêu Tạo Đồ: %s (Hệ %s · Phái: %s)" % [target_name, elem_name, sect_str])
 	info_sec[1].add_child(SocialUi.label("Toàn bộ vật phẩm thử nghiệm được cấp trực tiếp vào Hành trang của mục tiêu đang chọn.", SocialUi.MUTED, 12))
+	_add_gift_target_warning(info_sec[1])
 	_content_area.add_child(info_sec[0])
 
 	# 1. Trình tạo đồ toàn năng
@@ -1628,7 +1719,7 @@ func _build_possess_tab() -> void:
 			return
 		var target_p: PlayerProfile = target.get("profile")
 		if target_p == null:
-			_show_toast("Nhân vật [%s] không có dữ liệu profile trên máy này để chiếm quyền!" % target.get("name", id))
+			_show_toast("Nhân vật [%s] không có hồ sơ trên máy này — Chiếm quyền chỉ dùng offline; online hãy dùng các nút ở tab Người Chơi." % target.get("name", id))
 			return
 		if GmManager.possess_player(target_p):
 			_show_toast("ĐÃ CHIẾM QUYỀN ĐIỀU KHIỂN: %s!" % target.get("name", id))

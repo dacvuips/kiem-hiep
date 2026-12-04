@@ -150,6 +150,26 @@ static func gold_set_label(group: int) -> String:
 	var intro := str(get_gold(members[0]).get("intro", "")).split(" (")[0]
 	return "%s — %s (%d món)" % [" ".join(common), intro, members.size()]
 
+## Nhóm đồ Hoàng Kim Môn Phái mặc định theo mã môn phái (chuẩn 15 phái VLTK) — GM cấp bộ HKMP (GmManager ở game, GmServer ở server).
+static func default_gold_group_for_sect(sect_id: String) -> int:
+	match sect_id:
+		"shaolin", "thieu_lam": return 1    # Thiếu Lâm Mộng Long
+		"tianwang", "thien_vuong_bang", "thien_vuong": return 4   # Thiên Vương Hám Thiên
+		"tangmen", "duong_mon": return 12   # Đường Môn U Lung
+		"wudu", "ngu_doc_giao", "ngu_doc": return 25      # Ngũ Độc U Minh
+		"emei", "nga_mi": return 7       # Nga My Vô Gian
+		"cuiyan", "thuy_yen_mon", "thuy_yen": return 10    # Thúy Yên Tê Hoàng
+		"gaibang", "cai_bang": return 18   # Cái Bang Địch Khái
+		"tianren", "thien_nhan_giao", "thien_nhan": return 22   # Thiên Nhẫn Ma Viêm
+		"wudang", "vo_dang": return 29    # Võ Đang Lăng Nhược
+		"kunlun", "con_lon": return 32    # Côn Lôn Sương Tinh
+		"huashan", "hoa_son": return 35   # Hoa Sơn
+		"xiaoyao", "tieu_dao": return 686   # Tiêu Dao cầm cực phẩm Huyền Âm (bộ 1)
+		"mingjiao", "minh_giao": return 40  # Minh Giáo
+		"duong_gia": return 12 # Dương Gia / Đường Môn
+		"vu_hon": return 682 # Vũ Hồn thuẫn cực phẩm Trấn Nhạc (bộ 1)
+		_: return 1
+
 static func get_gold_set_members(group: int) -> Array[int]:
 	_ensure_gold_loaded()
 	var out: Array[int] = []

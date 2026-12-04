@@ -59,6 +59,8 @@ signal pubg_message(msg: Dictionary)
 signal lonxon_message(msg: Dictionary)
 ## Oẳn tù xì: tin S_RPS {op: invite | state | end, ...} — xem RpsServer.
 signal rps_message(msg: Dictionary)
+## Bảng GM: tin S_GM {op: "players" {q, list, server} | "done" {act, ok, msg, player}} — xem GmServer.
+signal gm_message(msg: Dictionary)
 
 ## Số thứ tự quà (đồ / tiền) server cho mà hồ sơ trên máy đã áp — gửi kèm C_PROFILE.
 var grant_ack := 0
@@ -791,6 +793,8 @@ func _on_packet(pkt: PackedByteArray) -> void:
 		NetProto.S_EVENT_TIMES:
 			SeasonalEvents.apply_remote_overrides(JSON.parse_string(NetProto.get_str(b, 65535)))
 			event_times_changed.emit()
+		NetProto.S_GM:
+			gm_message.emit(NetProto.get_json(b))
 		NetProto.S_WORLD_ENV:
 			WorldClock.apply_config(JSON.parse_string(NetProto.get_str(b, 4096)))
 			world_env_changed.emit()

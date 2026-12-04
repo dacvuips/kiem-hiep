@@ -256,10 +256,9 @@ func set_player_aura(target_data: Dictionary, state_id: int) -> bool:
 
 	# 2. Nếu là người chơi khác (RemotePlayer hoặc Bot)
 	var remote: Node = target_data.get("remote_node")
-	if remote == null and NetWorldSync.current != null:
-		var tid: String = str(target_data.get("id", ""))
-		if NetWorldSync.current._remotes.has(tid):
-			remote = NetWorldSync.current._remotes[tid]
+	var target_eid: String = str(target_data.get("eid", target_data.get("id", "")))
+	if remote == null and NetWorldSync.current != null and target_eid.is_valid_int():
+		remote = NetWorldSync.current._remotes.get(int(target_eid))
 
 	if remote != null and is_instance_valid(remote):
 		if remote.has_method("_refresh_aura_sprite"):
@@ -273,8 +272,8 @@ func set_player_aura(target_data: Dictionary, state_id: int) -> bool:
 		SaveManager.save_profile(prof)
 		profile_modified.emit(prof)
 
-	if NetClient.is_in_world() and str(target_data.get("id", "")).is_valid_int():
-		NetClient.send_chat(ChatServer.NEAR, "", "/aura %d %s" % [state_id, str(target_data["id"])])
+	if NetClient.is_in_world() and target_eid.is_valid_int() and int(target_eid) > 0:
+		NetClient.send_chat(ChatServer.NEAR, "", "/aura %d %s" % [state_id, target_eid])
 
 	log_action("SET_AURA", target_name, "Gắn hào quang %s (ID %d) cho %s" % [aura_name, state_id, target_name])
 	gm_state_changed.emit()
@@ -304,9 +303,10 @@ func change_player_camp(target: Variant, camp_type: int) -> void:
 		target_profile = GameManager.local_profile
 
 	if target_profile == null and target is Dictionary and not target.get("is_self", false):
-		# Đổi phe cho người chơi khác (RemotePlayer / Bot)
-		if NetClient.is_in_world() and target_eid.is_valid_int():
-			NetClient.send_chat(ChatServer.NEAR, "", "/camp %d %s" % [camp_type, target_eid])
+		# Đổi phe cho người chơi khác: online -> server sửa hồ sơ thật (GmServer "camp"); bot offline chỉ đổi màu tại chỗ
+		if is_server_target(target):
+			server_act(target, "camp", {"camp": camp_type})
+			return
 		if remote != null and is_instance_valid(remote) and remote.has_method("set_camp"):
 			remote.set_camp(camp_type)
 		if target.has("camp"):
@@ -577,11 +577,9 @@ func change_level_of(player_info: Dictionary, value: int, absolute: bool) -> Str
 			add_player_level(prof, value)
 		player_info["level"] = prof.level
 		return "Cấp của %s hiện tại: Cấp %d" % [name_target, prof.level]
-	if NetClient.is_in_world() and player_info.get("remote_node") != null:
-		var arg := ("=%d" % value) if absolute else ("%+d" % value)
-		NetClient.send_chat(ChatServer.NEAR, "", "/gmlevel %s %s" % [arg, str(player_info.get("id", name_target))])
-		log_action("SET_LEVEL", name_target, "Gửi lệnh đổi cấp %s lên server" % arg)
-		return "Đã gửi lệnh đổi cấp (%s) cho %s" % [arg, name_target]
+	if is_server_target(player_info):
+		server_act(player_info, "level", {"value": value, "abs": absolute})
+		return "Đang gửi lệnh đổi cấp cho %s..." % name_target
 	return "Không đổi cấp được cho %s (người chơi giả lập offline không có hồ sơ)" % name_target
 
 ## Đặt cấp tài lãnh đạo trực tiếp (0 - 100)
@@ -671,7 +669,8 @@ func get_player_list() -> Array[Dictionary]:
 			"map": VltkWorld.current.map_dir.get_file() if VltkWorld.current else "Ba Lăng Huyện",
 			"pos": get_player_node().global_position if get_player_node() else Vector2.ZERO,
 			"is_self": true,
-			"profile": local_p
+			"profile": local_p,
+			"server": NetClient.is_in_world()
 		})
 
 	## Nếu có danh sách người chơi từ server
@@ -683,6 +682,7 @@ func get_player_list() -> Array[Dictionary]:
 				continue
 			list.append({
 				"id": str(r.eid),
+				"eid": r.eid,
 				"name": r.display_name,
 				"level": r.level,
 				"sect": "Võ Lâm Cao Thủ",
@@ -710,6 +710,7 @@ func get_player_list() -> Array[Dictionary]:
 	return list
 
 ## Tìm người chơi CHỈ theo ID (khớp đúng ID) — không tìm theo tên để tránh nhầm người trùng/giống tên.
+## Đây là bản trên MÁY (offline / người đứng gần); online bảng GM hỏi server bằng server_find (tìm khắp server theo ID nhân vật).
 func search_players(keyword: String) -> Array[Dictionary]:
 	var q := keyword.strip_edges().to_lower()
 	var all_players := get_player_list()
@@ -717,26 +718,72 @@ func search_players(keyword: String) -> Array[Dictionary]:
 		return all_players
 	var result: Array[Dictionary] = []
 	for p in all_players:
-		if str(p["id"]).to_lower() == q:
+		if str(p["id"]).to_lower() == q or str(p.get("eid", "")) == q:
 			result.append(p)
 	return result
 
-## Kích kẹt nhân vật về thành Ba Lăng Huyện
+# ---------------------------------------------------------------- online: server giữ hồ sơ thật (GmServer)
+
+## Đang online: bảng GM hỏi / ra lệnh cho game server (kết quả về NetClient.gm_message).
+func is_online() -> bool:
+	return NetClient.is_in_world()
+
+## Tìm người chơi trên CẢ server theo ID nhân vật (9 số) / mã thực thể / đúng tên; q rỗng = tất cả. Trả lời: S_GM "players".
+func server_find(q: String) -> void:
+	NetClient.send_event("gm_find", {"q": q.strip_edges()})
+
+## Mục tiêu là người chơi khác lấy từ danh sách server (không phải bản thân) -> mọi thao tác phải qua server.
+func is_server_target(info: Dictionary) -> bool:
+	return is_online() and info.get("server", false) and not info.get("is_self", false)
+
+## Ra lệnh GM lên người chơi `info` (dòng từ server_find). Trả lời: S_GM "done" {act, ok, msg, player}.
+func server_act(info: Dictionary, act: String, args: Dictionary = {}) -> void:
+	var d := args.duplicate()
+	d["act"] = act
+	d["id"] = str(info.get("id", ""))
+	NetClient.send_event("gm_act", d)
+	log_action("SERVER_" + act.to_upper(), str(info.get("name", "")), "ID %s %s" % [d["id"], JSON.stringify(args)])
+
+## Dòng người chơi server trả về (GmServer.row_of) -> dạng bảng GM dùng.
+func info_from_row(row: Dictionary) -> Dictionary:
+	var local_p := GameManager.local_profile
+	var is_self := local_p != null and local_p.id > 0 and str(local_p.id) == str(row.get("id", ""))
+	return {
+		"id": str(row.get("id", "")),
+		"eid": int(row.get("eid", 0)),
+		"name": str(row.get("name", "?")),
+		"level": int(row.get("level", 0)),
+		"lead_level": int(row.get("lead_level", 0)),
+		"sect": str(row.get("sect", "")),
+		"camp": int(row.get("camp", 0)),
+		"map": str(row.get("map", "")),
+		"pos": Vector2(float(row.get("x", 0)), float(row.get("y", 0))),
+		"hub": bool(row.get("hub", false)),
+		"muted": bool(row.get("muted", false)),
+		"is_self": is_self,
+		"profile": local_p if is_self else null,
+		"server": true,
+	}
+
+## Kích kẹt nhân vật về điểm an toàn
 func kick_stuck(player_info: Dictionary) -> void:
 	var name_target: String = player_info.get("name", "Người chơi")
-	if player_info.get("is_self", false):
+	if is_online() and player_info.get("server", false):
+		server_act(player_info, "stuck")   ## cả bản thân: server đặt vị trí (máy tự đặt sẽ bị kéo về)
+	elif player_info.get("is_self", false):
 		var p_node := get_player_node()
-		if p_node:
-			p_node.global_position = Vector2(0, 0)
+		var w := VltkWorld.current
+		if p_node and w:
+			var safe: Vector2 = w.respawn_point if w.respawn_point != Vector2.INF else w.arena_rect.get_center()
+			if w.respawn_point != Vector2.INF or w.arena_rect.size != Vector2.ZERO:
+				p_node.global_position = safe
 			if p_node.get("status_controller"):
 				p_node.status_controller.clear_all_effects()
-		log_action("KICK_STUCK", name_target, "Giải phóng kẹt map, đưa về tọa độ an toàn (0, 0)")
+		log_action("KICK_STUCK", name_target, "Giải phóng kẹt map, đưa về điểm an toàn")
 	else:
-		if NetClient.is_in_world():
-			NetClient.send_chat(ChatServer.WORLD, "", "/gm kick_stuck %s" % player_info.get("id", name_target))
-		log_action("KICK_STUCK", name_target, "Gửi lệnh giải cứu kích kẹt người chơi")
+		log_action("KICK_STUCK", name_target, "Người chơi giả lập offline — không có nhân vật thật để giải kẹt")
 
-## Dịch chuyển người chơi tới tọa độ chỉ định
+## Dịch chuyển BẢN THÂN GM tới tọa độ chỉ định (người khác: dùng Kéo Lại Đây / Dịch chuyển hàng loạt qua server)
 func teleport_player(player_info: Dictionary, target_pos: Vector2) -> void:
 	var name_target: String = player_info.get("name", "Người chơi")
 	if player_info.get("is_self", false):
@@ -744,10 +791,6 @@ func teleport_player(player_info: Dictionary, target_pos: Vector2) -> void:
 		if p_node:
 			p_node.global_position = target_pos
 		log_action("TELEPORT", name_target, "Dịch chuyển tới tọa độ (%d, %d)" % [roundi(target_pos.x), roundi(target_pos.y)])
-	else:
-		if NetClient.is_in_world():
-			NetClient.send_chat(ChatServer.WORLD, "", "/gm teleport %s %d %d" % [player_info.get("id", name_target), int(target_pos.x), int(target_pos.y)])
-		log_action("TELEPORT", name_target, "Dịch chuyển người chơi tới (%d, %d)" % [roundi(target_pos.x), roundi(target_pos.y)])
 
 ## Dịch chuyển đến địa danh trọng yếu theo tên (khớp GM_dichuyen gốc 15 phái)
 func teleport_to_location(player_info: Dictionary, loc_name: String) -> void:
@@ -759,8 +802,11 @@ func teleport_to_location(player_info: Dictionary, loc_name: String) -> void:
 		loc_name, roundi(pos.x), roundi(pos.y)
 	])
 
-## Dịch chuyển GM tới vị trí người chơi
+## Dịch chuyển GM tới vị trí người chơi (online: server đặt vị trí — client tự đặt sẽ bị server kéo về)
 func goto_player(player_info: Dictionary) -> void:
+	if is_server_target(player_info):
+		server_act(player_info, "goto")
+		return
 	var p_node := get_player_node()
 	if p_node and player_info.has("pos"):
 		p_node.global_position = player_info["pos"]
@@ -770,24 +816,19 @@ func goto_player(player_info: Dictionary) -> void:
 
 ## Kéo người chơi về vị trí GM
 func summon_player(player_info: Dictionary) -> void:
-	var p_node := get_player_node()
-	if p_node == null:
+	if is_server_target(player_info):
+		server_act(player_info, "summon")
 		return
-	var gm_pos := p_node.global_position
-	teleport_player(player_info, gm_pos)
-	log_action("SUMMON_PLAYER", player_info.get("name", ""), "Kéo người chơi tới vị trí GM (%d, %d)" % [
-		roundi(gm_pos.x), roundi(gm_pos.y)
-	])
+	log_action("SUMMON_PLAYER", player_info.get("name", ""), "Người chơi giả lập offline — không có nhân vật thật để kéo")
 
-## Dịch chuyển HÀNG LOẠT toàn bộ người chơi về 1 điểm sự kiện
+## Dịch chuyển HÀNG LOẠT toàn bộ người chơi về 1 điểm sự kiện (online: server kéo mọi người; offline: chỉ GM)
 func teleport_all_players(target_pos: Vector2, current_map_only: bool = true) -> void:
-	var p_node := get_player_node()
-	if p_node:
-		p_node.global_position = target_pos
-	if NetClient.is_in_world():
-		NetClient.send_chat(ChatServer.WORLD, "", "/gm teleport_all %d %d %s" % [
-			int(target_pos.x), int(target_pos.y), "map" if current_map_only else "all"
-		])
+	if is_online():
+		NetClient.send_event("gm_mass", {"x": int(target_pos.x), "y": int(target_pos.y), "scope": "map" if current_map_only else "all"})
+	else:
+		var p_node := get_player_node()
+		if p_node:
+			p_node.global_position = target_pos
 	log_action("MASS_TELEPORT", "TẤT CẢ NGƯỜI CHƠI", "Kéo toàn bộ người chơi (%s) về tọa độ (%d, %d)" % [
 		"Chỉ map hiện tại" if current_map_only else "Toàn Server",
 		roundi(target_pos.x), roundi(target_pos.y)
@@ -810,24 +851,39 @@ func rename_player(player_info: Dictionary, new_name: String) -> void:
 			(p_node.get_node("Label") as Label).text = clean_name
 	log_action("RENAME_PLAYER", old_name, "Đổi tên thành: '%s'" % clean_name)
 
-## Khóa tài khoản
+## Khóa tài khoản (online: server ghi vào tài khoản như web Admin + đá ra; offline: chỉ ghi sổ cục bộ)
 func ban_player(player_info: Dictionary, duration_hours: int, reason: String) -> void:
+	if is_server_target(player_info):
+		server_act(player_info, "ban", {"minutes": duration_hours * 60, "reason": reason})
+		return
 	var id_target: String = player_info.get("id", player_info.get("name", ""))
 	var until_time := Time.get_unix_time_from_system() + duration_hours * 3600
 	banned_players[id_target] = {"until": until_time, "reason": reason}
 	log_action("BAN_PLAYER", player_info.get("name", ""), "Khóa %d giờ. Lý do: %s" % [duration_hours, reason])
 
-## Cấm ngôn / Khóa chat
+## Cấm ngôn / Khóa chat (online: server ghi vào tài khoản; offline: chỉ ghi sổ cục bộ)
 func mute_player(player_info: Dictionary, duration_minutes: int, reason: String) -> void:
+	if is_server_target(player_info):
+		server_act(player_info, "mute", {"minutes": duration_minutes, "reason": reason})
+		return
 	var id_target: String = player_info.get("id", player_info.get("name", ""))
 	var until_time := Time.get_unix_time_from_system() + duration_minutes * 60
 	muted_players[id_target] = until_time
 	log_action("MUTE_PLAYER", player_info.get("name", ""), "Cấm chat %d phút. Lý do: %s" % [duration_minutes, reason])
 
-## Kích đăng xuất cưỡng chế
+func unmute_player(player_info: Dictionary) -> void:
+	if is_server_target(player_info):
+		server_act(player_info, "unmute")
+		return
+	muted_players.erase(player_info.get("id", player_info.get("name", "")))
+	log_action("UNMUTE_PLAYER", player_info.get("name", ""), "Mở chat")
+
+## Kích đăng xuất cưỡng chế (chỉ online)
 func kick_player(player_info: Dictionary) -> void:
-	var name_target: String = player_info.get("name", "")
-	log_action("KICK_PLAYER", name_target, "Kích đăng xuất cưỡng chế khỏi máy chủ")
+	if is_server_target(player_info):
+		server_act(player_info, "kick")
+		return
+	log_action("KICK_PLAYER", player_info.get("name", ""), "Không có kết nối để ngắt (offline / bản thân)")
 
 ## Mở khóa rương bảo vệ khẩn cấp
 func unlock_security_storage(target_profile: PlayerProfile) -> void:
@@ -880,26 +936,6 @@ func give_item(target_profile: PlayerProfile, item: ItemInstance) -> bool:
 		profile_modified.emit(target_profile)
 	return ok
 
-## Tự suy nhóm đồ Hoàng Kim Môn Phái theo mã môn phái (chuẩn 15 phái VLTK)
-func _get_default_gold_group_for_sect(sect_id: String) -> int:
-	match sect_id:
-		"shaolin", "thieu_lam": return 1    # Thiếu Lâm Mộng Long
-		"tianwang", "thien_vuong_bang", "thien_vuong": return 4   # Thiên Vương Hám Thiên
-		"tangmen", "duong_mon": return 12   # Đường Môn U Lung
-		"wudu", "ngu_doc_giao", "ngu_doc": return 25      # Ngũ Độc U Minh
-		"emei", "nga_mi": return 7       # Nga My Vô Gian
-		"cuiyan", "thuy_yen_mon", "thuy_yen": return 10    # Thúy Yên Tê Hoàng
-		"gaibang", "cai_bang": return 18   # Cái Bang Địch Khái
-		"tianren", "thien_nhan_giao", "thien_nhan": return 22   # Thiên Nhẫn Ma Viêm
-		"wudang", "vo_dang": return 29    # Võ Đang Lăng Nhược
-		"kunlun", "con_lon": return 32    # Côn Lôn Sương Tinh
-		"huashan", "hoa_son": return 35   # Hoa Sơn
-		"xiaoyao", "tieu_dao": return 686   # Tiêu Dao cầm cực phẩm Huyền Âm (bộ 1)
-		"mingjiao", "minh_giao": return 40  # Minh Giáo
-		"duong_gia": return 12 # Dương Gia / Đường Môn
-		"vu_hon": return 682 # Vũ Hồn thuẫn cực phẩm Trấn Nhạc (bộ 1)
-		_: return 1
-
 ## Cấp trọn bộ Trang Bị Hoàng Kim Môn Phái hoàn mỹ (tương ứng LayMenuHKMP của 15 phái)
 func give_hkmp_set(target_profile: PlayerProfile, group_id: int = 0) -> int:
 	if target_profile == null:
@@ -908,7 +944,7 @@ func give_hkmp_set(target_profile: PlayerProfile, group_id: int = 0) -> int:
 		return 0
 	var gid := group_id
 	if gid <= 0:
-		gid = _get_default_gold_group_for_sect(target_profile.sect_id)
+		gid = ItemDatabase.default_gold_group_for_sect(target_profile.sect_id)
 	var members: Array[int] = ItemDatabase.get_gold_set_members(gid)
 	if members.is_empty():
 		members = ItemDatabase.get_gold_set_members(1)

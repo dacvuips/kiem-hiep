@@ -63,7 +63,7 @@ const C_ARENA := 26       ## u8 op (ArenaServer.OP_*) + str json — đấu trư
 const C_FIELD := 27       ## u8 op (FieldServer.OP_*) + str json — phòng train chung Vượt Ải (tạo phòng {map_id, tier, stars} / vào {room, map_id})
 const C_SHOP_BUY := 28    ## str misc_id, u8 count — mua ở Hiệu thuốc (PotionShop): server trừ tiền + thêm thuốc rồi gửi S_PROFILE
 const C_CRAFT := 29       ## str json {op, uids, alt} — Chế tạo (Compound.run trên hồ sơ của server) -> S_NOTICE + S_PROFILE
-const C_EVENT := 39       ## str json {op: "craft" {ev, recipe, items: {uid: n}, times} | "open" {uid} | GM: "gm_time" {ev, start, end} | "gm_reset" {ev}} — Sự kiện năm (SeasonalEvents trên hồ sơ server) -> S_NOTICE + S_PROFILE
+const C_EVENT := 39       ## str json {op: "craft" {ev, recipe, items: {uid: n}, times} | "open" {uid} | GM: "gm_time" {ev, start, end} | "gm_reset" {ev} | "gm_find" {q} | "gm_act" {act, id, ...} (GmServer)} — Sự kiện năm (SeasonalEvents trên hồ sơ server) -> S_NOTICE + S_PROFILE
 const C_ITEM_OP := 40     ## str json {op: "split", uid, n} / {op: "merge", from, to} / {op: "mantle", uid} — thao tác hành trang trên hồ sơ server (tách chồng) -> S_PROFILE (lỗi: S_NOTICE)
 const C_PUBG := 31       ## u8 op (PubgServer.OP_*) + str json — Chiến Trường Sinh Tồn: đội chờ (từ Hub) + trong trận
 const C_LONXON := 32     ## u8 op (LonXonServer.OP_*) + str json — Lộn Xộn: xem host / vào host (từ Hub) + trong trận
@@ -153,6 +153,7 @@ const S_TEAM_APPLY := 48  ## u32 applicant_eid, str applicant_name, u16 applican
 const S_EVENT_TIMES := 49 ## str json {event_id: {start, end}} — lịch sự kiện năm GM đặt (gửi lúc vào + khi đổi); máy chơi chỉ nhận
 const S_AUCTION := 51     ## json nén {op: "list" | "mine" | "hint" | "done" | "event", ...} — Đấu Giá
 const S_WORLD_ENV := 52   ## str json {enabled, weather (-1 ngẫu nhiên | 0..7), shift (giây)} — trời GM chỉnh (WorldClock), gửi lúc vào + khi đổi
+const S_GM := 53         ## json nén {op: "players" {q, list, server} | "done" {act, ok, msg, player}} — trả lệnh bảng GM (C_EVENT gm_find / gm_act, GmServer)
 const S_RPS := 50         ## str json {op: "invite" {from, name} | "state" {...RpsServer.state_for} | "end" {msg}} — Oẳn tù xì
 const S_STALL_ITEMS := 23 ## u32 seller_eid, str title ("" = quầy đóng), u16 n, n x str json đồ (có giá)
 const MAX_PROFILE_BYTES := 512 * 1024

@@ -226,15 +226,7 @@ func on_chat(c, b: StreamPeerBuffer) -> void:
 		if target_c == null or target_c.entity == null or target_c.profile == null:
 			gs.notice(c, "Không tìm thấy người chơi mục tiêu.")
 			return
-		target_c.profile.camp = camp_id
-		target_c.data["camp"] = camp_id
-		target_c.entity.camp = camp_id
-		var camp_buf := NetProto.writer(NetProto.S_CAMP)
-		camp_buf.put_u32(target_c.entity.eid)
-		camp_buf.put_8(camp_id)
-		camp_buf.put_u8(target_c.entity.nation)
-		gs.send_to_viewers(target_c, camp_buf)
-		gs.profile_changed(target_c)
+		gs.set_camp(target_c, camp_id)
 		var who_name: String = target_c.entity.name if target_c.entity else target_c.username
 		var camp_name: String = Camp.get_camp_name(camp_id)
 		gs.notice(c, "[GM] Đã đổi phe cho %s sang: %s (Camp %d)." % [who_name, camp_name, camp_id])

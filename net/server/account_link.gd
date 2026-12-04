@@ -100,6 +100,11 @@ func set_world_env(cfg: Dictionary, by: String) -> Dictionary:
 	return await _call(HTTPClient.METHOD_POST, "/internal/game/world-env",
 		{"enabled": cfg["enabled"], "weather": cfg["weather"], "shift": cfg["shift"], "by": by})
 
+## GM trong game khoá nick / cấm chat (action "ban" | "mute" | "unmute") — ghi vào tài khoản như web Admin. Trả {ok, until}.
+func gm_sanction(account_id: int, action: String, minutes: int, reason: String, by: String) -> Dictionary:
+	return await _call(HTTPClient.METHOD_POST, "/internal/game/gm-sanction",
+		{"account_id": account_id, "action": action, "minutes": minutes, "reason": reason, "by": by})
+
 func _call(method: HTTPClient.Method, path: String, body: Dictionary) -> Dictionary:
 	var http := HTTPRequest.new()
 	http.timeout = 10.0
