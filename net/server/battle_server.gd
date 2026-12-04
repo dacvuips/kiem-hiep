@@ -36,6 +36,9 @@ const DOCTOR_REACH := 400.0    ## đứng cách Quân nhu quan tối đa chừng
 
 const SIDES := ["song", "jin"]
 const NATION_OF := {"song": Nation.Type.SONG, "jin": Nation.Type.JIN}
+## Phe (màu tên) trong trận — gốc marshal/head.lua sf_join: SetCurCamp(camp) với camp 1 = Tống (Chính phái, tên cam),
+## 2 = Kim (Tà phái, tên tím); rời trận SetCurCamp(GetCamp()) trả về phe cũ. KHÔNG ghi vào hồ sơ.
+const CAMP_OF := {"song": Camp.Type.JUSTICE, "jin": Camp.Type.EVIL}
 const SIDE_NAMES := {"song": "Tống", "jin": "Kim"}
 
 const BALANCE := 5
@@ -158,6 +161,11 @@ func side_of(c) -> String:
 func nation_of(c) -> int:
 	var side := side_of(c)
 	return int(NATION_OF[side]) if side != "" else Nation.Type.NONE
+
+## Phe (màu tên) tạm trong trận, -1 = chưa báo danh (dùng phe trong hồ sơ).
+func battle_camp(c) -> int:
+	var side := side_of(c)
+	return int(CAMP_OF[side]) if side != "" else -1
 
 func count(side: String) -> int:
 	var n := 0

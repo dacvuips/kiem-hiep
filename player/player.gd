@@ -81,6 +81,10 @@ var is_auto_mode: bool = false
 ## Phe hiện tại (Camp.Type) = MÀU TÊN — đồng đội là người CÙNG MÀU (CombatTargeting). Lấy từ
 ## PlayerProfile.get_current_camp(); đổi qua set_camp() để tên đổi màu theo.
 var camp: int = Camp.Type.BEGIN
+## Chiến trường Tống Kim (server báo qua S_CAMP): phe trận tạm thời (Tống = Chính phái / Kim = Tà phái), -1 = ngoài trận.
+## Đè lên phe hồ sơ + phe đội trưởng; KHÔNG ghi vào hồ sơ — rời trận đặt lại -1 là về phe cũ.
+var battle_camp: int = -1
+var nation: int = 0   ## Nation.Type — "(Tống)" / "(Kim)" trước tên, NONE ngoài trận
 ## Bật PK: mới đánh/bùa được người chơi KHÁC màu (phe Sát thủ luôn đánh được).
 var pk_enabled: bool = false
 var _name_label: Label
@@ -216,6 +220,14 @@ func _ready() -> void:
 func _on_stats_reset() -> void:
 	if range_indicator:
 		range_indicator.set_radius(get_current_range())
+
+## Server báo phe trận Tống Kim (nation SONG/JIN + camp trận) hoặc hết trận (nation NONE): đổi phe + màu tên, hồ sơ giữ nguyên.
+func set_battle_camp(new_camp: int, new_nation: int) -> void:
+	var in_battle := Nation.is_valid_choice(new_nation)
+	battle_camp = new_camp if in_battle else -1
+	nation = new_nation if in_battle else Nation.Type.NONE
+	set_camp(get_effective_camp())
+	refresh_nameplate()
 
 ## Đổi phe (màu tên) — VD vào sự kiện/bang chiến, bật PK thành Sát thủ. Đồng đội tính lại tự động vì
 ## CombatTargeting đọc `camp` mỗi lần quét.
@@ -426,13 +438,13 @@ func _update_name_label_disguise(look: Dictionary) -> void:
 		return
 	if look.get("is_masked", false):
 		var d_title: String = str(look.get("disguise_title", "Dịch Dung"))
-		_name_label.text = "🎭 [%s]\n%s%s" % [d_title, _match_level_tag, profile.display_name]
+		_name_label.text = "🎭 [%s]\n%s%s" % [d_title, _match_level_tag, Nation.decorate_name(profile.display_name, nation)]
 		_name_label.size = Vector2(240, 36)
 		_name_label.position.x = -120
 		var m_color: Color = look.get("modulate", Color(1.0, 0.85, 0.4))
 		_name_label.add_theme_color_override("font_color", m_color)
 	else:
-		_name_label.text = "%s%s" % [_match_level_tag, profile.display_name]
+		_name_label.text = "%s%s" % [_match_level_tag, Nation.decorate_name(profile.display_name, nation)]
 		_name_label.size = Vector2(240, NAME_LABEL_HEIGHT)
 		_name_label.position.x = -120
 		if _match_side != "":
@@ -456,17 +468,18 @@ func set_name_color(col: Color, prefix: String = "") -> void:
 func reset_name_color() -> void:
 	if _name_label:
 		var p_name := GameManager.local_profile.display_name if GameManager.local_profile else ""
-		_name_label.text = "%s%s" % [_match_level_tag, p_name]
+		_name_label.text = "%s%s" % [_match_level_tag, Nation.decorate_name(p_name, nation)]
 		if _match_side != "":
 			var side_col := Color(0.2, 0.6, 1.0) if _match_side == "song" else Color(1.0, 0.35, 0.2)
 			_name_label.add_theme_color_override("font_color", side_col)
 		else:
 			_name_label.add_theme_color_override("font_color", Camp.get_color(camp))
 
-## Phe hiệu lực: theo đội trưởng nếu đang trong tổ đội (VLTK gốc: SetTempCurrentCamp), trừ khi đang bật PK Đồ sát / Bang chiến.
+## Phe hiệu lực: theo đội trưởng nếu đang trong tổ đội (VLTK gốc: SetTempCurrentCamp), trừ khi đang bật Bang chiến.
+## Đồ Sát KHÔNG đổi phe / màu tên — chỉ cho đánh người khác màu phe.
 func get_effective_camp() -> int:
-	if pk_mode == 2:
-		return Camp.Type.FREE
+	if battle_camp >= 0:
+		return battle_camp   ## trong trận Tống Kim: phe trận đè mọi thứ (gốc sf_join: LeaveTeam + SetCurCamp)
 	if pk_mode == 3:
 		return Camp.Type.TONGWAR
 	var p := GameManager.local_profile
@@ -2264,30 +2277,80 @@ func _get_follow_vector() -> Vector2:
 func notify(text: String) -> void:
 	_notice(text)
 
-## Dòng chữ nổi ngắn trên đầu (lỗi/trạng thái). Trả lại chính chuỗi để hàm gọi trả thẳng ra.
+## Thông báo lỗi/trạng thái ở giữa phía dưới màn hình (trên thanh kỹ năng), chữ trắng to trên nền đen trong suốt, tự ẩn sau 5s.
 ## Cùng 1 câu chỉ hiện lại sau NOTICE_REPEAT_MS — chế độ Auto thử ra chiêu mỗi frame, không được dội chữ liên tục.
 const NOTICE_REPEAT_MS := 1500
+const NOTICE_HOLD_SEC := 4.3
+const NOTICE_FADE_SEC := 0.7
+const NOTICE_MAX_ITEMS := 3
 var _last_notice_text: String = ""
 var _last_notice_ms: int = -NOTICE_REPEAT_MS
+var _notice_layer: CanvasLayer
+var _notice_box: VBoxContainer
+
+func _ensure_notice_box() -> VBoxContainer:
+	if _notice_box != null and is_instance_valid(_notice_box):
+		return _notice_box
+	_notice_layer = CanvasLayer.new()
+	_notice_layer.name = "PlayerNoticeLayer"
+	_notice_layer.layer = 40
+	add_child(_notice_layer)
+	_notice_box = VBoxContainer.new()
+	_notice_box.name = "PlayerNoticeBox"
+	_notice_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_notice_box.alignment = BoxContainer.ALIGNMENT_END
+	_notice_box.add_theme_constant_override("separation", 6)
+	_notice_box.anchor_left = 0.5
+	_notice_box.anchor_right = 0.5
+	_notice_box.anchor_top = 1.0
+	_notice_box.anchor_bottom = 1.0
+	_notice_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_notice_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_notice_box.offset_left = -360.0
+	_notice_box.offset_right = 360.0
+	_notice_box.offset_bottom = -165.0
+	_notice_layer.add_child(_notice_box)
+	return _notice_box
+
 func _notice(text: String) -> String:
 	var now := Time.get_ticks_msec()
 	if text == _last_notice_text and now - _last_notice_ms < NOTICE_REPEAT_MS:
 		return text
 	_last_notice_text = text
 	_last_notice_ms = now
+	var box := _ensure_notice_box()
+	while box.get_child_count() >= NOTICE_MAX_ITEMS:
+		var oldest := box.get_child(0)
+		box.remove_child(oldest)
+		oldest.queue_free()
+
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.0, 0.0, 0.0, 0.28)
+	sb.set_corner_radius_all(5)
+	sb.content_margin_left = 8.0
+	sb.content_margin_right = 8.0
+	sb.content_margin_top = 3.0
+	sb.content_margin_bottom = 3.0
+	panel.add_theme_stylebox_override("panel", sb)
+
 	var label := Label.new()
 	label.text = text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 13)
-	label.add_theme_color_override("font_outline_color", Color.BLACK)
-	label.add_theme_constant_override("outline_size", 4)
-	label.size = Vector2(220, 20)
-	label.position = Vector2(-110, NAME_LABEL_Y - 40.0)
-	add_child(label)
-	var tween := label.create_tween()
-	tween.tween_property(label, "position:y", label.position.y - 24.0, 1.2)
-	tween.parallel().tween_property(label, "modulate:a", 0.0, 1.2)
-	tween.tween_callback(label.queue_free)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", 14)
+	label.add_theme_color_override("font_color", Color.WHITE)
+	label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.9))
+	label.add_theme_constant_override("outline_size", 2)
+	panel.add_child(label)
+	box.add_child(panel)
+
+	var tween := panel.create_tween()
+	tween.tween_interval(NOTICE_HOLD_SEC)
+	tween.tween_property(panel, "modulate:a", 0.0, NOTICE_FADE_SEC)
+	tween.tween_callback(panel.queue_free)
 	return text
 
 ## Ngồi/đứng dậy (KPlayer PA_SIT). Không ngồi được khi cưỡi ngựa, đang bay, đánh, ra chiêu hay choáng.

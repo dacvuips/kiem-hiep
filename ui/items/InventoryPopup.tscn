@@ -331,12 +331,3 @@ theme_override_font_sizes/font_size = 13
 theme_override_styles/normal = SubResource("inv_btn_wuxia")
 theme_override_styles/hover = SubResource("inv_btn_wuxia_hover")
 text = "Hiệu Thuốc"
-
-[node name="Message" type="Label" parent="Frame/Root"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_fonts/font = ExtResource("2_font")
-theme_override_font_sizes/font_size = 13
-theme_override_colors/font_color = Color(1, 0.75, 0.35, 1)
-horizontal_alignment = 1
-autowrap_mode = 3

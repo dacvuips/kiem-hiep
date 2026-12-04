@@ -1783,7 +1783,7 @@ func scatter_drops(where: ServerEntity, list: Array, radius: float) -> Array:
 		var ang := TAU * float(i) / maxf(1.0, float(n)) + randf_range(-0.2, 0.2)
 		var r := radius * (0.35 + 0.65 * randf()) if n > 1 else 0.0
 		var p := where.pos + Vector2(cos(ang), sin(ang) * 0.5) * r
-		var id := _add_drop(p, 0, 0, entry.get("item", {}), where)
+		var id := _add_drop(p, 0, int(entry.get("amount", 0)), entry.get("item", {}), where)
 		var d: Dictionary = _drops[id]
 		for k in entry:
 			if k == "lifetime":
@@ -1922,9 +1922,13 @@ func _on_discard(c: Conn, uid: String) -> void:
 func refresh_camp(c: Conn) -> void:
 	if c.entity == null or c.profile == null:
 		return
-	var is_murder := (c.entity.flags & NetProto.FLAG_PK) != 0
-	var nc := Camp.Type.FREE if is_murder else c.profile.get_current_camp()
+	## Đồ Sát KHÔNG đổi phe / màu tên (chỉ cho đánh người khác màu phe — RelationServer.on_pvp_hit).
+	var nc := c.profile.get_current_camp()
 	var nation := battle.nation_of(c) if battle else Nation.Type.NONE   ## phe Tống / Kim chỉ có trong trận chiến trường
+	## Trong trận Tống Kim: phe = phe trận (Tống cam / Kim tím, BattleServer.CAMP_OF), chỉ trên entity — hồ sơ giữ phe cũ.
+	var bc: int = battle.battle_camp(c) if battle else -1
+	if bc >= 0:
+		nc = bc
 	if nc == c.entity.camp and nation == c.entity.nation:
 		return
 	c.entity.camp = nc
@@ -2679,10 +2683,6 @@ func online_count() -> int:
 ## Sự kiện năm: ép / mở vật phẩm trên hồ sơ của server (giờ server quyết định sự kiện có đang diễn ra không).
 ## Thao tác hành trang trên hồ sơ server: "split" = tách n cái khỏi 1 chồng thành chồng mới (PlayerProfile.split_stack);
 ## "merge" = kéo chồng `from` thả lên chồng cùng loại `to` (PlayerProfile.merge_stack).
-func _on_item_op(c: Conn, text: String) -> void:
-	if c.profile == null:
-		return
-	if c.trade != null or c.profile.stall_open:
 ## Quân Nhu Quan (điểm báo danh Tống Kim): đổi điểm tích lũy — EXP / đạo cụ / An Bang Định Quốc / Nhạc Vương Kiếm / thưởng top tuần.
 ## Thưởng top hỏi server tài khoản hạng TUẦN TRƯỚC của nhân vật (bảng vô song mãnh tướng).
 var _songjin_busy := {}   ## character_id -> true khi đang chờ server tài khoản (chống bấm nhận thưởng 2 lần)
@@ -2732,6 +2732,10 @@ func _on_songjin(c: Conn, text: String) -> void:
 		_save(c)
 	notice(c, str(r.get("message", "")))
 
+func _on_item_op(c: Conn, text: String) -> void:
+	if c.profile == null:
+		return
+	if c.trade != null or c.profile.stall_open:
 		notice(c, "Đang giao dịch / bày bán, không thể sắp xếp hành trang.")
 		return
 	var a = JSON.parse_string(text)

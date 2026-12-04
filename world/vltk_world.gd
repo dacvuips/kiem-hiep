@@ -413,7 +413,7 @@ class SortedMap extends VltkMap:
 			m.level = int(hell.get("level", m.level))
 			m.hell_stars = clampi(int(hell.get("stars", 1)), 1, MapCatalog.HELL_MAX_STARS)
 		m.ai_enabled = true
-		m.blue_boss = randf() < DropTable.BLUE_BOSS_CHANCE   ## mỗi lần sinh / sinh lại có BLUE_BOSS_CHANCE (0,5%) thành boss xanh
+		m.blue_boss = randf() < DropTable.BLUE_BOSS_CHANCE   ## mỗi lần sinh / sinh lại có BLUE_BOSS_CHANCE (0,1%) thành boss xanh
 		m.position = Vector2(float(n["px"]), float(n["py"]))
 		m.set_meta("npc", n)
 		m.died.connect(_on_monster_died.bind(n))

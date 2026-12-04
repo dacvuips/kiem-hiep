@@ -557,6 +557,19 @@ func _refresh_equipment_slots() -> void:
 		## mặc. Dòng yêu cầu chưa đạt vẫn đỏ trong tooltip.
 		slot.show_item(item, bbcode, Equipment.PART_NAMES.get(part, ""))
 	_refresh_mask_check()
+	_refresh_pk_label()
+
+func _refresh_pk_label() -> void:
+	if not has_node("%PkValueLabel"):
+		return
+	var pk_val: int = _profile.pk_value if _profile else 0
+	var lbl: Label = %PkValueLabel
+	lbl.text = str(pk_val)
+	if pk_val > 0:
+		lbl.add_theme_color_override("font_color", Color(0.95, 0.25, 0.2))
+	else:
+		lbl.add_theme_color_override("font_color", Color(0.98, 0.78, 0.12))
+	lbl.tooltip_text = "Điểm PK: %d\n(Mỗi lần đồ sát người chơi sẽ tăng 1 điểm PK)" % pk_val
 
 func _refresh_mask_check() -> void:
 	if not has_node("%MaskVisualCheck") or _profile == null:

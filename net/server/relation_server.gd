@@ -253,7 +253,8 @@ func on_pvp_hit(c, eid: int, bytes: PackedByteArray) -> void:
 	var c_camp: int = c.profile.get_current_camp() if c.profile else Camp.Type.BEGIN
 	var t_camp: int = t.profile.get_current_camp() if t.profile else Camp.Type.BEGIN
 	var war_hit: bool = c_war and t_war and c_camp != t_camp and c_camp != Camp.Type.BEGIN and t_camp != Camp.Type.BEGIN
-	var pk_hit: bool = t != null and (c_murder or t_murder or war_hit)
+	## Đồ Sát: đánh được người KHÁC màu phe (1 trong 2 bật Đồ Sát); cùng màu phe không đánh được nhau.
+	var pk_hit: bool = t != null and (((c_murder or t_murder) and c_camp != t_camp) or war_hit)
 	if not (_fighting(c, t) or battle_hit or arena_hit or pk_hit or field_boss_hit or pubg_hit) or (c.entity.flags & NetProto.FLAG_DEAD) != 0 or (t.entity.flags & NetProto.FLAG_DEAD) != 0:
 		return
 	## Tân thủ (Camp.Type.BEGIN) được bảo vệ tuyệt đối theo luật VLTK gốc (KNpcSet::GetRelation). Trong chiến trường Tống Kim
@@ -286,6 +287,7 @@ func on_died(c) -> void:
 		var by_enemy: bool = killer != null and c.last_pvp_from == killer.entity.eid and gs.now() - c.last_pvp_at <= KILL_CREDIT_SECONDS \
 			and _fighting(c, killer)
 		if by_enemy:
+			_apply_pk_death_drops(c)
 			## Chỉ người KHỞI XƯỚNG giết được đối phương mới bị cộng PK (IsEnmityPKLauncher gốc).
 			if bool(killer.enmity.get("launcher", false)):
 				killer.profile.pk_value = mini(PK_MAX, killer.profile.pk_value + PK_ENMITY_KILL)
@@ -302,6 +304,7 @@ func on_died(c) -> void:
 	## Xử lý Đồ Sát (Murder PK) theo gốc VLTK (KNpc.cpp line 6306-6312)
 	var killer = gs.conn_of_eid(c.last_pvp_from)
 	if killer != null and gs.now() - c.last_pvp_at <= KILL_CREDIT_SECONDS:
+		_apply_pk_death_drops(c)
 		var killer_is_murder: bool = (killer.entity.flags & NetProto.FLAG_PK) != 0
 		var victim_is_murder: bool = (c.entity.flags & NetProto.FLAG_PK) != 0
 		if killer_is_murder and not victim_is_murder:
@@ -312,3 +315,26 @@ func on_died(c) -> void:
 		elif not killer_is_murder and victim_is_murder:
 			gs.notice(killer, "Bạn đã trừ gian diệt bạo, hạ gục ác nhân %s!" % c.entity.name)
 			gs.notice(c, "Bạn bị %s hạ gục." % killer.entity.name)
+
+func _apply_pk_death_drops(c) -> void:
+	if gs.battle != null or gs.arena != null or c.profile == null or c.entity == null:
+		return
+	var res := PkRules.apply_pk_death_drops(c.profile)
+	var list: Array = []
+	var names: Array[String] = []
+	for it: ItemInstance in res.get("items", []):
+		list.append({"item": it.to_dict()})
+		names.append(it.get_display_name())
+	var gold_lost := int(res.get("gold", 0))
+	if gold_lost > 0:
+		list.append({"amount": gold_lost})
+	if list.is_empty():
+		return
+	gs.scatter_drops(c.entity, list, 64.0)
+	gs.profile_changed(c)
+	var parts: Array[String] = []
+	if not names.is_empty():
+		parts.append(", ".join(names))
+	if gold_lost > 0:
+		parts.append("%d lượng" % gold_lost)
+	gs.notice(c, "Do trị PK cao, khi chết bạn bị rơi: %s." % " và ".join(parts))

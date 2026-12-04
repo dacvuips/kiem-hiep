@@ -57,9 +57,15 @@ func _ready() -> void:
 	NetClient.stall_sign.connect(_on_stall_sign)
 	NetClient.camp_changed.connect(func(eid: int, new_camp: int, new_nation: int) -> void:
 		if eid == NetClient.my_eid:
-			if GameManager.local_profile:
+			## Phe "Sát thủ" (FREE) không bao giờ ghi vào hồ sơ (server bản cũ báo phe này khi bật Đồ Sát — ghi vào thì tên đỏ
+			## mãi, và bản hồ sơ gửi lên server lúc GM thoát map lưu luôn phe Sát thủ).
+			## Phe trận Tống Kim (nation SONG/JIN) cũng KHÔNG ghi vào hồ sơ — chỉ đè tạm trên Player.battle_camp.
+			var in_battle := Nation.is_valid_choice(new_nation)
+			if GameManager.local_profile and new_camp != Camp.Type.FREE and not in_battle:
 				GameManager.local_profile.camp = new_camp
-			if player and is_instance_valid(player) and player.has_method("set_camp"):
+			if player and is_instance_valid(player) and player.has_method("set_battle_camp"):
+				player.set_battle_camp(new_camp, new_nation)
+			elif player and is_instance_valid(player) and player.has_method("set_camp"):
 				player.set_camp(new_camp)
 		var rp := remote_of(eid)
 		if rp:
@@ -112,6 +118,12 @@ func _connect() -> void:
 		_notify("Phiên đăng nhập đã hết hạn — hãy đăng nhập lại")
 		return
 	NetClient.connect_to(_server(), token, SaveManager.online_character_id)
+
+## Kết nối lại ngay (FieldClient gọi sau khi phòng train chung bị đóng — mã "field_end" không tự nối lại).
+func reconnect_now() -> void:
+	if NetClient.status != NetClient.Status.OFFLINE:
+		return
+	_connect()
 
 func _server() -> Dictionary:
 	return server_override if not server_override.is_empty() else ServerSelectScreen.selected_server
@@ -354,6 +366,9 @@ func _is_invalid_position(feet: Vector2) -> bool:
 	if VltkWorld.current == null or VltkWorld.current.map == null:
 		return false
 	var m = VltkWorld.current.map
+	if m.has_method("is_invalid_target"):
+		## Map nạp theo chunk: vùng xa chưa nạp KHÔNG phải ô chặn (trước đây nuốt mất lệnh đưa về hậu doanh Tống Kim).
+		return m.is_invalid_target(feet)
 	if m.has_method("is_blocked") and m.is_blocked(feet):
 		return true
 	if m.grid != null:
@@ -366,9 +381,6 @@ func _teleport(feet: Vector2) -> void:
 	if player == null or not is_instance_valid(player):
 		return
 	if not VltkWorld.net_monsters:
-	if m.has_method("is_invalid_target"):
-		## Map nạp theo chunk: vùng xa chưa nạp KHÔNG phải ô chặn (trước đây nuốt mất lệnh đưa về hậu doanh Tống Kim).
-		return m.is_invalid_target(feet)
 		return
 	if _is_invalid_position(feet):
 		return

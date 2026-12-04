@@ -212,6 +212,13 @@ func _rebuild() -> void:
 		var res: int = group_res.get(group, -1)
 		for part in _data.data["groups"][group]:
 			res_of[part] = res
+	## Bộ hình xuất ra KHÔNG có động tác bị thương / chết (*Wound, *Die — chưa xuất để nhẹ gói): phát "hurt" thì mọi bộ
+	## phận mất hình -> nhân vật tàng hình mỗi lần trúng đòn (Vô Hình Độc trúng liên tục = biến mất hẳn). Động tác không bộ
+	## phận nào có hình -> vẽ bằng động tác đứng. `action` giữ nguyên (logic game vẫn biết đang "hurt").
+	if action != "stand" and not _action_has_sprites(_vltk_action, res_of):
+		var stand_act: String = _data.get_action_set(weapon, riding).get("stand", "")
+		if stand_act != "":
+			_vltk_action = stand_act
 	_frames_per_dir = 1
 	## Áo đã ép phi phong KIỂU CŨ (lớp vai chỉ hiện khi cưỡi ngựa) + đang đeo phi phong MỚI -> chỉ hiện phi phong mới.
 	if mantle_res >= 0 and _data.is_ride_cape_armor(armor_res):
@@ -233,6 +240,16 @@ func _rebuild() -> void:
 	_order_key = ""
 	_frame = -1
 	_apply_frame()
+
+## Có ít nhất 1 bộ phận (theo mã hình đang mặc) có hình cho động tác VLTK này không.
+func _action_has_sprites(vltk_action: String, res_of: Dictionary) -> bool:
+	if vltk_action == "":
+		return false
+	for id in _layers:
+		var res: int = res_of.get(_layer_part[id], -1)
+		if res >= 0 and _data.get_sprite_key(_layer_part[id], res, vltk_action) != "":
+			return true
+	return false
 
 func _set_layer(sprite: Sprite2D, key: String) -> void:
 	var tex: Texture2D = _data.get_texture(key) if key != "" else null

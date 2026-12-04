@@ -52,6 +52,51 @@ func _ready() -> void:
 		and PubgManager.discard_block_reason(gold, PubgManager.gold_discard_allowed_here()) == "")
 	LonXonManager.is_active = false
 
+	# Màu chữ vật phẩm rớt trên đất: tất cả trắng, chỉ Hoàng Kim vàng, đồ xanh dương, đồ tím
+	var money_drop := GroundDrop.new()
+	money_drop.setup_money(500)
+	check("Tiền rớt trên đất chữ màu trắng", money_drop.label_color() == Color.WHITE)
+	money_drop.free()
+
+	var scroll_drop := GroundDrop.new()
+	scroll_drop.setup_item(ItemGenerator.generate_misc("6_1_206"))
+	check("Địa đồ chí rớt trên đất chữ màu trắng", scroll_drop.label_color() == Color.WHITE)
+	scroll_drop.free()
+
+	var ht8_drop := GroundDrop.new()
+	ht8_drop.setup_item(ItemGenerator.generate_misc("6_1_147", 8, 0, 1))
+	check("Huyền Tinh cấp 8 rớt trên đất chữ màu trắng", ht8_drop.label_color() == Color.WHITE)
+	ht8_drop.free()
+
+	var white_eq := ItemGenerator.random_equipment(10)
+	white_eq.magic.clear()
+	white_eq.quality = 0
+	var white_drop := GroundDrop.new()
+	white_drop.setup_item(white_eq)
+	check("Đồ trắng rớt trên đất chữ màu trắng", white_drop.label_color() == Color.WHITE)
+	white_drop.free()
+
+	var blue_eq := ItemGenerator.random_equipment(10)
+	blue_eq.quality = 0
+	if blue_eq.magic.is_empty():
+		blue_eq.magic.append({"attrib": "life_v", "value": 10})
+	var blue_drop := GroundDrop.new()
+	blue_drop.setup_item(blue_eq)
+	check("Đồ xanh rớt trên đất chữ màu xanh", blue_drop.label_color() == Color(0.45, 0.7, 1.0))
+	blue_drop.free()
+
+	var purple_eq := ItemGenerator.random_equipment(10)
+	purple_eq.quality = ItemInstance.QUALITY_PURPLE
+	var purple_drop := GroundDrop.new()
+	purple_drop.setup_item(purple_eq)
+	check("Đồ tím rớt trên đất chữ màu tím", purple_drop.label_color() == Color(0.8, 0.5, 1.0))
+	purple_drop.free()
+
+	var gold_drop := GroundDrop.new()
+	gold_drop.setup_item(gold)
+	check("Đồ Hoàng Kim rớt trên đất chữ màu vàng", gold_drop.label_color() == Color(1.0, 0.82, 0.25))
+	gold_drop.free()
+
 	print("RESULT fail=", _fail)
 	get_tree().quit(1 if _fail > 0 else 0)
 

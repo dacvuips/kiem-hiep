@@ -4,10 +4,16 @@ class_name FieldClient
 ## đã đăng nhập — GameManager.field_map.field = {server, action: {op: "create" {map_id, tier, stars} | "join" {room, map_id, tier}}}.
 ##   - Kết nối field server xong -> gửi tạo phòng / vào phòng.
 ##   - Khung sát góc trên-trái màn hình: "Phòng #ID" + nút Sao chép (đưa ID cho bạn bè nhập ở màn Vượt Ải), tên map, số người / tối đa.
-##   - Server từ chối (sai ID, phòng đầy...) hoặc chủ phòng rời (mã "field_end"): báo lý do rồi về Character Hub.
+##   - Vào phòng người khác bị từ chối ngay lần đầu (sai ID / mật khẩu, phòng đầy...): báo lý do rồi về Character Hub.
+##   - Đang chơi mà mất phòng (chủ phòng rời / rớt mạng -> mã "field_end", hoặc gửi lại lệnh sau khi nối lại bị từ chối):
+##     KHÔNG chuyển ngoại tuyến (online chỉ tin server) — tự kết nối lại và mở phòng mới trên cùng map (mình làm chủ), thử tối đa
+##     MAX_RECOVER lần, mỗi lần cách RECOVER_DELAY giây; hết lượt thì hiện nút "Kết nối lại" / "Về thành".
+##   - Rớt mạng thường: NetWorldSync tự nối lại (5 giây/lần), nối xong FieldClient gửi lại lệnh vào phòng.
 
 const HUB_SCENE := "res://ui/character_hub/CharacterHub.tscn"
 const LEAVE_DELAY := 3.0
+const RECOVER_DELAY := 3.0
+const MAX_RECOVER := 5
 const MapChatHelper = preload("res://systems/map_chat_helper.gd")
 
 var field := {}
@@ -19,6 +25,10 @@ var _share: Button
 var _leaving := false
 var _joined_successfully := false
 var _recorded_exit := false
+var _recover_tries := 0
+var _recover_in := -1.0        ## > 0: đang đếm ngược tới lần thử lại kế tiếp
+var _recovering := false
+var _retry_box: HBoxContainer  ## nút "Kết nối lại" / "Về thành" khi hết lượt tự thử
 
 func can_show_room_id() -> bool:
 	var action: Dictionary = field.get("action", {})
@@ -90,7 +100,12 @@ func _on_message(msg: Dictionary) -> void:
 		"room":
 			room_id = str(msg.get("id", ""))
 			_joined_successfully = true
+			var was_recovering := _recovering
+			_end_recover()
 			_show(msg)
+			if was_recovering:
+				_say("Đã kết nối lại máy chủ — vào phòng #%s." % room_id if can_show_room_id() else "Đã kết nối lại máy chủ.")
+				return
 			if str(msg.get("boss_name", "")) != "" or bool(msg.get("is_boss", false)) or str(field.get("action", {}).get("op", "")) == "boss":
 				var bname: String = str(msg.get("boss_name", field.get("action", {}).get("boss_name", "Boss")))
 				_say("Đã vào map Boss: %s! Chiến trường tự do, hỗ trợ PK." % bname)
@@ -110,10 +125,10 @@ func _on_message(msg: Dictionary) -> void:
 			_show(msg)
 		"reject":
 			var why := str(msg.get("msg", "Không vào được phòng."))
-			if str(field.get("action", {}).get("op", "")) == "join":
+			if str(field.get("action", {}).get("op", "")) == "join" and not _joined_successfully:
 				_back_to_hub(why)   ## vào phòng người khác bị từ chối (sai mật khẩu, đầy, đã đóng): về Hub, không chơi một mình map của họ
 			else:
-				_leave(why)
+				_recover(why)
 
 func _show(s: Dictionary) -> void:
 	var boss_name: String = str(s.get("boss_name", ""))
@@ -158,7 +173,10 @@ func _show(s: Dictionary) -> void:
 
 func _on_disconnected(code: String, message: String) -> void:
 	if code == "field_end":
-		_leave(message)
+		_recover(message if message != "" else "Phòng đã đóng.")
+	elif not _leaving and _retry_box != null and not _retry_box.visible:
+		## Rớt mạng thường: NetWorldSync tự nối lại, ở đây chỉ báo trạng thái.
+		_info.text = "Mất kết nối máy chủ — đang tự kết nối lại…"
 
 func _copy_id() -> void:
 	if room_id == "":
@@ -171,45 +189,83 @@ func _share_chat() -> void:
 		return
 	MapChatHelper.share_room_to_chat(room_id, self)
 
-## Báo lý do rồi về Character Hub (hoặc chuyển sang chế độ ngoại tuyến nếu máy chủ phòng chung không khả dụng).
-func _leave(message: String) -> void:
+## Mất phòng giữa chừng (phòng đóng / bị từ chối khi gửi lại): ở lại map, tự kết nối lại và vào phòng mới sau RECOVER_DELAY giây.
+## Hết MAX_RECOVER lượt -> hiện nút "Kết nối lại" / "Về thành". Không bao giờ chuyển sang tự sinh quái ngoại tuyến.
+func _recover(reason: String) -> void:
 	if _leaving or not is_inside_tree():
 		return
-	_record_exit_once()
-	_leaving = true
-	var is_boss_mode: bool = GameManager.field_map.has("boss") or str(field.get("action", {}).get("op", "")) == "boss"
-	if is_boss_mode:
-		_title.text = "Săn Boss (Cục bộ)"
-		_info.text = "Mất kết nối máy chủ — Chuyển sang chiến đấu ngoại tuyến."
-		_copy.visible = false
-		_say("Mất kết nối máy chủ Boss — Chuyển sang chế độ offline.")
-		_leaving = false
-		VltkWorld.net_monsters = false
-		NetClient.disconnect_from_server()
-		if NetWorldSync.current != null and is_instance_valid(NetWorldSync.current):
-			NetWorldSync.current.queue_free()
+	_recovering = true
+	_recover_tries += 1
+	room_id = ""
+	_copy.disabled = true
+	if _share:
+		_share.disabled = true
+	if _recover_tries > MAX_RECOVER:
+		_recover_in = -1.0
+		_info.text = "%s — chưa kết nối lại được." % reason
+		_retry_box.visible = true
+		_say("Chưa kết nối lại được phòng — bấm \"Kết nối lại\" hoặc \"Về thành\".")
 		return
+	_switch_to_own_room()
+	_recover_in = RECOVER_DELAY
+	_info.text = "%s — đang kết nối lại (lần %d/%d)…" % [reason, _recover_tries, MAX_RECOVER]
+	if _recover_tries == 1:
+		_say("%s Đang tự kết nối lại…" % reason)
 
-	# Chuyển sang chế độ offline/cục bộ thay vì đá người chơi về Character Hub
-	_title.text = "Luyện công (Ngoại tuyến)"
-	_info.text = "Không có kết nối phòng chung — Đang chơi chế độ ngoại tuyến."
-	_copy.visible = false
-	_say("Chuyển sang chế độ ngoại tuyến.")
-	_leaving = false
-	VltkWorld.net_monsters = false
+## Phòng cũ đã mất: phòng train thường đổi lệnh "vào phòng #ID" thành "mở phòng mới" trên cùng map (mình làm chủ, không mật khẩu).
+## Tổng Đà / Boss giữ nguyên lệnh (server tự gom người cùng bang / cùng boss vào lại).
+func _switch_to_own_room() -> void:
+	var action: Dictionary = field.get("action", {})
+	if str(action.get("op", "")) != "join":
+		return
+	action["op"] = "create"
+	action["is_host"] = true
+	action["room"] = ""
+	action["password"] = ""
+	if int(action.get("stars", 0)) <= 0:
+		action["stars"] = int((GameManager.field_map.get("hell", {}) as Dictionary).get("stars", 0))
+	field["action"] = action
+	_title.text = "Đang mở phòng…"
+
+func _attempt_recover() -> void:
+	if NetClient.is_in_world():
+		_send_action()
+	elif NetWorldSync.current != null and is_instance_valid(NetWorldSync.current):
+		NetWorldSync.current.reconnect_now()   ## nối xong -> connected_to_world -> _send_action()
+	## Không có hồi âm "room": phòng đóng / bị từ chối lại thì gọi _recover lần nữa; rớt mạng thì NetWorldSync tự thử tiếp.
+
+func _end_recover() -> void:
+	_recovering = false
+	_recover_tries = 0
+	_recover_in = -1.0
+	if _retry_box:
+		_retry_box.visible = false
+
+func _process(delta: float) -> void:
+	if _recover_in > 0.0:
+		_recover_in -= delta
+		if _recover_in <= 0.0:
+			_recover_in = -1.0
+			_attempt_recover()
+
+func _on_retry_pressed() -> void:
+	_recover_tries = 0
+	_retry_box.visible = false
+	_recover("Đang thử lại")
+
+func _on_home_pressed() -> void:
+	if _leaving:
+		return
+	_leaving = true
+	_recover_in = -1.0
+	_record_exit_once()
 	NetClient.disconnect_from_server()
-	if NetWorldSync.current != null and is_instance_valid(NetWorldSync.current):
-		NetWorldSync.current.queue_free()
-	if VltkWorld.current != null:
-		VltkWorld.current.ensure_monsters_spawned()
-		var p := get_tree().get_first_node_in_group("player")
-		if p and is_instance_valid(p) and VltkWorld.current.has_method("_default_center"):
-			var center: Vector2 = VltkWorld.current._default_center()
-			if center != Vector2.ZERO:
-				p.global_position = center - Vector2(0, RemotePlayer.FEET_OFFSET)
-				if p.has_method("reset_has_moved"):
-					p.reset_has_moved()
-	return
+	get_tree().paused = false
+	var transition: Node = get_tree().root.get_node_or_null("SceneTransition")
+	if transition != null and transition.has_method("change_scene"):
+		transition.change_scene(HUB_SCENE, "Về Thành")
+	else:
+		get_tree().change_scene_to_file(HUB_SCENE)
 
 ## Báo lý do, chờ LEAVE_DELAY giây rồi ngắt mạng và về Character Hub.
 func _back_to_hub(message: String) -> void:
@@ -287,3 +343,14 @@ func _build_hud() -> void:
 		_info = GameUi.label("", SocialUi.TEXT, 12)
 		_info.mouse_filter = Control.MOUSE_FILTER_STOP
 		box.add_child(_info)
+	## Hết lượt tự kết nối lại: cho người chơi tự chọn thử lại hay về thành (ẩn khi đang chơi bình thường).
+	_retry_box = HBoxContainer.new()
+	_retry_box.add_theme_constant_override("separation", 8)
+	_retry_box.visible = false
+	box.add_child(_retry_box)
+	var retry := SocialUi.small_button("Kết nối lại")
+	retry.pressed.connect(_on_retry_pressed)
+	_retry_box.add_child(retry)
+	var home := SocialUi.small_button("Về thành")
+	home.pressed.connect(_on_home_pressed)
+	_retry_box.add_child(home)

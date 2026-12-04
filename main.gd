@@ -1945,7 +1945,7 @@ func set_pk_mode(target_mode: int) -> void:
 		player.pk_mode = _pk_mode
 		if player.has_method("set_camp"):
 			var base_camp: int = lp.get_current_camp() if lp else Camp.Type.BEGIN
-			var target_camp: int = Camp.Type.FREE if _pk_mode == 2 else (Camp.Type.TONGWAR if _pk_mode == 3 else base_camp)
+			var target_camp: int = Camp.Type.TONGWAR if _pk_mode == 3 else base_camp   ## Đồ Sát giữ nguyên phe / màu tên
 			player.set_camp(target_camp)
 
 	# Đồng bộ cờ mạng ngay lập tức sang server và các client khác
@@ -1961,16 +1961,16 @@ func set_pk_mode(target_mode: int) -> void:
 			if rp.has_method("update_pk_relation"):
 				rp.update_pk_relation()
 			else:
-				if _pk_mode == 2:  ## Đồ sát: đánh mọi người ngoài tân thủ
-					rp.set_pk_enemy(rp.camp != Camp.Type.BEGIN)
-				elif _pk_mode == 1:  ## Chiến đấu phe: đánh người khác phe cũng bật chiến đấu
+				if _pk_mode == 2:  ## Đồ sát: đánh người khác màu phe (ngoài tân thủ)
+					rp.set_pk_enemy(rp.camp != Camp.Type.BEGIN and rp.camp != my_camp)
+				elif _pk_mode == 1:  ## Chiến đấu phe: đánh người khác phe cũng bật chiến đấu / đang đồ sát
 					var rp_in_war: bool = (rp.flags & NetProto.FLAG_PK_WAR) != 0
 					var rp_in_murder: bool = (rp.flags & NetProto.FLAG_PK) != 0
-					rp.set_pk_enemy(rp_in_murder or (rp_in_war and rp.camp != my_camp and rp.camp != Camp.Type.BEGIN))
+					rp.set_pk_enemy((rp_in_murder or rp_in_war) and rp.camp != my_camp and rp.camp != Camp.Type.BEGIN)
 				elif _pk_mode == 3:  ## Bang chiến
 					rp.set_pk_enemy(rp.camp == Camp.Type.TONGWAR)
 				else:  ## Luyện công (bình thường): chỉ tự vệ khi bị đồ sát
-					rp.set_pk_enemy((rp.flags & NetProto.FLAG_PK) != 0)
+					rp.set_pk_enemy((rp.flags & NetProto.FLAG_PK) != 0 and rp.camp != my_camp)
 
 	_refresh_pk_ui()
 

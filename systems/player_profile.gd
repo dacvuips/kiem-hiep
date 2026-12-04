@@ -1352,6 +1352,10 @@ static func from_dict(data: Dictionary) -> PlayerProfile:
 	profile.camp = int(data.get("camp", -1))
 	if profile.camp == Camp.Type.BEGIN and profile.has_sect():
 		profile.camp = -1
+	## Đồ Sát không đổi phe: bản cũ lỡ ghi phe "Sát thủ" vào hồ sơ (S_CAMP của chính mình) -> tên đỏ mãi.
+	## Nạp lại thì về phe theo môn phái / bang.
+	if profile.camp == Camp.Type.FREE:
+		profile.camp = -1
 	profile.server_seen = int(data.get("server_seen", 0))
 	profile.starter_kit = int(data.get("starter_kit", 0))
 	profile.uy_thac_seen = int(data.get("uy_thac_seen", 0))

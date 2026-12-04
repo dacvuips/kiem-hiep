@@ -71,6 +71,7 @@ func setup(info: Dictionary) -> void:
 	avatar = CharacterAvatar.new()
 	avatar.position = Vector2(0, FEET_OFFSET)
 	add_child(avatar)
+	avatar.action_finished.connect(_on_avatar_action_finished)
 	GameSettings.mark_player_body(avatar)   ## Cài đặt "Tắt ảnh người": ẩn hình, giữ tên + máu
 	aura = CharacterAura.create_aura_node()
 	aura.position = avatar.position + Vector2(0, 1)
@@ -125,6 +126,11 @@ func set_pk_enemy(on: bool) -> void:
 	refresh_name_color()
 	_update_hp_bar_visibility()
 
+## Đang cừu sát với người này (giai đoạn đánh).
+func _in_enmity() -> bool:
+	var s := NetWorldSync.current
+	return s != null and is_instance_valid(s) and int(s.enmity.get("eid", 0)) == eid 		and int(s.enmity.get("state", 0)) == RelationServer.ENMITY_FIGHT
+
 func _update_hp_bar_visibility() -> void:
 	if _hp_bar != null and is_instance_valid(_hp_bar):
 		# Khi ở trạng thái chiến đấu / đánh nhau được (pk_enemy), không được thấy máu đối phương
@@ -157,16 +163,17 @@ func update_pk_relation() -> void:
 			set_pk_enemy(false)
 			return
 
-	if my_pk_mode == 2:  ## Mình đang Đồ sát: đánh mọi người ngoài tân thủ
-		set_pk_enemy(eff_camp != Camp.Type.BEGIN)
+	## Đồ Sát chỉ đánh được người KHÁC màu phe; cùng màu phe không đánh được nhau (cả khi tự vệ).
+	var other_camp := eff_camp != my_camp
+	if my_pk_mode == 2:  ## Mình đang Đồ sát: đánh mọi người khác màu phe (ngoài tân thủ)
+		set_pk_enemy(other_camp)
 	elif my_pk_mode == 1:  ## Mình đang Chiến đấu phe
-		## Kẻ thù là người đang Đồ sát (tự vệ), hoặc người khác phe cũng đang bật Chiến đấu phe (và cả 2 không phải tân thủ)
-		var enemy_in_war := is_war and eff_camp != my_camp and eff_camp != Camp.Type.BEGIN and my_camp != Camp.Type.BEGIN
-		set_pk_enemy(is_murder or enemy_in_war)
+		## Kẻ thù là người khác phe đang Đồ sát (tự vệ), hoặc người khác phe cũng đang bật Chiến đấu phe
+		set_pk_enemy(other_camp and (is_murder or is_war))
 	elif my_pk_mode == 3:  ## Bang chiến
 		set_pk_enemy(eff_camp == Camp.Type.TONGWAR)
-	else:  ## Luyện công (bình thường): chỉ tự vệ khi bị đồ sát
-		set_pk_enemy(is_murder)
+	else:  ## Luyện công (bình thường): chỉ tự vệ khi bị người khác phe đồ sát
+		set_pk_enemy(is_murder and other_camp)
 
 ## Chiêu của mình trúng đối thủ cừu sát: không tự trừ máu ở đây — gói đòn gửi server, máy họ tự tính né / kháng / trừ máu.
 func take_damage_from(attacker_stats: CombatantStats, min_damage: int, max_damage: int,
@@ -182,6 +189,12 @@ func take_damage_from(attacker_stats: CombatantStats, min_damage: int, max_damag
 	if avatar and _action != "attack" and _action != "die":
 		avatar.play("hurt")
 	NetClient.send_pvp_hit(eid, PvpHit.encode(attacker_stats, min_damage, max_damage, damage_type, attacker_element, mods))
+
+## Động tác "hurt" máy mình tự phát khi đánh trúng (không qua server) xong -> về lại động tác server đang báo; không thì
+## kẹt ở frame cuối của "hurt" tới khi server đổi động tác khác.
+func _on_avatar_action_finished(finished: String) -> void:
+	if finished == "hurt" and _action != "hurt" and avatar != null:
+		avatar.play(_action)
 
 func _accumulate_damage(amount: float) -> void:
 	if amount <= 0.0:
@@ -219,6 +232,8 @@ func take_damage(amount: float) -> void:
 ## Chung tổ đội với mình: VLTK gốc (KNpc::SetCurrentCamp / SetTempCurrentCamp) cho cả đội mang PHE HIỆN TẠI của đội trưởng
 ## -> tên đồng đội tô màu phe đội trưởng.
 func get_effective_camp() -> int:
+	if Nation.is_valid_choice(nation):
+		return camp   ## trong trận Tống Kim: phe trận server báo, không lấy phe đội trưởng
 	var cap_camp := team_captain_camp()
 	return cap_camp if cap_camp != NO_TEAM_CAMP else camp
 
@@ -302,8 +317,8 @@ func refresh_name_color() -> void:
 		var m_color: Color = _look.get("modulate", mask_info["modulate"])
 		_label.add_theme_color_override("font_color", m_color)
 	else:
-		var is_pk: bool = (flags & NetProto.FLAG_PK) != 0
-		var col: Color = Color(1.0, 0.2, 0.2) if is_pk else (PK_ENEMY_COLOR if pk_enemy else _camp_color())
+		## Đồ Sát không đổi màu tên: giữ màu phe. Chỉ đối thủ cừu sát mới tím hồng.
+		var col: Color = PK_ENEMY_COLOR if _in_enmity() else _camp_color()
 		_label.add_theme_color_override("font_color", col)
 
 func _refresh_nameplate() -> void:

@@ -68,7 +68,7 @@ func _draw() -> void:
 		var is_debuff: bool = e.get("debuff", false) == true
 		var border := COLOR_BORDER_DEBUFF if is_debuff else COLOR_BORDER_BUFF
 		draw_rect(rect, COLOR_BG, true)
-		var icon: Texture2D = e["icon"]
+		var icon := e["icon"] as Texture2D   ## không phải Texture2D (VD EncodedObjectAsID qua mạng) -> null, vẽ chữ thay
 		if icon:
 			var pad := 2.0
 			draw_texture_rect(icon, Rect2(rect.position + Vector2(pad, pad), rect.size - Vector2(pad * 2.0, pad * 2.0)), false)

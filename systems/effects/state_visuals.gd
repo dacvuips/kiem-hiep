@@ -97,7 +97,7 @@ func _draw_icon(rect: Rect2, st: Dictionary) -> void:
 	var meta: Dictionary = st["meta"]
 	var is_debuff: bool = meta.get("is_debuff", false)
 	var border := COLOR_DEBUFF if is_debuff else COLOR_BUFF
-	var icon: Texture2D = meta.get("icon")
+	var icon := meta.get("icon") as Texture2D   ## không phải Texture2D (VD EncodedObjectAsID qua mạng) -> null, vẽ chữ thay
 	if icon:
 		draw_texture_rect(icon, rect, false)
 	else:

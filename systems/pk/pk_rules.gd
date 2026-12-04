@@ -190,3 +190,64 @@ static func arena_entry(pk: Dictionary) -> Dictionary:
 			"room": pk
 		}
 	return {"id": ARENA_MAP_ID, "name": ARENA_MAP_NAME, "dir": ARENA_DIR, "level": 1, "pk": pk, "arena_center": ARENA_CENTER}
+
+## PKPunish.txt & PKSet.ini (theo trị PK 0..10): tỉ lệ rơi đồ & tiền khi bị người chơi khác PK chết ở map thường.
+##   - PK 0: an toàn (0%).
+##   - PK 1..10: tăng dần xác suất rơi 1 món trong hành trang và % tiền mang theo.
+##   - PK 4..10: bắt đầu có xác suất rơi 1 món trang bị đang mặc (đồ khóa bảo hiểm / lock_drop không bao giờ rơi).
+const PK_DROP_ITEM_P  := [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
+const PK_DROP_EQUIP_P := [0, 0, 0, 0, 5, 10, 15, 20, 30, 40, 50]
+const PK_DROP_MONEY_P := [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50]
+
+## Áp dụng rơi đồ + tiền khi bị PK chết ở map thường. Trả về {"items": Array[ItemInstance], "gold": int}.
+static func apply_pk_death_drops(profile: PlayerProfile, rng: RandomNumberGenerator = null) -> Dictionary:
+	var dropped: Array[ItemInstance] = []
+	var gold_lost := 0
+	if profile == null:
+		return {"items": dropped, "gold": gold_lost}
+	var pk := clampi(profile.pk_value, 0, 10)
+	if pk <= 0:
+		return {"items": dropped, "gold": gold_lost}
+
+	var money_p: int = PK_DROP_MONEY_P[pk]
+	if money_p > 0 and profile.gold > 0:
+		gold_lost = int(floor(float(profile.gold) * float(money_p) / 100.0))
+		if gold_lost > 0:
+			profile.gold -= gold_lost
+
+	var roll_item := rng.randi_range(0, 99) if rng != null else (randi() % 100)
+	if roll_item < PK_DROP_ITEM_P[pk]:
+		var bag_candidates: Array[int] = []
+		for i in profile.inventory.size():
+			var it: ItemInstance = profile.inventory[i]
+			if it != null and it.can_drop():
+				bag_candidates.append(i)
+		if not bag_candidates.is_empty():
+			var pick_pos := rng.randi_range(0, bag_candidates.size() - 1) if rng != null else (randi() % bag_candidates.size())
+			var idx: int = bag_candidates[pick_pos]
+			var it: ItemInstance = profile.inventory[idx]
+			profile.inventory.remove_at(idx)
+			it.room_x = -1
+			it.room_y = -1
+			dropped.append(it)
+
+	var roll_equip := rng.randi_range(0, 99) if rng != null else (randi() % 100)
+	if roll_equip < PK_DROP_EQUIP_P[pk]:
+		var eq_candidates: Array = []
+		for part in profile.equipment.keys():
+			var it: ItemInstance = profile.equipment[part]
+			if it != null and it.can_drop():
+				eq_candidates.append(part)
+		if not eq_candidates.is_empty():
+			var pick_eq := rng.randi_range(0, eq_candidates.size() - 1) if rng != null else (randi() % eq_candidates.size())
+			var part = eq_candidates[pick_eq]
+			var it: ItemInstance = profile.equipment[part]
+			profile.equipment.erase(part)
+			if part == Equipment.Part.HORSE:
+				profile.riding = false
+			profile.equipment_changed.emit()
+			it.room_x = -1
+			it.room_y = -1
+			dropped.append(it)
+
+	return {"items": dropped, "gold": gold_lost}

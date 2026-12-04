@@ -144,13 +144,25 @@ func _enter_tree() -> void:
 func setup_money(value: int) -> void:
 	amount = value
 	_label = "%d lượng" % value
-	_color = Color(1.0, 0.86, 0.25)
+	_color = Color.WHITE
 	z_index = 4
+
+## Màu chữ trên đất: chỉ đồ Hoàng kim vàng, đồ xanh dương, đồ tím; còn lại (tiền, thuốc, đồ trắng, vật phẩm khác) đều màu trắng.
+static func ground_color_for_item(it: ItemInstance) -> Color:
+	if it == null:
+		return Color.WHITE
+	if it.is_gold():
+		return Color(1.0, 0.82, 0.25)
+	if it.is_purple():
+		return Color(0.8, 0.5, 1.0)
+	if not it.is_misc() and not it.magic.is_empty():
+		return Color(0.45, 0.7, 1.0)
+	return Color.WHITE
 
 func setup_item(it: ItemInstance) -> void:
 	item = it
 	_label = it.get_display_name()
-	_color = it.get_quality_color()
+	_color = ground_color_for_item(it)
 	_ground_info = get_item_ground_info(it)
 	_icon = it.get_icon(true)
 	z_index = 4

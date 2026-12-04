@@ -15,8 +15,28 @@ static func _dump(o: Object) -> Dictionary:
 			continue
 		var v: Variant = o.get(p.name)
 		if typeof(v) in [TYPE_INT, TYPE_FLOAT, TYPE_BOOL, TYPE_STRING, TYPE_DICTIONARY, TYPE_VECTOR2I, TYPE_ARRAY]:
-			d[p.name] = v
+			d[p.name] = _plain(v)
 	return d
+
+## Bỏ mọi Object lồng trong Dictionary / Array (VD state_meta.icon là Texture2D): var_to_bytes biến Object thành
+## EncodedObjectAsID, máy nhận gán vào biến kiểu Texture2D (StateIconBar._draw / StateVisuals) -> lỗi script mỗi khung hình.
+static func _plain(v: Variant) -> Variant:
+	if v is Object:
+		return null
+	if v is Dictionary:
+		var out := {}
+		for k in v:
+			var x: Variant = _plain(v[k])
+			if x != null or v[k] == null:
+				out[k] = x
+		return out
+	if v is Array:
+		var arr := []
+		for x in v:
+			if not x is Object:
+				arr.append(_plain(x))
+		return arr
+	return v
 
 ## Chỉ nhận khoá có sẵn trên `o` và đúng kiểu.
 static func _load(o: Object, d: Variant) -> void:
@@ -70,6 +90,22 @@ static func sanitize(d: Dictionary, cap: float) -> void:
 	## Trạng thái (bùa) mang theo đòn: không cho thời gian vô lý.
 	mods["state_seconds"] = clampf(float(mods.get("state_seconds", 0.0)), 0.0, 60.0)
 
+static var _icon_cache: Dictionary = {}
+
+static func _skill_icon(skill_id: String) -> Texture2D:
+	if _icon_cache.has(skill_id):
+		return _icon_cache[skill_id]
+	var icon: Texture2D = null
+	for sect: SectDefinition in SectRegistry.load_all():
+		for s: SkillDefinition in sect.skills:
+			if s.id == skill_id:
+				icon = s.icon
+				break
+		if icon != null:
+			break
+	_icon_cache[skill_id] = icon
+	return icon
+
 ## Máy người bị đánh: áp đòn lên nhân vật của mình.
 static func apply(victim: Node, d: Dictionary, attacker_node: Node) -> void:
 	if victim == null or not victim.has_method("take_damage_from"):
@@ -77,7 +113,12 @@ static func apply(victim: Node, d: Dictionary, attacker_node: Node) -> void:
 	var attacker := CombatantStats.new()
 	_load(attacker, d["as"])
 	var mods := CombatFormulas.HitModifiers.new()
-	_load(mods, d["mods"])
+	_load(mods, _plain(d["mods"]))
 	mods.attacker_node = attacker_node
+	## Icon trạng thái không đi qua mạng: lấy lại trên máy mình theo skill gây trạng thái (state_source_id = id skill).
+	if mods.state_source_id != "" and not mods.state_meta.is_empty():
+		var icon := _skill_icon(mods.state_source_id)
+		if icon != null:
+			mods.state_meta["icon"] = icon
 	victim.take_damage_from(attacker, int(d["min"]), int(d["max"]), int(d["type"]) as CombatFormulas.DamageType,
 		int(d["el"]) as ElementTypes.ElementType, mods)

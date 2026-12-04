@@ -156,6 +156,10 @@ func _exit_tree() -> void:
 	for mk in _markers:
 		if is_instance_valid(mk):
 			mk.queue_free()
+	## Rời trận: trả phe / màu tên về phe trong hồ sơ (phe trận chỉ đè tạm, không ghi hồ sơ).
+	var player := get_tree().get_first_node_in_group("player") if is_inside_tree() else null
+	if player and is_instance_valid(player) and player.has_method("set_battle_camp"):
+		player.set_battle_camp(-1, Nation.Type.NONE)
 
 # ---------------------------------------------------------------- gói từ server
 

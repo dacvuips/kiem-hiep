@@ -59,7 +59,6 @@ func _ready() -> void:
 	var dim: ColorRect = %Dim
 	dim.color = GameUi.DIM
 	dim.visible = _modal
-	(%Message as Label).add_theme_color_override("font_color", GameUi.WARN)
 	dim.gui_input.connect(func(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 			queue_free())
@@ -709,20 +708,8 @@ func _on_test_mantle_pressed() -> void:
 	_show_message("Đã thêm %d Phi Phong vào hành trang!" % added)
 	_commit()
 
-func _show_message(text: String, is_error: bool = false) -> void:
-	var msg := %Message as Label
-	if msg:
-		msg.text = text
-		if not is_error:
-			var lower := text.to_lower()
-			for kw in ["cảnh giới", "không thể", "thất bại", "chưa đủ", "không đủ", "đã đầy", "chưa mở", "không chính xác", "đã tối đa", "lỗi"]:
-				if kw in lower:
-					is_error = true
-					break
-		if is_error:
-			msg.add_theme_color_override("font_color", Color(1.0, 0.38, 0.38))
-		else:
-			msg.add_theme_color_override("font_color", Color(1, 0.75, 0.35, 1))
+func _show_message(_text: String, _is_error: bool = false) -> void:
+	pass
 
 func _commit() -> void:
 	SaveManager.save_profile(_profile)

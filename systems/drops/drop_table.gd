@@ -36,7 +36,7 @@ const KIND_ITEM := [
 ## Số dòng magic của đồ do BOSS XANH rớt theo cấp bảng 0x..10x: [min, max] (nNumLine trong khối "boss xanh" của droprate<N>x.lua; 1x = 0 dòng).
 const BOSS_LINES := [[1, 2], [0, 0], [2, 3], [2, 3], [2, 3], [2, 4], [2, 4], [2, 5], [2, 5], [3, 6], [3, 6]]
 const BOSS_DROPS := 5                 ## dropnum: boss xanh rớt 5 lần
-const BLUE_BOSS_CHANCE := 0.005       ## 0,5% mỗi lần quái sinh / sinh lại (gốc: RANDOM(150) < 2, chú thích "xác suất 2%" — giảm theo yêu cầu)
+const BLUE_BOSS_CHANCE := 0.001       ## 0,1% mỗi lần quái sinh / sinh lại (gốc: RANDOM(150) < 2, chú thích "xác suất 2%" — giảm theo yêu cầu)
 const BLUE_ITEM_ONE_IN := 30
 ## Mốc may mắn (tổng lucky_v trên đồ đang mặc + bùa/thuốc):
 ##   - Từ 11% trở lên: đồ rớt ra toàn là đồ xanh (tối thiểu 1 dòng magic).

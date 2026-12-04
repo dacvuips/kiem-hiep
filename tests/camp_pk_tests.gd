@@ -89,6 +89,21 @@ func _ready() -> void:
 	check("Chỗ PK > 0 chữ màu đỏ cảnh báo ác danh", pk_label.get_theme_color("font_color") == Color(0.95, 0.25, 0.2))
 	hub.queue_free()
 
+	# 8b. Test Giao diện ô PK trên CharacterStatusScreen
+	test_p.pk_value = 0
+	var status_holder := Control.new()
+	add_child(status_holder)
+	var status_screen := CharacterStatusScreen.attach(status_holder, test_p)
+	check("CharacterStatusScreen có node %PkValueLabel", status_screen.has_node("%PkValueLabel"))
+	var status_pk_label: Label = status_screen.get_node("%PkValueLabel")
+	check("CharacterStatusScreen PK mặc định là 0", status_pk_label.text == "0", status_pk_label.text)
+	check("CharacterStatusScreen PK = 0 chữ màu vàng", status_pk_label.get_theme_color("font_color") == Color(0.98, 0.78, 0.12), status_pk_label.get_theme_color("font_color"))
+	test_p.pk_value = 3
+	status_screen.refresh()
+	check("CharacterStatusScreen PK hiển thị 3 khi pk_value = 3", status_pk_label.text == "3", status_pk_label.text)
+	check("CharacterStatusScreen PK > 0 chữ màu đỏ", status_pk_label.get_theme_color("font_color") == Color(0.95, 0.25, 0.2))
+	status_holder.queue_free()
+
 	# 9. Test Quy tắc Đồ Sát tăng điểm PK:
 	# - Nếu thủ phạm ĐANG Ở TRẠNG THÁI ĐỒ SÁT (pk_mode == 2): +1 điểm PK
 	test_p.pk_value = 0
