@@ -1106,6 +1106,21 @@ func is_blocked(world_pos: Vector2) -> bool:
 	return grid.is_in_boundsv(c) and grid.is_point_solid(c)
 
 
+## Vị trí server gửi xuống (S_CORRECT / dịch chuyển) có nằm ở chỗ chắc chắn KHÔNG đứng được không. Khác is_blocked: map nạp
+## theo chunk thì vùng chưa nạp (xa nhân vật — VD hậu doanh Tống Kim, cách điểm xuất phát vài nghìn px) là "chưa biết", không
+## phải "bị chặn": chỉ coi là sai khi vùng đó không thuộc map, hoặc đã nạp và ô bị chặn.
+func is_invalid_target(world_pos: Vector2) -> bool:
+	var c := world_to_cell(world_pos)
+	if chunk_mode:
+		var rx := floori(c.x / 16.0)
+		var ry := floori(c.y / 32.0)
+		if _obs.has("%d,%d" % [rx, ry]):
+			return is_blocked(world_pos)
+		var ch := chunk_of(rx, ry)
+		return not _chunk_have.has("%d,%d" % [ch.x, ch.y])
+	return grid == null or not grid.is_in_boundsv(c) or grid.is_point_solid(c)
+
+
 ## Ô nhảy qua được (sông suối / hào nước / tường thấp: kind 3/4 hoặc không bị chặn).
 func is_jumpable(world_pos: Vector2) -> bool:
 	var c := world_to_cell(world_pos)

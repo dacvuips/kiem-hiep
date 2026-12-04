@@ -366,6 +366,9 @@ func _teleport(feet: Vector2) -> void:
 	if player == null or not is_instance_valid(player):
 		return
 	if not VltkWorld.net_monsters:
+	if m.has_method("is_invalid_target"):
+		## Map nạp theo chunk: vùng xa chưa nạp KHÔNG phải ô chặn (trước đây nuốt mất lệnh đưa về hậu doanh Tống Kim).
+		return m.is_invalid_target(feet)
 		return
 	if _is_invalid_position(feet):
 		return

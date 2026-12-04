@@ -126,6 +126,8 @@ if [ "$BATTLE" = 1 ]; then
 	fi
 	start_server battle GAME_TEST_MODE=1 GAME_BATTLE=1 GAME_MAP_DIR=res://world/maps/map_378 GAME_ENET_PORT=7947 GAME_WS_PORT=7948 \
 		GAME_BATTLE_SIGNUP=50 GAME_BATTLE_FIGHT=110 GAME_BATTLE_MIN_LEVEL=1 GAME_BATTLE_MARSHAL_LIFE=100000
+	## Client thật (Main + BattleClient): chọn phe xong phải đứng trong doanh trại phe mình, không ở giữa map. Chạy TRƯỚC battle_tests (còn báo danh).
+	run_suite "battle_spawn_test (client thật)" battle_spawn_test.tscn GAME_ENET_PORT=7947
 	run_suite "battle_tests" battle_tests.tscn GAME_ENET_PORT=7947 BATTLE_API=http://127.0.0.1:8080
 	## Tắt bản thử TRƯỚC khi bật lại bản Docker (bản thử còn chạy thì vẫn giữ chỗ chiến trường của máy chủ).
 	stop_test_servers
