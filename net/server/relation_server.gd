@@ -256,8 +256,10 @@ func on_pvp_hit(c, eid: int, bytes: PackedByteArray) -> void:
 	var pk_hit: bool = t != null and (c_murder or t_murder or war_hit)
 	if not (_fighting(c, t) or battle_hit or arena_hit or pk_hit or field_boss_hit or pubg_hit) or (c.entity.flags & NetProto.FLAG_DEAD) != 0 or (t.entity.flags & NetProto.FLAG_DEAD) != 0:
 		return
-	## Tân thủ (Camp.Type.BEGIN) được bảo vệ tuyệt đối theo luật VLTK gốc (KNpcSet::GetRelation)
-	if not pubg_hit and (c.profile.get_current_camp() == Camp.Type.BEGIN or t.profile.get_current_camp() == Camp.Type.BEGIN):
+	## Tân thủ (Camp.Type.BEGIN) được bảo vệ tuyệt đối theo luật VLTK gốc (KNpcSet::GetRelation). Trong chiến trường Tống Kim
+	## KHÔNG áp dụng: gốc sf_join SetCurCamp đổi phe hiện tại sang phe trận (Tống / Kim) nên người chưa vào phái cũng thành
+	## Chính / Tà phái trong trận, đánh và bị đánh như mọi người (battle_hit đã bảo đảm 2 phe khác nhau, đang khai chiến).
+	if not pubg_hit and not battle_hit and (c.profile.get_current_camp() == Camp.Type.BEGIN or t.profile.get_current_camp() == Camp.Type.BEGIN):
 		return
 	## Cùng tổ đội không gây sát thương lên nhau
 	if not pubg_hit and c.team != null and t.team != null and c.team == t.team:

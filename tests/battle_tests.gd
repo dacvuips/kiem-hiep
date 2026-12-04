@@ -230,8 +230,11 @@ func run() -> void:
 	for k in 200:
 		s[0].move_to(s[0].feet + Vector2(34, 0))
 		await sleep(0.08)
-		if s[0].corrections > before or not camp_rect("song").grow(-20).has_point(s[0].feet):
+		## Đi tới khi server kéo lại, hoặc đã ra hẳn ngoài trại mà không bị kéo (= hỏng). Trước đây dừng cách mép 20px — khu trại
+		## bốc thăm trúng khu có hậu doanh sát mép thì bot chưa kịp bước ra đã dừng, test hỏng ngẫu nhiên.
+		if s[0].corrections > before or not camp_rect("song").has_point(s[0].feet):
 			break
+	await wait_until(func() -> bool: return s[0].corrections > before, 1.5)   ## gói kéo lại tới sau bước vừa ra khỏi trại
 	check("đi trong trại được", inside_ok)
 	check("chưa khai chiến: ra khỏi trại bị kéo lại", s[0].corrections > before and camp_rect("song").has_point(s[0].feet), s[0].feet)
 
