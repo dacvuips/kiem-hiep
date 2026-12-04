@@ -53,10 +53,19 @@ func save_character(character_id: int, version: int, data: Dictionary, grant_ids
 		{"version": version, "data": data, "grant_ids": grant_ids})
 
 ## Chiến trường Tống Kim: báo trạng thái trận (số người, điểm, giai đoạn, địa chỉ) — game đọc qua GET /v1/battle.
+## Máy chủ đã có chiến trường khác đang chạy (409 battle_taken — mỗi máy chủ chỉ 1 chiến trường) thì báo lỗi 1 lần mỗi khi lỗi đổi,
+## không lặp mỗi vài giây.
+var _battle_err := ""
+
 func report_battle(state: Dictionary) -> void:
 	var r: Dictionary = await _call(HTTPClient.METHOD_POST, "/internal/game/battle", state)
-	if not r.ok:
-		push_warning("Báo trạng thái chiến trường lỗi: %s" % r.get("message", ""))
+	var err := "" if r.ok else str(r.get("message", ""))
+	if err != _battle_err:
+		_battle_err = err
+		if err != "":
+			push_error("Báo trạng thái chiến trường lỗi: %s — người chơi KHÔNG được đưa vào chiến trường này" % err)
+		else:
+			print("Chiến trường đã nhận chỗ trên server tài khoản — người chơi vào trận này")
 
 ## Đấu trường PK: báo danh sách phòng + địa chỉ server đấu trường — popup PK đọc qua GET /v1/arena.
 func report_arena(state: Dictionary) -> void:

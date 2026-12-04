@@ -208,6 +208,11 @@ var _m_at := 0.0
 var _last_status_poll := 0.0
 ## Chế độ kiểm thử (GAME_TEST_MODE=1): mỗi quái chết luôn rớt thêm 1 túi tiền để bài test chắc chắn có đồ rơi. TẮT khi chạy thật.
 var test_mode := false
+## Server THỬ (GAME_TEST_MODE=1) không ai kết nối quá chừng này giây thì tự tắt (GAME_TEST_IDLE_EXIT, 0 = không tự tắt) — tránh
+## bản thử quên tắt chạy ngầm mãi: battle server thử còn giữ chỗ chiến trường của máy chủ (server tài khoản chỉ nhận 1 chiến
+## trường / máy chủ) -> người chơi bị đưa vào bản thử thay vì bản Docker / VPS.
+var test_idle_exit := 0.0
+var _idle_for := 0.0
 ## CHỈ KHI PHÁT TRIỂN (GAME_DEV_TRUST_CLIENT=1): nhận nguyên hồ sơ game gửi (cấp / đồ / tiền từ nút TEST) — xem ProfileGuard.merge.
 var dev_trust_client := true
 ## Dấu phiên bản gói (res://build_info.json do server/dev.sh ghi lúc build): {commit, dirty, built_at} — {} khi chạy thẳng từ mã nguồn.
@@ -249,6 +254,7 @@ func _ready() -> void:
 	test_mode = _env("GAME_TEST_MODE", "0") == "1"
 	if test_mode:
 		push_warning("GAME_TEST_MODE=1: mỗi quái chết rớt thêm tiền (chỉ dùng khi kiểm thử)")
+		test_idle_exit = float(_env("GAME_TEST_IDLE_EXIT", "600"))
 	dev_trust_client = _env("GAME_DEV_TRUST_CLIENT", "0") == "1"   ## mặc định TẮT: thiếu biến = máy thật, mọi dữ liệu phải qua ProfileGuard
 	if dev_trust_client:
 		push_warning("GAME_DEV_TRUST_CLIENT=1: nhận nguyên hồ sơ game gửi (chỉ dùng khi phát triển, KHÔNG bật trên máy chủ thật)")
@@ -337,6 +343,12 @@ func _env(k: String, def: String) -> String:
 
 func _process(delta: float) -> void:
 	_now += delta
+	if test_idle_exit > 0.0:
+		_idle_for = _idle_for + delta if _conns.is_empty() else 0.0
+		if _idle_for >= test_idle_exit:
+			print("Server thử không ai kết nối %d giây — tự tắt (GAME_TEST_IDLE_EXIT)" % int(test_idle_exit))
+			get_tree().quit(0)
+			test_idle_exit = 0.0
 	for p: MultiplayerPeer in [_enet, _ws]:
 		p.poll()
 		while p.get_available_packet_count() > 0:

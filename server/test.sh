@@ -120,11 +120,15 @@ if [ "$BATTLE" = 1 ]; then
 	if [ -n "$docker_battle" ]; then
 		echo "  (tạm dừng chiến trường Docker trong lúc thử, xong bật lại)"
 		(cd "$SERVER_REPO" && docker compose stop battle) >/dev/null 2>&1
-		sleep 2   ## bản thử báo trạng thái mỗi vài giây, ghi đè trạng thái cũ của bản Docker
+		## Server tài khoản chỉ nhận 1 chiến trường / máy chủ: bản Docker vừa tắt còn "giữ chỗ" tới khi trạng thái cũ hết hạn
+		## (battleStaleAfter 15 giây, account/battle.go) — chờ hết rồi bản thử mới nhận được chỗ.
+		sleep 17
 	fi
 	start_server battle GAME_TEST_MODE=1 GAME_BATTLE=1 GAME_MAP_DIR=res://world/maps/map_378 GAME_ENET_PORT=7947 GAME_WS_PORT=7948 \
 		GAME_BATTLE_SIGNUP=50 GAME_BATTLE_FIGHT=110 GAME_BATTLE_MIN_LEVEL=1 GAME_BATTLE_MARSHAL_LIFE=100000
 	run_suite "battle_tests" battle_tests.tscn GAME_ENET_PORT=7947 BATTLE_API=http://127.0.0.1:8080
+	## Tắt bản thử TRƯỚC khi bật lại bản Docker (bản thử còn chạy thì vẫn giữ chỗ chiến trường của máy chủ).
+	stop_test_servers
 	if [ -n "$docker_battle" ]; then (cd "$SERVER_REPO" && docker compose start battle) >/dev/null 2>&1; fi
 fi
 for f in "$logs"/*.log; do
