@@ -214,8 +214,8 @@ func _show_lobby() -> void:
 	_mode_filter_btn = OptionButton.new()
 	_mode_filter_btn.focus_mode = Control.FOCUS_NONE
 	_mode_filter_btn.custom_minimum_size = Vector2(145, 36)
-	var modes := [MODE_ALL, PkRules.Mode.DAI_HOI, PkRules.Mode.LIEN_DAU, PkRules.Mode.THACH_DAU, PkRules.Mode.LON_XON, PkRules.Mode.TONG_KIM_LOL, PkRules.Mode.VAN_TIEU]
-	var mode_titles := [tr("Tất cả chế độ"), tr("Đại Hội Võ Lâm"), tr("Võ Lâm Liên Đấu"), tr("Thách Đấu"), tr("Lộn Xộn"), tr("Tống Kim LOL"), tr("Vận Tiêu (Long Môn Tiêu Cục)")]
+	var modes := [MODE_ALL, PkRules.Mode.DAI_HOI, PkRules.Mode.LIEN_DAU, PkRules.Mode.THACH_DAU, PkRules.Mode.LON_XON, PkRules.Mode.VAN_TIEU]
+	var mode_titles := [tr("Tất cả chế độ"), tr("Đại Hội Võ Lâm"), tr("Võ Lâm Liên Đấu"), tr("Thách Đấu"), tr("Lộn Xộn"), tr("Vận Tiêu (Long Môn Tiêu Cục)")]
 	var selected_m_idx := 0
 	for i in modes.size():
 		_mode_filter_btn.add_item(mode_titles[i], i)
@@ -730,7 +730,7 @@ func _show_mode_select_dialog(title: String, on_chosen: Callable) -> void:
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	dlg.body.add_child(grid)
 
-	var modes := [PkRules.Mode.DAI_HOI, PkRules.Mode.LIEN_DAU, PkRules.Mode.THACH_DAU, PkRules.Mode.LON_XON, PkRules.Mode.TONG_KIM_LOL, PkRules.Mode.VAN_TIEU]
+	var modes := [PkRules.Mode.DAI_HOI, PkRules.Mode.LIEN_DAU, PkRules.Mode.THACH_DAU, PkRules.Mode.LON_XON, PkRules.Mode.VAN_TIEU]
 	for m in modes:
 		var btn := GameUi.button(PkRules.MODE_NAMES[m])
 		btn.custom_minimum_size = Vector2(190, 40)

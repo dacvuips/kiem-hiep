@@ -296,7 +296,6 @@ func _build_ai() -> void:
 	if not GameModeManager.is_offline():
 		_ai_cards["time_challenge"] = _build_time_challenge(list)
 		_ai_cards["ferry"] = _build_phong_lang_do(list)
-		_ai_cards["tong_kim_lol"] = _build_tong_kim_lol(list)
 		_ai_cards["battle"] = _build_battle(list)
 
 func _get_hub() -> Node:
@@ -1042,37 +1041,6 @@ func _sweep_phong_lang_do() -> void:
 				select_tab_name("Ải")
 	)
 
-# ---------------------------------------------------------------- tab Ải (Tống Kim LOL)
-
-func _build_tong_kim_lol(parent: Control) -> Control:
-	var card := GameUi.panel(GameUi.PANEL)
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	parent.add_child(card)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	card.add_child(row)
-	row.add_child(_minimap_frame({"dir": TongKimLolRules.MAP_DIR}))
-	var info := VBoxContainer.new()
-	info.add_theme_constant_override("separation", 6)
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(info)
-	info.add_child(SocialUi.label(tr("Ải Tống Kim LOL (MOBA 1v1 - 5v5)"), SocialUi.TITLE, 18))
-	var desc := SocialUi.label(tr("Chiến trường MOBA bảo vệ Tướng Soái, công phá cổng thành, diệt 3 đường lính và Boss Hoàng Kim. Tặng 100 điểm tiềm năng, mở full skill phái, thăng cấp 1-15 trong trận và thưởng x10 EXP thực tế!"), SocialUi.MUTED, 13)
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.add_child(desc)
-
-	var enter_btn := SocialUi.stone_button(tr("Vào Sảnh Chờ Tống Kim LOL"), Vector2(230, 40))
-	enter_btn.pressed.connect(func() -> void:
-		var hub := _get_hub()
-		if hub:
-			close_requested.emit()
-			var win := PkWindow.open(hub, _profile, _on_play)
-			if win:
-				win._select_mode(PkRules.Mode.TONG_KIM_LOL)
-	)
-	info.add_child(enter_btn)
-	return card
-
 # ---------------------------------------------------------------- tab Ải (Chiến Trường Tống Kim)
 
 func _build_battle(parent: Control) -> Control:
@@ -1108,17 +1076,8 @@ func _build_battle(parent: Control) -> Control:
 		buttons.add_child(b)
 		_battle_buttons[side] = b
 
-	var skirmish_btn := SocialUi.stone_button(tr("⚔️ Đấu Tập (Bot AI)"), Vector2(170, 40))
-	skirmish_btn.tooltip_text = tr("Vào ngay chiến trường Tống Kim MOBA đánh với Bot AI tự động mọi lúc mọi nơi")
-	skirmish_btn.pressed.connect(func() -> void:
-		var hub := _get_hub()
-		if hub:
-			close_requested.emit()
-			var win := PkWindow.open(hub, _profile, _on_play)
-			if win:
-				win._select_mode(PkRules.Mode.TONG_KIM_LOL)
-	)
-	buttons.add_child(skirmish_btn)
+	## Tống Kim truyền thống: CHỈ 1 trận chung toàn máy chủ (battle server) — không có nút vào phòng bot / Tống Kim LOL
+	## (phòng đó chạy riêng trên từng máy nên 2 người vào không gặp nhau).
 	if _battle_timer == null:
 		_battle_timer = Timer.new()
 		_battle_timer.wait_time = 1.0
@@ -1217,7 +1176,7 @@ func _render_battle() -> void:
 		_battle_status.text = "Chiến trường chỉ có khi chơi trên máy chủ (đăng nhập tài khoản)."
 		_battle_sides.text = ""
 	elif not open:
-		_battle_status.text = "Chiến trường máy chủ chưa mở trận. Bạn có thể bấm [⚔️ Đấu Tập (Bot AI)] để tham chiến ngay với Bot AI!"
+		_battle_status.text = "Chiến trường máy chủ chưa mở trận, xin chờ trong giây lát."
 		_battle_sides.text = ""
 	else:
 		var left := int(_battle.get("phase_left", 0))
