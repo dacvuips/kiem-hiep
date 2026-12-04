@@ -188,11 +188,15 @@ func _monster_eid(b: BotClient, tpl: int) -> int:
 func run() -> void:
 	var s: Array[BotClient] = []
 	var token := ""
+	var toks: Array[String] = []
 	for i in 6:
 		var r := await make_bot("s%d" % i)
 		s.append(r[0])
 		token = r[1]
-	var j: BotClient = (await make_bot("j"))[0]
+		toks.append(r[1])
+	var jr0 := await make_bot("j")
+	var j: BotClient = jr0[0]
+	var j_token: String = jr0[1]
 	check("bot vào battle server", s.all(func(b: BotClient) -> bool: return b.in_world) and j.in_world, j.error_message)
 
 	var st := await http("GET", "/v1/battle?server_id=1", {}, token)
@@ -214,7 +218,7 @@ func run() -> void:
 	var ok6 := await join(s[5], "song")
 	check("hết 10 giây, Kim đã có người -> Tống thứ 6 vào được", ok6.get("op") == "joined", ok6)
 	var switch := await join(s[0], "jin")
-	check("đã báo danh Tống thì không đổi sang Kim", switch.get("op") == "reject" and str(switch.get("message", "")).contains("đổi phe"), switch)
+	check("đã báo danh Tống thì bấm Kim vẫn vào lại phe Tống (không đổi phe)", switch.get("op") == "joined" and switch.get("side") == "song", switch)
 
 	## Lúc báo danh: ra khỏi doanh trại bị kéo lại.
 	var before := s[0].corrections
@@ -314,6 +318,30 @@ func run() -> void:
 		var refused := j.notices.size() > n0 and str(j.notices[-1]).contains("rời khỏi hậu doanh")
 		check("mới hồi sinh: cổng hậu doanh chưa cho ra (%d giây)" % int(BattleServer.REVIVE_PROTECT), refused and _near_home(j, "jin", 1500.0), [j.feet, j.notices.slice(n0)])
 
+		## THOÁT RA RỒI VÀO LẠI giữa trận: tiếp tục đúng phiên cũ (phe, điểm, số mạng hạ / chết giữ nguyên). Dùng người Kim (đã có
+		## điểm hạ Nguyên Soái + 1 lần chết).
+		var me0: Dictionary = j.battle_state.get("me", {}).duplicate()
+		var cid0 := j._character_id
+		j.close()
+		_bots.erase(j)
+		await sleep(1.5)
+		st = await http("GET", "/v1/battle?server_id=1&character_id=%d" % cid0, {}, j_token)
+		check("đã thoát: /v1/battle vẫn báo phiên của mình (my_side = jin)", st.get("my_side") == "jin" and not st.has("members"), st)
+		var other_st := await http("GET", "/v1/battle?server_id=1&character_id=%d" % cid0, {}, toks[0])
+		check("tài khoản khác hỏi nhân vật không phải của mình: không có my_side", not other_st.has("my_side"), other_st)
+		var back := BotClient.new()
+		back.start(HOST, PORT, j_token, cid0)
+		_bots.append(back)
+		await wait_until(func() -> bool: return back.in_world or back.error_code != "", 8.0)
+		j = back
+		var again := await join(back, "song")   ## cố tình bấm phe kia
+		check("vào lại: về đúng phe cũ (Kim)", again.get("op") == "joined" and again.get("side") == "jin", again)
+		await wait_until(func() -> bool: return not back.battle_state.is_empty(), 3.0)
+		var me1: Dictionary = back.battle_state.get("me", {})
+		check("vào lại: giữ nguyên điểm / mạng hạ / chết", int(me1.get("points", -1)) == int(me0.get("points", -2)) and int(me1.get("kills", -1)) == int(me0.get("kills", -2))
+			and int(me1.get("deaths", -1)) == int(me0.get("deaths", -2)) and int(me1.get("points", 0)) > 0 and int(me1.get("deaths", 0)) >= 1, [me0, me1])
+		check("vào lại: về hậu doanh phe Kim", _near_home(back, "jin", 1500.0), back.feet)
+
 	var ended := await wait_until(func() -> bool: return not last_op(j, "result").is_empty(), 170.0)
 	var res := last_op(j, "result")
 	check("hết giờ: phe hạ Nguyên Soái phe kia thắng (Kim) dù ít điểm hơn", ended and res.get("winner") == "jin", res)
@@ -329,3 +357,10 @@ func run() -> void:
 	check("thưởng phe thua: điểm tích lũy = (600 + điểm trận) x hệ số, không có vật phẩm", int(sr.get("points", -1)) == (BattleServer.LOSE_POINTS * mult + BattleServer.KILL_POINTS) * wk and not sr.has("item"), sr)
 	var saved_pts := await wait_until(func() -> bool: return int(s[0].profile.get("songjin_points", 0)) == int(sr.get("total", -2)), 4.0)
 	check("điểm tích lũy nằm trong nhân vật (S_PROFILE)", saved_pts, [s[0].profile.get("songjin_points"), sr])
+
+	## Trận kết thúc -> mở báo danh trận mới: phiên cũ bị xoá (vào lại là người mới, chọn phe lại từ đầu).
+	var kicked := await wait_until(func() -> bool: return s[0].closed, float(BattleServer.END_PAUSE) + 10.0)
+	check("hết giờ công bố kết quả: mời mọi người ra (mở trận mới)", kicked)
+	await sleep(BattleServer.REPORT_EVERY + 1.0)
+	var new_st := await http("GET", "/v1/battle?server_id=1&character_id=%d" % s[0]._character_id, {}, toks[0])
+	check("trận mới: phiên cũ đã xoá (không còn my_side)", new_st.get("phase") == "signup" and not new_st.has("my_side"), new_st)

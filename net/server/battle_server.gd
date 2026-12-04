@@ -395,8 +395,16 @@ func _join(c, side: String) -> void:
 		return
 	var cid: int = c.character_id
 	var current := side_of(c)
-	if current == side:   ## vào lại phe cũ (rớt mạng): không tính lượt chờ
-		on_join_world(c)
+	## ĐÃ CÓ PHIÊN trong trận này (thoát ra / rớt mạng rồi vào lại): tiếp tục đúng phiên cũ — phe cũ, điểm, số mạng hạ / chết,
+	## chuỗi hạ liên tiếp giữ nguyên; bấm nhầm phe kia cũng vào phe cũ. Không tính lượt chờ / lệch quân / cấp. Phiên chỉ xoá khi
+	## trận kết thúc và mở báo danh trận mới (members.clear() trong _next_phase).
+	if current != "":
+		## Vị trí: lúc kết nối lại on_join_world đã đưa về hậu doanh phe cũ — ở đây không dịch chuyển nữa.
+		_send(c, {"op": "joined", "side": current, "area": area_of[current]})
+		gs.refresh_camp(c)
+		_send(c, _state_for(c))
+		var m: Dictionary = members[cid]
+		gs.notice(c, "Tiếp tục trận: phe %s — %d điểm, hạ %d, chết %d." % [SIDE_NAMES[current], int(m["points"]), int(m["kills"]), int(m["deaths"])])
 		return
 	var now := gs.now()
 	var wait := JOIN_COOLDOWN - (now - float(_last_try.get(cid, -INF)))
@@ -406,9 +414,6 @@ func _join(c, side: String) -> void:
 	_last_try[cid] = now
 	if phase == "ended":
 		_reject(c, "Trận này đã kết thúc, xin chờ trận sau.")
-		return
-	if current != "":
-		_reject(c, "Bạn đã báo danh phe %s trong trận này, không thể đổi phe." % SIDE_NAMES[current])
 		return
 	if c.profile.level < min_level:
 		_reject(c, "Cấp %d trở lên mới được vào chiến trường Tống Kim." % min_level)
@@ -587,4 +592,12 @@ func _report() -> void:
 	gs.account.report_battle({"server_id": gs.account.server_id, "map_id": map_id, "map_name": map_name, "phase": phase,
 		"phase_left": ceili(phase_left), "song": count("song"), "jin": count("jin"), "song_points": points["song"],
 		"jin_points": points["jin"], "balance": BALANCE, "side_cap": SIDE_CAP, "min_level": min_level, "winner": winner,
-		"host": public_host, "port": public_port, "ws_url": public_ws, "open": true})
+		"host": public_host, "port": public_port, "ws_url": public_ws, "open": true, "members": _member_sides()})
+
+## character_id -> phe của mọi người đã báo danh trận này (cả người đang thoát ra) — server tài khoản trả cho đúng nhân vật
+## (my_side ở GET /v1/battle) để màn chọn trận hiện "Vào lại phe X" và bỏ kiểm lệch quân / cấp.
+func _member_sides() -> Dictionary:
+	var out := {}
+	for cid in members:
+		out[str(cid)] = str(members[cid]["side"])
+	return out

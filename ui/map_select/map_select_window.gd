@@ -1161,7 +1161,7 @@ func _fetch_battle() -> void:
 	if not AccountApi.is_logged_in():
 		_battle = {}
 		return
-	var r: Dictionary = await AccountApi.battle(ServerSelectScreen.selected_server_id)
+	var r: Dictionary = await AccountApi.battle(ServerSelectScreen.selected_server_id, SaveManager.online_character_id)
 	if not is_inside_tree():
 		return
 	_battle = r.data if r.ok and r.data is Dictionary else {}
@@ -1188,13 +1188,29 @@ func _render_battle() -> void:
 		_battle_status.text = "%s · còn %02d:%02d · cấp từ %d" % [BATTLE_PHASES.get(str(_battle.get("phase", "")), "?"), minutes, left % 60, min_lvl]
 		_battle_sides.text = "Phe Tống: %d người · %d điểm        Phe Kim: %d người · %d điểm" % [int(_battle.get("song", 0)),
 			int(_battle.get("song_points", 0)), int(_battle.get("jin", 0)), int(_battle.get("jin_points", 0))]
+		if _my_side() != "":
+			_battle_sides.text += "
+Bạn đang có phiên trong trận này (phe %s) — vào lại để đánh tiếp, điểm và số mạng hạ vẫn giữ nguyên." % BattleServer.SIDE_NAMES[_my_side()]
+	var mine := _my_side()
 	for side in _battle_buttons:
 		var b: Button = _battle_buttons[side]
+		if mine != "":   ## đã có phiên: chỉ vào lại được phe cũ, không chờ lượt
+			b.disabled = not open or side != mine
+			b.text = "Vào lại phe %s" % BattleServer.SIDE_NAMES[side] if side == mine else "Vào phe %s" % BattleServer.SIDE_NAMES[side]
+			continue
 		b.disabled = cd > 0.0 or not open
 		b.text = "Chờ %ds" % ceili(cd) if cd > 0.0 else "Vào phe %s" % BattleServer.SIDE_NAMES[side]
 
+## Phe của nhân vật này nếu đã báo danh trận đang diễn ra (thoát ra / rớt mạng) — "" = chưa có phiên.
+func _my_side() -> String:
+	var s := str(_battle.get("my_side", ""))
+	return s if BattleServer.SIDES.has(s) and str(_battle.get("phase", "")) != "ended" else ""
+
 ## Bấm chọn phe: luôn tính lượt chờ BATTLE_COOLDOWN giây. Kiểm tra trước ở đây (lệch quân, cấp, trận kết thúc) — server kiểm tra lại khi vào.
 func _join_battle(side: String) -> void:
+	if _my_side() != "":   ## vào lại phiên cũ: đúng phe cũ, bỏ chờ lượt / kiểm lệch quân / cấp (server cũng vậy)
+		_enter_battle(_my_side())
+		return
 	if _cooldown_left() > 0.0:
 		return
 	_battle_clicked_at = Time.get_ticks_msec()
@@ -1217,12 +1233,15 @@ func _join_battle(side: String) -> void:
 			_battle_msg.text = "Phe %s đang đông hơn phe %s %d người — không thể vào lúc này, hãy chọn phe %s hoặc chờ thêm." % [
 				BattleServer.SIDE_NAMES[side], BattleServer.SIDE_NAMES[other], mine - theirs, BattleServer.SIDE_NAMES[other]]
 		else:
-			var map_id := int(_battle.get("map_id", 378))
-			_play({"id": map_id, "name": BATTLE_NAME, "dir": _battle_dir(map_id), "battle": {"side": side, "server": {
-				"host": str(_battle.get("host", "127.0.0.1")), "port": int(_battle.get("port", 7787)),
-				"ws_url": str(_battle.get("ws_url", "")), "name": BATTLE_NAME}}})
+			_enter_battle(side)
 			return
 	_render_battle()
+
+func _enter_battle(side: String) -> void:
+	var map_id := int(_battle.get("map_id", 378))
+	_play({"id": map_id, "name": BATTLE_NAME, "dir": _battle_dir(map_id), "battle": {"side": side, "server": {
+		"host": str(_battle.get("host", "127.0.0.1")), "port": int(_battle.get("port", 7787)),
+		"ws_url": str(_battle.get("ws_url", "")), "name": BATTLE_NAME}}})
 
 # ---------------------------------------------------------------- tab Thường
 

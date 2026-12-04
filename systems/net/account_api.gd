@@ -197,8 +197,12 @@ func rankings(server_id: int) -> Dictionary:
 
 ## Chiến trường Tống Kim của máy chủ: {open, phase, phase_left, song, jin, song_points, jin_points, balance, side_cap, min_level,
 ## map_id, map_name, host, port, ws_url}. open = false khi battle server không chạy.
-func battle(server_id: int) -> Dictionary:
-	return await _authed(HTTPClient.METHOD_GET, "/v1/battle?server_id=%d" % server_id)
+## character_id > 0: kèm my_side = phe của nhân vật đó nếu đã có phiên trong trận đang diễn ra (thoát ra rồi vào lại).
+func battle(server_id: int, character_id := 0) -> Dictionary:
+	var q := "/v1/battle?server_id=%d" % server_id
+	if character_id > 0:
+		q += "&character_id=%d" % character_id
+	return await _authed(HTTPClient.METHOD_GET, q)
 
 ## Đấu trường PK: danh sách phòng + địa chỉ arena server ({open, host, port, ws_url, rooms: [...]}).
 func arena(server_id: int) -> Dictionary:
