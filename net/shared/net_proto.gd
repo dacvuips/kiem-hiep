@@ -85,6 +85,7 @@ const C_DAMAGE_BATCH := 37
 const DAMAGE_POISON := 2          ## bit1: nhịp rút độc — chồng độc không trần (StatusEffectController.merge_poison) nên server không chặn max_hit
 const DAMAGE_HITS_SHIFT := 2
 const DAMAGE_MAX_HITS := 63
+const C_SONGJIN := 43    ## str json {op: "exp" {points (0 = tất cả)} | "buy" {mid, n} | "gold" {i} | "sword" | "claim"} — Quân Nhu Quan đổi điểm Tống Kim (SongjinExchange) -> S_NOTICE + S_PROFILE
 const C_AUCTION := 42    ## str json {op, req_id, ...} — Đấu Giá (AuctionServer, chỉ từ Hub): list | mine | hint | sell | note | cancel | bid | claim
 const C_RPS := 41        ## str json {op: "invite" {eid} | "answer" {eid, accept} | "pick" {choice 0 Búa/1 Kéo/2 Bao} | "next" | "leave"} — Oẳn tù xì (RpsServer)
 const C_STALL := 13       ## u8 op (SocialServer.STALL_* / TRADE_OPEN / TRADE_CLOSE), rồi: OPEN str title | BROWSE u32 seller | BUY u32 seller, str uid

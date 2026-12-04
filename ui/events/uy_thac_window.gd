@@ -62,6 +62,8 @@ func _build() -> void:
 	_content.add_child(shop[0])
 	var sbox: VBoxContainer = shop[1]
 	for mid in UyThac.ITEMS:
+		if not UyThac.for_sale(mid):
+			continue   ## đan đổi điểm Tống Kim (Quân Nhu Quan)
 		var def: Dictionary = UyThac.ITEMS[mid]
 		var rare := bool(def.get("rare", false))
 		var row := HBoxContainer.new()

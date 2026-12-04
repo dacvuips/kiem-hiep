@@ -29,6 +29,9 @@ var fuyuan: int = 0
 var prestige: int = 0
 ## Điểm tích lũy Tống Kim (PL_BATTLEPOINT gốc): cộng dồn qua mọi trận chiến trường — chỉ battle server cộng (ProfileGuard giữ bản server).
 var songjin_points: int = 0
+## Bộ đếm tuần của Quân Nhu Quan (SongjinExchange): {w, p, pw, pp, ex, cl} — điểm tuần (bảng vô song mãnh tướng), điểm đã đổi EXP,
+## tuần đã nhận thưởng top. Chỉ game server ghi.
+var songjin_week: Dictionary = {}
 ## Điểm xếp hạng Đấu Trường Võ Lâm (PK): thắng +10, thua -2 ở Đại hội võ lâm & Võ lâm Liên đấu.
 var pk_points: int = 0
 ## Ô vật phẩm nhanh: mã vật phẩm (misc_items) gán vào từng ô, "" = trống. Bản thường dùng 4 ô đầu (QuickItemBar); bản web
@@ -1248,6 +1251,7 @@ func to_dict() -> Dictionary:
 		"fuyuan": fuyuan,
 		"prestige": prestige,
 		"songjin_points": songjin_points,
+		"songjin_week": songjin_week.duplicate(),
 		"pk_points": pk_points,
 		"quick_items": quick_items.duplicate(),
 		"world_rank": world_rank,
@@ -1324,6 +1328,9 @@ static func from_dict(data: Dictionary) -> PlayerProfile:
 	profile.fuyuan = int(data.get("fuyuan", 0))
 	profile.prestige = int(data.get("prestige", 0))
 	profile.songjin_points = int(data.get("songjin_points", 0))
+	if data.get("songjin_week") is Dictionary:
+		for k in data["songjin_week"]:
+			profile.songjin_week[str(k)] = int(data["songjin_week"][k])
 	profile.pk_points = maxi(0, int(data.get("pk_points", 0)))
 	var qi: Variant = data.get("quick_items", [])
 	for i in mini(profile.quick_items.size(), (qi as Array).size() if qi is Array else 0):

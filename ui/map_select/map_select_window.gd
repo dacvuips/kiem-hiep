@@ -1075,6 +1075,11 @@ func _build_battle(parent: Control) -> Control:
 		b.pressed.connect(_join_battle.bind(side))
 		buttons.add_child(b)
 		_battle_buttons[side] = b
+	## Quân Nhu Quan ở điểm báo danh: đổi điểm tích lũy Tống Kim (SongjinExchangeWindow) — không cần vào trận.
+	var exchange := SocialUi.stone_button(tr("Đổi thưởng"), Vector2(140, 40))
+	exchange.tooltip_text = tr("Quân Nhu Quan: đổi điểm tích lũy Tống Kim lấy kinh nghiệm, đạo cụ, An Bang Định Quốc, Nhạc Vương Kiếm; bảng vô song mãnh tướng")
+	exchange.pressed.connect(func() -> void: SongjinExchangeWindow.open(self))
+	buttons.add_child(exchange)
 
 	## Tống Kim truyền thống: CHỈ 1 trận chung toàn máy chủ (battle server) — không có nút vào phòng bot / Tống Kim LOL
 	## (phòng đó chạy riêng trên từng máy nên 2 người vào không gặp nhau).
@@ -1182,7 +1187,7 @@ func _render_battle() -> void:
 		var left := int(_battle.get("phase_left", 0))
 		@warning_ignore("integer_division")
 		var minutes := left / 60
-		var min_lvl := int(_battle.get("min_level", 40))
+		var min_lvl := int(_battle.get("min_level", BattleServer.MIN_LEVEL_DEFAULT))
 		if min_lvl <= 0:
 			min_lvl = 40
 		_battle_status.text = "%s · còn %02d:%02d · cấp từ %d" % [BATTLE_PHASES.get(str(_battle.get("phase", "")), "?"), minutes, left % 60, min_lvl]
@@ -1215,7 +1220,7 @@ func _join_battle(side: String) -> void:
 		return
 	_battle_clicked_at = Time.get_ticks_msec()
 	_battle_msg.text = ""
-	var min_lvl := int(_battle.get("min_level", 40))
+	var min_lvl := int(_battle.get("min_level", BattleServer.MIN_LEVEL_DEFAULT))
 	if min_lvl <= 0:
 		min_lvl = 40
 	if not (_battle.get("open", false) == true):

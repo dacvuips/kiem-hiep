@@ -48,6 +48,10 @@ func auction_commit(body: Dictionary) -> Dictionary:
 	b["server_id"] = server_id
 	return await _call(HTTPClient.METHOD_POST, "/internal/game/auction/commit", b)
 
+## Bảng điểm Tống Kim theo tuần (vô song mãnh tướng): {this_week: [...], last_week: [{character_id, name, points}]} — top 10.
+func songjin_top() -> Dictionary:
+	return await _call(HTTPClient.METHOD_GET, "/internal/game/songjin_top?server_id=%d" % server_id, {})
+
 func save_character(character_id: int, version: int, data: Dictionary, grant_ids: Array = []) -> Dictionary:
 	return await _call(HTTPClient.METHOD_PUT, "/internal/game/characters/%d" % character_id,
 		{"version": version, "data": data, "grant_ids": grant_ids})

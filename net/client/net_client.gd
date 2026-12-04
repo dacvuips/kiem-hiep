@@ -456,6 +456,16 @@ func send_craft(op: int, uids: Array, alt: Array) -> void:
 	_send(b)
 
 ## Hành trang: "split" {uid, n} — server tách chồng trên hồ sơ của nó rồi gửi S_PROFILE.
+## Quân Nhu Quan đổi điểm Tống Kim (C_SONGJIN): kết quả về qua S_NOTICE + S_PROFILE.
+func send_songjin(op: String, args: Dictionary = {}) -> void:
+	if status != Status.IN_WORLD:
+		return
+	var a := args.duplicate()
+	a["op"] = op
+	var w := NetProto.writer(NetProto.C_SONGJIN)
+	NetProto.put_str(w, JSON.stringify(a))
+	_send(w)
+
 func send_item_op(op: String, args: Dictionary = {}) -> void:
 	if status != Status.IN_WORLD:
 		return

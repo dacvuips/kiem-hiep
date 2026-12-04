@@ -70,7 +70,8 @@ var map_id := 0
 var map_name := "Chiến Trường Tống Kim"
 var signup_seconds := 600.0
 var fight_seconds := 3600.0
-var min_level := 40
+const MIN_LEVEL_DEFAULT := 80
+var min_level := MIN_LEVEL_DEFAULT   ## cấp tối thiểu vào chiến trường (user chốt 2026-12-04: 80; GAME_BATTLE_MIN_LEVEL đổi được)
 ## CHỈ KIỂM THỬ (GAME_BATTLE_MARSHAL_LIFE, chỉ nhận khi GAME_TEST_MODE=1 — máy thật đặt nhầm cũng không làm Nguyên Soái yếu đi): đặt
 ## sinh lực Nguyên Soái. 0 = theo script cấp gốc soldier6 + npcs.txt server: cấp <= 75 / <= 95 / > 95 = 15 / 30 / 6 triệu (cấp 95: 30 triệu).
 var marshal_life := 0.0
@@ -104,7 +105,7 @@ func _init(server: GameServer, map_dir: String) -> void:
 	map_id = int(map_dir.get_file().trim_prefix("map_"))
 	signup_seconds = float(gs._env("GAME_BATTLE_SIGNUP", "600"))
 	fight_seconds = float(gs._env("GAME_BATTLE_FIGHT", "3600"))
-	min_level = int(gs._env("GAME_BATTLE_MIN_LEVEL", "40"))
+	min_level = int(gs._env("GAME_BATTLE_MIN_LEVEL", str(MIN_LEVEL_DEFAULT)))
 	marshal_life = float(gs._env("GAME_BATTLE_MARSHAL_LIFE", "0")) if gs.test_mode else 0.0
 	public_host = gs._env("GAME_PUBLIC_HOST", "127.0.0.1")
 	public_port = int(gs._env("GAME_ENET_PORT", "7777"))
@@ -347,7 +348,7 @@ func _give_rewards(win_side: String) -> Dictionary:
 		var m: Dictionary = members[c.character_id]
 		var won := side == win_side
 		var add := ((WIN_POINTS if won else LOSE_POINTS) * mult + int(m["points"])) * weekend
-		c.profile.songjin_points += add
+		SongjinExchange.add_battle_points(c.profile, add, int(Time.get_unix_time_from_system()))   ## + điểm tuần (vô song mãnh tướng)
 		var r := {"points": add, "total": c.profile.songjin_points}
 		if won:
 			c.profile.prestige += WIN_REPUTE * mult

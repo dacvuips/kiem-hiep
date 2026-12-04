@@ -20,10 +20,18 @@ const ITEMS := {
 	"6_1_130":  {"hours": 8,  "mult": 1.5, "gold": 0,      "jade": 10},   ## Đại Bạch Câu hoàn
 	"6_1_1157": {"hours": 8,  "mult": 2.0, "gold": 0,      "jade": 20},   ## Bạch Câu Hoàn đặc biệt
 	"6_1_1434": {"hours": 80, "mult": 1.5, "gold": 0,      "jade": 90, "icon": "baijuwan", "rare": true},   ## Đại bạch câu trường hiệu (ảnh gốc baijuwan_changxiao không có trong bộ ảnh đã nhập)
+	## Đan ủy thác gốc (global/offlineaward.lua PILL_LIST: Time = 60 phút, AWARDEXP_LIST so với FREE = x2,5 / x3,33). KHÔNG bán ở Ủy thác —
+	## đổi bằng điểm Tống Kim ở Quân Nhu Quan (SongjinExchange.SHOP).
+	"6_1_2378": {"hours": 1,  "mult": 2.5, "gold": 0,      "jade": 0, "shop": false},   ## Tứ Hải Tiêu Diêu Đơn
+	"6_1_2397": {"hours": 1,  "mult": 3.3, "gold": 0,      "jade": 0, "shop": false},   ## Ngũ Châu Lăng Không Đơn
 }
 
 static func is_item(misc_id: String) -> bool:
 	return ITEMS.has(misc_id)
+
+## Bán ở cửa sổ Ủy thác (đan đổi điểm Tống Kim thì không).
+static func for_sale(misc_id: String) -> bool:
+	return ITEMS.has(misc_id) and bool(ITEMS[misc_id].get("shop", true))
 
 static func _mult_key(mult: float) -> String:
 	return "%.1f" % mult
@@ -49,7 +57,7 @@ static func price_text(mid: String, n: int = 1) -> String:
 
 ## Mua `n` viên (server). Trả {ok, message}.
 static func buy(profile: PlayerProfile, mid: String, n: int) -> Dictionary:
-	if profile == null or not is_item(mid):
+	if profile == null or not for_sale(mid):
 		return {"ok": false, "message": "Vật phẩm này không bán."}
 	var blocked := SecurityLock.check(profile, SecurityLock.A_NPC_BUY)
 	if blocked != "":

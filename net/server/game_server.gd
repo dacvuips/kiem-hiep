@@ -49,7 +49,7 @@ enum ConnState { WAIT_HELLO, AUTH, IN_WORLD, CLOSING }
 const HUB_ALLOWED := [NetProto.C_PROFILE, NetProto.C_MARKET, NetProto.C_TRADE_REQ_ID, NetProto.C_TRADE_ANSWER, NetProto.C_TRADE_OP,
 	NetProto.C_CHAT, NetProto.C_TEAM, NetProto.C_GUILD, NetProto.C_FRIEND, NetProto.C_SECURITY, NetProto.C_PING,
 	NetProto.C_SHOP_BUY, NetProto.C_CRAFT, NetProto.C_DA_TAU, NetProto.C_PUBG, NetProto.C_LONXON, NetProto.C_UY_THAC,
-	NetProto.C_REPAIR, NetProto.C_EVENT, NetProto.C_ITEM_OP, NetProto.C_AUCTION]
+	NetProto.C_REPAIR, NetProto.C_EVENT, NetProto.C_ITEM_OP, NetProto.C_AUCTION, NetProto.C_SONGJIN]
 
 class Conn:
 	var key := ""
@@ -755,6 +755,9 @@ func _on_packet(c: Conn, pkt: PackedByteArray) -> void:
 		NetProto.C_EVENT:
 			if c.state == ConnState.IN_WORLD and b.get_available_bytes() >= 3:
 				_on_seasonal_event(c, NetProto.get_str(b, 4096))
+		NetProto.C_SONGJIN:
+			if c.state == ConnState.IN_WORLD and b.get_available_bytes() >= 2:
+				_on_songjin(c, NetProto.get_str(b, 256))
 		NetProto.C_ITEM_OP:
 			if c.state == ConnState.IN_WORLD and b.get_available_bytes() >= 2:
 				_on_item_op(c, NetProto.get_str(b, 256))
@@ -2680,6 +2683,55 @@ func _on_item_op(c: Conn, text: String) -> void:
 	if c.profile == null:
 		return
 	if c.trade != null or c.profile.stall_open:
+## Quân Nhu Quan (điểm báo danh Tống Kim): đổi điểm tích lũy — EXP / đạo cụ / An Bang Định Quốc / Nhạc Vương Kiếm / thưởng top tuần.
+## Thưởng top hỏi server tài khoản hạng TUẦN TRƯỚC của nhân vật (bảng vô song mãnh tướng).
+var _songjin_busy := {}   ## character_id -> true khi đang chờ server tài khoản (chống bấm nhận thưởng 2 lần)
+
+func _on_songjin(c: Conn, text: String) -> void:
+	if c.profile == null:
+		return
+	if c.trade != null or c.profile.stall_open:
+		notice(c, "Đang giao dịch / bày bán, không thể đổi thưởng.")
+		return
+	var a = JSON.parse_string(text)
+	if not a is Dictionary:
+		return
+	var now := int(Time.get_unix_time_from_system())
+	var r := {}
+	match str(a.get("op", "")):
+		"exp":
+			r = SongjinExchange.exchange_exp(c.profile, clampi(int(a.get("points", 0)), 0, 100_000_000), now)
+		"buy":
+			r = SongjinExchange.buy(c.profile, str(a.get("mid", "")).left(32), int(a.get("n", 1)))
+		"gold":
+			r = SongjinExchange.exchange_gold(c.profile, int(a.get("i", -1)))
+		"sword":
+			r = SongjinExchange.forge_sword(c.profile)
+		"claim":
+			var cid := c.character_id
+			if _songjin_busy.has(cid):
+				return
+			_songjin_busy[cid] = true
+			var top: Dictionary = await account.songjin_top()
+			_songjin_busy.erase(cid)
+			if c.profile == null or _by_character.get(cid) != c:   ## đã thoát trong lúc chờ
+				return
+			if not top.get("ok", false):
+				notice(c, "Chưa lấy được bảng xếp hạng, xin thử lại sau.")
+				return
+			var rank := 0
+			var list: Array = top.get("last_week", [])
+			for i in mini(list.size(), SongjinExchange.TOP_EXP.size()):
+				if int(list[i].get("character_id", 0)) == cid:
+					rank = i + 1
+			r = SongjinExchange.claim_top(c.profile, rank, now)
+		_:
+			return
+	if r.get("ok", false):
+		profile_changed(c)
+		_save(c)
+	notice(c, str(r.get("message", "")))
+
 		notice(c, "Đang giao dịch / bày bán, không thể sắp xếp hành trang.")
 		return
 	var a = JSON.parse_string(text)

@@ -22,8 +22,8 @@
 	},
 	"battle": {
 		"conditions": [
-			"Cấp 40 trở lên.",
-			"Chỉ chơi online (chiến trường chạy trên máy chủ riêng). Muốn tập luyện khi chưa mở trận: bấm \"Đấu Tập (Bot AI)\".",
+			"Cấp 80 trở lên.",
+			"Chỉ chơi online: toàn máy chủ chỉ có 1 chiến trường chung, mọi người vào cùng 1 trận.",
 			"Phe nào đông hơn phe kia quá 5 người thì tạm khoá báo danh phe đó; mỗi phe tối đa 150 người.",
 			"Vừa vào/ra trận phải chờ 10 giây mới báo danh lại được."
 		],
