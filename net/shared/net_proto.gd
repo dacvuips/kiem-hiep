@@ -396,6 +396,13 @@ static func pack_arena_msg(b: StreamPeerBuffer, msg: Dictionary) -> void:
 		b.put_u8(mini(team_b.size(), 255))
 		for i in mini(team_b.size(), 255):
 			_put_arena_member(b, team_b[i], int(eids_b[i]) if i < eids_b.size() else 0, str(names_b[i]) if i < names_b.size() else "")
+
+		# Phần nối thêm (client cũ đọc xong đội B là dừng, bỏ qua): số người mỗi phe + cờ sẵn sàng từng người (đội A rồi đội B).
+		b.put_u8(clampi(int(msg.get("team_size", 1)), 1, 255))
+		for t in [team_a, team_b]:
+			for i in mini((t as Array).size(), 255):
+				var m: Variant = (t as Array)[i]
+				b.put_u8(1 if (m is Dictionary and bool((m as Dictionary).get("ready", false))) else 0)
 		return
 
 	# Với các op khác: nén GZIP nếu JSON > 80 bytes
@@ -453,8 +460,19 @@ static func unpack_arena_msg(b: StreamPeerBuffer) -> Dictionary:
 		st["team_b_eids"] = eids_b
 		st["team_a_names"] = names_a
 		st["team_b_names"] = names_b
-		st["fighters"] = team_a + team_b
+		st["fighters"] = names_a + names_b   ## tên người đấu (HUD "A vs B", nhận ra chủ phòng); mã nhân vật ở team_a / team_b
 		st["fighter_eids"] = eids_a + eids_b
+		## Phần nối thêm (server cũ không gửi).
+		var ready_a := []
+		var ready_b := []
+		if b.get_available_bytes() >= 1 + na + nb:
+			st["team_size"] = b.get_u8()
+			for i in na:
+				ready_a.append(b.get_u8() != 0)
+			for i in nb:
+				ready_b.append(b.get_u8() != 0)
+		st["team_a_ready"] = ready_a
+		st["team_b_ready"] = ready_b
 		return st
 	elif magic == ARENA_MAGIC_GZIP:
 		var raw_size := b.get_u32()

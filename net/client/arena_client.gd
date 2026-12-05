@@ -126,6 +126,8 @@ func _on_state(s: Dictionary) -> void:
 	if _state == "prepare":
 		CountdownOverlay.start(self)
 		_clock.text = "Chuẩn bị"
+	elif _state == "waiting" and _needs_ready() and fighters.size() >= 2:
+		_clock.text = "Chờ cả 2 bấm Sẵn sàng"
 	else:
 		_clock.text = STATE_NAMES.get(_state, _state) + ("" if _state == "waiting" else " · %02d:%02d" % [left / 60, left % 60])
 	if team_size > 1:
@@ -135,8 +137,19 @@ func _on_state(s: Dictionary) -> void:
 			count_a, team_size, count_b, team_size, int(s.get("spectators", 0))
 		]
 	else:
-		_info.text = "%s   vs   %s   ·   Người xem %d" % [fighters[0] if fighters.size() > 0 else "?",
-				fighters[1] if fighters.size() > 1 else "(đang chờ)", int(s.get("spectators", 0))]
+		var ready_all: Array = (s.get("team_a_ready", []) as Array) + (s.get("team_b_ready", []) as Array)
+		var mark := func(i: int) -> String:
+			if _state != "waiting" or not _needs_ready() or i >= ready_all.size():
+				return ""
+			return " ✓" if bool(ready_all[i]) else " (chưa sẵn sàng)"
+		_info.text = "%s%s   vs   %s%s   ·   Người xem %d" % [fighters[0] if fighters.size() > 0 else "?", mark.call(0),
+				fighters[1] if fighters.size() > 1 else "(đang chờ)", mark.call(1) if fighters.size() > 1 else "",
+				int(s.get("spectators", 0))]
+		## Nút theo cờ server (vào lại / đối thủ rời phòng thì server xoá sẵn sàng).
+		var my_name := GameManager.local_profile.display_name if GameManager.local_profile else ""
+		var my_i := fighters.find(my_name)
+		if my_i >= 0 and my_i < ready_all.size():
+			_is_ready = bool(ready_all[my_i])
 	_enemy_eids.clear()
 	_opponent_eid = 0
 	if role == "fighter":
@@ -174,6 +187,9 @@ func _on_state(s: Dictionary) -> void:
 		var my_name := GameManager.local_profile.display_name if GameManager.local_profile else ""
 		var is_host: bool = fighters.size() > 0 and str(fighters[0]) == my_name
 		_reject_button.visible = is_host and fighters.size() >= 2 and _state in ["waiting", "prepare"] and not _done
+	if _ready_button and _needs_ready():
+		_ready_button.visible = role == "fighter" and _state == "waiting" and not _done and fighters.size() >= 2
+		_ready_button.text = "Hủy sẵn sàng" if _is_ready else "Sẵn sàng"
 	if _start_button and _ready_button:
 		var my_name := GameManager.local_profile.display_name if GameManager.local_profile else ""
 		var is_host: bool = fighters.size() > 0 and str(fighters[0]) == my_name
@@ -191,6 +207,10 @@ func _on_state(s: Dictionary) -> void:
 				else:
 					_start_button.disabled = false
 					_start_button.text = "Bắt đầu trận"
+
+## Đại hội / Liên đấu: cả 2 bấm Sẵn sàng mới vào trận (khớp ArenaServer._needs_ready).
+func _needs_ready() -> bool:
+	return mode != PkRules.Mode.THACH_DAU and mode != PkRules.Mode.TONG_KIM_LOL and mode != PkRules.Mode.LON_XON
 
 ## Chỉ đối thủ của mình là địch (chiêu trúng -> gửi server như cừu sát); người xem / người phòng khác không bao giờ.
 func _set_enemies(on: bool) -> void:
@@ -320,16 +340,16 @@ func _build_hud() -> void:
 			NetClient.send_arena(ArenaServer.OP_START)
 		)
 		box.add_child(_start_button)
-
-		_ready_button = GameUi.button("Sẵn sàng")
-		_ready_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		_ready_button.visible = false
-		_ready_button.pressed.connect(func() -> void:
-			_is_ready = not _is_ready
-			_ready_button.text = "Hủy sẵn sàng" if _is_ready else "Sẵn sàng"
-			NetClient.send_arena(ArenaServer.OP_READY, {"ready": _is_ready})
-		)
-		box.add_child(_ready_button)
+	## Sẵn sàng: Thách đấu / LOL / Lộn Xộn = người không phải chủ phòng; Đại hội / Liên đấu = cả 2 (đủ cả 2 mới vào trận).
+	_ready_button = GameUi.button("Sẵn sàng")
+	_ready_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_ready_button.visible = false
+	_ready_button.pressed.connect(func() -> void:
+		_is_ready = not _is_ready
+		_ready_button.text = "Hủy sẵn sàng" if _is_ready else "Sẵn sàng"
+		NetClient.send_arena(ArenaServer.OP_READY, {"ready": _is_ready})
+	)
+	box.add_child(_ready_button)
 
 func _label(text: String, size: int, color: Color) -> Label:
 	var l := Label.new()

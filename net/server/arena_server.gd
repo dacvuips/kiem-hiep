@@ -209,7 +209,8 @@ func _create(c, mode: int, password: String, team_size: int = 1, extra: Dictiona
 		"sect_id": c.profile.sect_id, "sect_name": sect.sect_name if sect else "Vô môn phái",
 		"brawl_type": brawl_type, "map_id": map_id, "target_kills": target_kills,
 		"team_a": [c.character_id], "team_b": [],
-		"fighters": [c.character_id], "ready": {c.character_id: true}, "spectators": [], "state": WAITING, "left": 0.0, "winner": ""}
+		"fighters": [c.character_id], "ready": {}, "spectators": [], "state": WAITING, "left": 0.0, "winner": ""}
+	rooms[id]["ready"][c.character_id] = not _needs_ready(rooms[id])
 	_enter_room(c, id, false)
 	_report()
 
@@ -339,14 +340,45 @@ func _enter_room(c, id: String, watch: bool) -> void:
 	room_of[c.character_id] = id
 	if watch:
 		r["spectators"].append(c.character_id)
-	elif not r["fighters"].has(c.character_id):
-		r["fighters"].append(c.character_id)
+	else:
+		if not r["fighters"].has(c.character_id):
+			r["fighters"].append(c.character_id)
+		## Vào qua "Tự tìm đối thủ" (_match) không đi qua _join: vẫn phải có phe, không thì đếm phe còn sống sai thắng / thua.
+		var team_a: Array = r.get("team_a", [])
+		var team_b: Array = r.get("team_b", [])
+		if not team_a.has(c.character_id) and not team_b.has(c.character_id):
+			if team_a.is_empty():
+				team_a.append(c.character_id)
+			else:
+				team_b.append(c.character_id)
+			r["team_a"] = team_a
+			r["team_b"] = team_b
+		if not (r["ready"] as Dictionary).has(c.character_id):
+			(r["ready"] as Dictionary)[c.character_id] = not _needs_ready(r)
 	_refresh_view(id)
 	_send(c, {"op": "room", "role": "spectator" if watch else "fighter"})
 	gs.teleport(c, _spawn_pos_for(c, r, watch))
-	if int(r.get("mode", 0)) != PkRules.Mode.THACH_DAU and int(r.get("mode", 0)) != PkRules.Mode.TONG_KIM_LOL and int(r.get("mode", 0)) != PkRules.Mode.LON_XON and r["fighters"].size() == 2 and r["state"] == WAITING:
-		_start_prepare(id)
+	_try_ready_start(id)
 	_broadcast_state(id)
+
+## Đại hội / Liên đấu (1 đấu 1, không có nút "Bắt đầu trận" của chủ phòng): đủ 2 người vẫn chờ, cả 2 bấm "Sẵn sàng" mới vào
+## chuẩn bị + đếm giờ. Thách đấu / Tống Kim LOL / Lộn Xộn: chủ phòng bấm "Bắt đầu trận" (_start_match).
+func _needs_ready(r: Dictionary) -> bool:
+	var m := int(r.get("mode", 0))
+	return m != PkRules.Mode.THACH_DAU and m != PkRules.Mode.TONG_KIM_LOL and m != PkRules.Mode.LON_XON
+
+func _try_ready_start(id: String) -> void:
+	var r: Dictionary = rooms.get(id, {})
+	if r.is_empty() or r["state"] != WAITING or not _needs_ready(r):
+		return
+	var fighters: Array = r.get("fighters", [])
+	if fighters.size() != 2:
+		return
+	var ready_map: Dictionary = r.get("ready", {})
+	for cid in fighters:
+		if not bool(ready_map.get(cid, false)):
+			return
+	_start_prepare(id)
 
 func _start_prepare(id: String) -> void:
 	var r: Dictionary = rooms.get(id, {})
@@ -389,6 +421,7 @@ func _set_ready(c, is_ready: bool) -> void:
 	if r.is_empty() or r["state"] != WAITING:
 		return
 	(r["ready"] as Dictionary)[c.character_id] = is_ready
+	_try_ready_start(id)
 	_broadcast_state(id)
 
 func _start_match(c) -> void:
@@ -500,6 +533,9 @@ func _leave_room(c, by_player: bool) -> void:
 			if team_a.is_empty():
 				_close(id)
 				return
+			if _needs_ready(r):
+				for cid in r["fighters"]:
+					(r["ready"] as Dictionary)[cid] = false
 	_refresh_view(id)
 	_broadcast_state(id)
 
@@ -515,14 +551,31 @@ func on_died(c) -> void:
 			return ## Trong Tống Kim LOL người chơi chết sẽ hồi sinh tại doanh trại
 		if r_mode == PkRules.Mode.LON_XON and str(r.get("brawl_type", "solo")) == "solo":
 			return ## Trong Lộn Xộn Solo chết sẽ hồi sinh ngẫu nhiên trên bản đồ
-		var team_a: Array = r.get("team_a", [])
-		var team_b: Array = r.get("team_b", [])
-		var alive_a := _alive_team_count(team_a)
-		var alive_b := _alive_team_count(team_b)
-		if alive_a == 0:
-			_finish_team(id, "b", "Phe Xanh Dương đã bị quét sạch!")
-		elif alive_b == 0:
-			_finish_team(id, "a", "Phe Đỏ đã bị quét sạch!")
+		## GameServer gọi on_died TRƯỚC khi gắn cờ chết lên nhân vật -> không tính người vừa chết là còn sống.
+		_check_wipe(id, c.character_id)
+
+## 1 phe chết hết -> phe kia thắng ngay (không chờ hết giờ). Bỏ qua chế độ chết rồi hồi sinh (Tống Kim LOL, Lộn Xộn solo).
+func _check_wipe(id: String, just_died: int = 0) -> void:
+	var r: Dictionary = rooms.get(id, {})
+	if r.is_empty() or r["state"] != FIGHT:
+		return
+	var r_mode := int(r.get("mode", 0))
+	if r_mode == PkRules.Mode.TONG_KIM_LOL or (r_mode == PkRules.Mode.LON_XON and str(r.get("brawl_type", "solo")) == "solo"):
+		return
+	var team_a: Array = r.get("team_a", [])
+	var team_b: Array = r.get("team_b", [])
+	if team_a.is_empty() or team_b.is_empty():
+		return
+	var alive_a := _alive_team_count(team_a, just_died)
+	var alive_b := _alive_team_count(team_b, just_died)
+	if alive_a == 0 and alive_b > 0:
+		_finish_team(id, "b", "Phe Xanh Dương đã bị quét sạch!" if team_a.size() > 1 else "%s trọng thương." % _name_of(team_a[0]))
+	elif alive_b == 0 and alive_a > 0:
+		_finish_team(id, "a", "Phe Đỏ đã bị quét sạch!" if team_b.size() > 1 else "%s trọng thương." % _name_of(team_b[0]))
+
+func _name_of(cid: int) -> String:
+	var m = gs._by_character.get(cid)
+	return m.profile.display_name if m and m.profile else "Đối thủ"
 
 ## Chết trong đấu trường: không về điểm xuất phát map — đứng lại chỗ của mình trong phòng (trận đã có kết quả hoặc hồi sinh).
 func on_revive(c) -> bool:
@@ -551,9 +604,11 @@ func grid_of(e) -> MapGrid:
 		return _get_grid(int(r.get("map_id", 319)))
 	return gs.grid
 
-func _alive_team_count(team_cids: Array) -> int:
+func _alive_team_count(team_cids: Array, exclude_cid: int = 0) -> int:
 	var c := 0
 	for cid in team_cids:
+		if exclude_cid != 0 and int(cid) == exclude_cid:
+			continue
 		var m = gs._by_character.get(cid)
 		if m and m.entity and (m.entity.flags & NetProto.FLAG_DEAD) == 0 and m.entity.hp > 0:
 			c += 1
@@ -584,6 +639,10 @@ func tick(delta: float) -> void:
 		var r: Dictionary = rooms[id]
 		if r["state"] == WAITING:
 			continue
+		if r["state"] == FIGHT:
+			_check_wipe(id)
+			if r["state"] != FIGHT:
+				continue
 		r["left"] = float(r["left"]) - delta
 		if r["left"] > 0.0:
 			continue

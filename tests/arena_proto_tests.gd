@@ -25,5 +25,7 @@ func _ready() -> void:
 	## Dạng cũ (cid số + danh sách tên riêng) vẫn chạy.
 	var old := _round_trip({"op": "state", "id": "1", "team_a": [5], "team_a_eids": [1], "team_a_names": ["A"], "team_b": []})
 	check("dạng cũ cid số", old.get("team_a", []) == [5] and old.get("team_a_names", []) == ["A"], old)
+	var ac: GDScript = load("res://net/client/arena_client.gd")
+	check("arena_client.gd biên dịch được", ac != null and ac.can_instantiate())
 	print("RESULT fail=", _fail)
 	get_tree().quit(1 if _fail > 0 else 0)
