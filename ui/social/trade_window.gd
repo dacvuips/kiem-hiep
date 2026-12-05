@@ -221,17 +221,18 @@ func _on_cancel() -> void:
 	else:
 		close_requested.emit()
 
-func _on_finished(success: bool, message: String) -> void:
-	_finished = true
-	if success:
-		## Xong thì đóng ngay cửa sổ của cả 2 bên — lời báo "Giao dịch thành công!" đã hiện qua SocialHub.notice.
-		SaveManager.save_profile(_profile)
-		close_requested.emit()
+## Thành công hay bị huỷ (mình huỷ / đối phương huỷ / không đủ tiền, đủ chỗ / rời game): đóng ngay cửa sổ của cả 2 bên —
+## lời báo ("Giao dịch thành công!", "X đã huỷ giao dịch."...) đã hiện qua SocialHub.notice. Áp dụng cả giao dịch trực tiếp lẫn theo ID.
+func _on_finished(_success: bool, _message: String) -> void:
+	if _finished:
 		return
-	SocialUi.set_banner(_msg, message, success)
-	_msg.visible = true
-	for b in [_lock_btn, _ok_btn, _my_money]:
-		b.disabled = true
-	_cancel_btn.text = "Đóng"
-	_cancel_btn.disabled = false
+	_finished = true
 	SaveManager.save_profile(_profile)
+	close_requested.emit()
+
+## Đóng cửa sổ (✕ / Esc / mở cửa sổ khác) khi giao dịch còn dở = huỷ giao dịch: không để giao dịch treo trên server
+## (đồ trong phòng vẫn bị giữ, bên kia vẫn thấy bảng mở).
+func _exit_tree() -> void:
+	if not _finished and _session != null and _session.active:
+		_finished = true
+		_session.cancel("Bạn đã huỷ giao dịch.")

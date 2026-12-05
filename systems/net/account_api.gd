@@ -17,6 +17,8 @@ signal logged_in
 ## "kiem_hiep/network/account_url" (dùng khi xuất bản game).
 const DEFAULT_URL := "https://api.jx1lite.site"
 const SETTING_URL := "kiem_hiep/network/account_url"
+## Server tài khoản trên máy dev (docker compose của repo kiem-hiep-server) — mặc định khi chạy game từ Godot editor.
+const DEV_URL := "http://127.0.0.1:8080"
 const SESSION_PATH := "user://session.dat"
 ## Cửa sổ game nào đang GIỮ file phiên (mã tiến trình). Mở 2 cửa sổ game trên 1 máy: cửa sổ thứ 2 không được tự đăng nhập bằng phiên
 ## của cửa sổ 1 — nếu không, 2 cửa sổ cùng xoay vòng 1 refresh token, server coi là token bị đánh cắp và thu hồi mọi phiên (đá văng).
@@ -41,6 +43,12 @@ signal session_invalidated(reason: String)
 
 func _ready() -> void:
 	base_url = str(ProjectSettings.get_setting(SETTING_URL, DEFAULT_URL))
+	## Chạy từ Godot editor (máy dev): dùng server trên máy (bash server/dev.sh up) — bản xuất (APK / exe / web) vẫn dùng VPS.
+	## Muốn thử VPS từ editor: biến môi trường KIEMHIEP_ACCOUNT_URL=https://api.jx1lite.site hoặc tham số --account-url=...
+	if OS.has_feature("editor"):
+		base_url = DEV_URL
+	if OS.get_environment("KIEMHIEP_ACCOUNT_URL").begins_with("http"):
+		base_url = OS.get_environment("KIEMHIEP_ACCOUNT_URL")
 	for arg in OS.get_cmdline_user_args() + OS.get_cmdline_args():
 		if arg.begins_with("--account-url="):
 			base_url = arg.get_slice("=", 1)

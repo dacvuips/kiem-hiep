@@ -81,11 +81,8 @@ func setup_fx(p_key: String, p_dir: int = 48, p_loop: bool = true, p_fps: float 
 	var ofs: Array = anim_data.get("offset", [0, 0])
 	frame_offset = Vector2(float(ofs[0]), float(ofs[1]))
 
-	# Nếu hiệu ứng phát sáng (additive)
-	if anim_data.get("additive", false):
-		var mat := CanvasItemMaterial.new()
-		mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-		material = mat
+	# Ảnh "additive" đã luma-key lúc nhập -> vẽ alpha thường (xem VltkEffect.material_for)
+	VltkEffect.apply_blend(self, anim_data)
 
 	_update_frame(0)
 	return true

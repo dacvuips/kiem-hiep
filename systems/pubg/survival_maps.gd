@@ -2,8 +2,8 @@ class_name SurvivalMaps
 extends RefCounted
 ## BẢN ĐỒ CHO PUBG (Chiến Trường Sinh Tồn) + LỘN XỘN — mỗi trận / host chọn NGẪU NHIÊN 1 map trong danh sách.
 ## Map luyện công 8x trở lên NGOÀI TRỜI của VLTK gốc (không lấy map trong động), xuất ĐỦ CẢ MAP từ source gốc kèm quái + vị trí
-## quái theo script server gốc (tools/export_survival_maps.py -> world/maps/sinh_ton/map_<số>/). Nguyệt Ca Đảo dùng lại bản đủ
-## đã có ở world/maps/map_1041. Khung chơi = cả map (vùng rect trong map.json), quái = toàn bộ quái của map.
+## quái theo script server gốc (tools/export_survival_maps.py -> world/maps/sinh_ton/map_<số>/).
+## Nguyệt Ca Đảo (1041) ĐÃ BỎ: đảo giữa biển, điểm thả rơi ra ngoài đảo không đi vào được. Khung chơi = cả map (vùng rect trong map.json), quái = toàn bộ quái của map.
 ## Quái rớt đồ theo luật của chế độ (PubgServer.roll_drops / LonXonRules.roll_drops — GameServer chọn theo phòng của quái).
 
 const MAPS := [
@@ -14,9 +14,9 @@ const MAPS := [
 	{"id": 322, "name": "Trường Bạch Sơn Bắc", "dir": "res://world/maps/sinh_ton/map_322"},
 	{"id": 336, "name": "Phong Lăng Độ", "dir": "res://world/maps/sinh_ton/map_336"},
 	{"id": 340, "name": "Mạc Cao Quật", "dir": "res://world/maps/sinh_ton/map_340"},
-	{"id": 1041, "name": "Nguyệt Ca Đảo", "dir": "res://world/maps/map_1041"},
 ]
 const REGION_PX := 512.0
+const SPAWN_MARGIN := 0.25   ## Thụt vào 25% mỗi cạnh (giữ 50% giữa khung) để không thả người chơi quá sát rìa bản đồ.
 
 static var _box_cache := {}      ## id -> Rect2
 static var _grid_cache := {}     ## id -> MapGrid (server: nạp 1 lần, dùng chung PUBG + Lộn Xộn)
@@ -35,6 +35,46 @@ static func get_map(id: int) -> Dictionary:
 
 static func random_id() -> int:
 	return int((MAPS.pick_random() as Dictionary).id)
+
+## Chỉ giữ id map hợp lệ, không trùng (thứ tự theo MAPS). Rỗng / không hợp lệ -> mọi map.
+static func sanitize(list: Variant) -> Array:
+	var out: Array = []
+	if list is Array:
+		for id in ids():
+			for v in list:
+				if (v is int or v is float or (v is String and (v as String).is_valid_int())) and int(v) == id:
+					out.append(id)
+					break
+	return out if not out.is_empty() else ids()
+
+## Bốc ngẫu nhiên trong các map đã chọn (rỗng = mọi map).
+static func pick_from(list: Variant) -> int:
+	return int(sanitize(list).pick_random())
+
+## Lựa chọn map của người chơi (cửa sổ PUBG / Lộn Xộn — ô tích nhiều map), lưu trên máy. Mặc định: chọn hết.
+const SELECTION_PATH := "user://survival_maps_selected.json"
+static var _selection: Array = []
+
+static func selection() -> Array:
+	if _selection.is_empty():
+		var parsed: Variant = null
+		if FileAccess.file_exists(SELECTION_PATH):
+			parsed = JSON.parse_string(FileAccess.get_file_as_string(SELECTION_PATH))
+		_selection = sanitize(parsed)
+	return _selection.duplicate()
+
+static func set_selection(list: Array) -> void:
+	_selection = sanitize(list)
+	if OS.get_environment("KIEMHIEP_NO_SAVE") == "1":
+		return
+	var f := FileAccess.open(SELECTION_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(_selection))
+
+## Ảnh bản đồ (minimap.jpg của map). null nếu chưa có.
+static func minimap_texture(id: int) -> Texture2D:
+	var path := dir_of(id).path_join("minimap.jpg")
+	return load(path) as Texture2D if ResourceLoader.exists(path) else null
 
 static func dir_of(id: int) -> String:
 	return str(get_map(id).get("dir", ""))
@@ -58,6 +98,41 @@ static func arena_box(id: int) -> Rect2:
 		push_error("SurvivalMaps: map %d thiếu %s" % [id, path])
 	_box_cache[id] = box
 	return box
+
+## Vùng thả người chơi an toàn bên trong `box` (thụt vào `margin_ratio` ở cả 4 cạnh).
+static func spawn_rect(box: Rect2, margin_ratio: float = SPAWN_MARGIN) -> Rect2:
+	if not box.has_area():
+		return box
+	var mx := box.size.x * clampf(margin_ratio, 0.0, 0.45)
+	var my := box.size.y * clampf(margin_ratio, 0.0, 0.45)
+	return Rect2(box.position + Vector2(mx, my), box.size - Vector2(mx * 2.0, my * 2.0))
+
+## Chọn 1 điểm đứng ngẫu nhiên bên trong `spawn_rect(box)`; nếu có `grid` thì ưu tiên vùng có quái của map và tìm ô đi được nằm trong vùng an toàn.
+static func pick_spawn_pos(box: Rect2, grid: MapGrid = null, use_open_area: bool = true) -> Vector2:
+	var inner := spawn_rect(box)
+	if not inner.has_area():
+		return box.get_center()
+	var anchors: Array[Vector2] = []
+	if grid != null:
+		for n in grid.data.get("npcs", []):
+			if str(n.get("role", "")) != "monster":
+				continue
+			var mp := Vector2(float(n.get("px", 0)), float(n.get("py", 0)))
+			if inner.has_point(mp):
+				anchors.append(mp)
+	for _i in 12:
+		var p: Vector2 = (anchors.pick_random() + Vector2(randf_range(-160.0, 160.0), randf_range(-160.0, 160.0))) if not anchors.is_empty() else (inner.position + Vector2(randf() * inner.size.x, randf() * inner.size.y))
+		if grid == null:
+			return p
+		var s: Vector2 = grid.open_spawn_near(p) if use_open_area else grid.free_near(p)
+		if s != Vector2.ZERO and inner.has_point(s):
+			return s
+	var center := box.get_center()
+	if grid != null:
+		var fallback := grid.open_spawn_near(center)
+		if fallback != Vector2.ZERO and box.has_point(fallback):
+			return fallback
+	return center
 
 ## Lưới vật cản + danh sách quái của map (server headless). Nạp lần đầu cần, giữ lại cho mọi trận sau.
 static func grid(id: int) -> MapGrid:

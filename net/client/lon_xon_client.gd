@@ -128,7 +128,7 @@ func _on_respawn() -> void:
 	if player and player.has_method("revive"):
 		player.revive()
 	_say("✨ Đã hồi sinh — miễn sát thương %d giây." % int(LonXonRules.SPAWN_PROTECT_SEC))
-	_open_draft()
+	## Ngựa + vũ khí chọn 1 lần lúc vào host: server tự cấp lại khi hồi sinh, không mở lại bảng chọn.
 
 func _open_draft() -> void:
 	var prof := GameManager.local_profile

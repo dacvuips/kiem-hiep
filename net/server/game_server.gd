@@ -112,6 +112,9 @@ class Conn:
 	var trade = null                    ## SocialServer.Trade đang tham gia
 	var team = null                     ## SocialServer.Team đang ở
 	var trade_open := false
+	## uid -> true: món đã rời nhân vật này qua giao dịch thành công. Bản game gửi lên (C_PROFILE) còn món đó mà bản server không có
+	## thì bỏ — kể cả chế độ tin máy (GAME_DEV_TRUST_CLIENT / GM), kẻo đồ "ma" trên máy được lưu thành đồ nhân đôi.
+	var traded_away: Dictionary = {}
 	## Kết nối SẢNH (Character Hub, NetProto.HELLO_HUB): nhân vật không đứng trên map (không vào lưới tầm nhìn, room_id -1 = không
 	## "gần" ai), chỉ được gửi các gói trong HUB_ALLOWED — dùng cho Chợ, giao dịch theo ID, chat, tổ đội, bang, bạn bè từ Hub.
 	var hub := false
@@ -1562,6 +1565,8 @@ func _apply_profile(c: Conn, client: Dictionary, ack: int) -> void:
 			pending.append(g)
 			pending_gold += int(g.amount)
 	c.grants = pending
+	if not c.traded_away.is_empty():
+		client = ProfileGuard.strip_items(client, c.traded_away, ProfileGuard.items_by_uid(c.data))
 	var trust := dev_trust_client or c.is_gm
 	var merged := ProfileGuard.merge(c.data, client, pending_gold, trust)
 	var money_from_server: bool = merged.get("_money_from_server", false)

@@ -225,6 +225,24 @@ func run() -> void:
 	tick(PubgServer.END_SEC + 1)
 	check("Trận solo đóng", ps.matches.is_empty())
 
+	## Chọn bản đồ: chỉ ghép người có chung map đã tích, trận bốc trong phần chung
+	var x1 := conn(21, "Xuan")
+	var x2 := conn(22, "Yen")
+	var x3 := conn(23, "Ut")
+	for x in [x1, x2, x3]:
+		x.hub = true
+	op(x1, PubgServer.OP_CREATE, {"mode": 1, "maps": [319]})
+	op(x2, PubgServer.OP_CREATE, {"mode": 1, "maps": [224]})
+	tick(6)
+	check("Khác map đã tích -> không ghép chung", ps.matches.is_empty() and int(x1.last("searching").get("found", 0)) == 1)
+	op(x3, PubgServer.OP_CREATE, {"mode": 1, "maps": [224, 336, 99999]})
+	tick(6)
+	var m3: Dictionary = ps.matches.values()[0] if ps.matches.size() == 1 else {}
+	check("Chung map 224 -> mở trận trên Sa Mạc Địa Biểu", not m3.is_empty() and int(m3.map) == 224
+		and m3.alive.has(22) and m3.alive.has(23) and not m3.alive.has(21), m3.get("map"))
+	check("Người tích map khác vẫn đang tìm", ps.room_of.has(21) and bool(ps.rooms[ps.room_of[21]].searching))
+	check("Map lạ bị bỏ, không tích gì = mọi map", SurvivalMaps.sanitize([224, 99999]) == [224] and SurvivalMaps.sanitize([]) == SurvivalMaps.ids())
+
 	## Giờ mở (máy chủ chạy UTC vẫn tính theo giờ Việt Nam)
 	gs.env["PUBG_ALWAYS_OPEN"] = "0"
 	var ps2 := PubgServer.new(gs)

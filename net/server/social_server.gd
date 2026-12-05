@@ -57,6 +57,7 @@ const SEC_UNLOCK := 4   ## hash1
 class Trade:
 	var session: TradeSession
 	var conns: Array = []          ## [GameServer.Conn, GameServer.Conn] cùng thứ tự session.sides
+	var offered: Array = []        ## [uid bên 0, uid bên 1] chụp lúc bấm Đồng ý (trước khi chốt)
 
 var gs: GameServer
 var _invites: Dictionary = {}          ## "from_eid:to_eid" -> Dictionary thông tin lời mời
@@ -240,6 +241,13 @@ func on_trade_op(c, b: StreamPeerBuffer) -> void:
 		OP_LOCK:
 			err = t.session.lock(side)
 		OP_CONFIRM:
+			## Chụp đồ 2 phòng TRƯỚC khi chốt (chốt xong phòng rỗng): thành công thì ghi món nào đã rời chủ nào (_end).
+			t.offered = []
+			for s in t.session.sides:
+				var uids := []
+				for it in s.room.inventory:
+					uids.append((it as ItemInstance).uid)
+				t.offered.append(uids)
 			err = t.session.confirm(side)
 		OP_CANCEL:
 			t.session.cancel("%s đã huỷ giao dịch." % c.entity.name)
@@ -614,6 +622,11 @@ func _send_state(t: Trade) -> void:
 		gs.send(c, b)
 
 func _end(t: Trade, ok: bool, msg: String) -> void:
+	if ok and t.offered.size() == 2:
+		for i in 2:
+			for uid in t.offered[i]:
+				t.conns[i].traded_away[uid] = true
+				t.conns[1 - i].traded_away.erase(uid)   ## nhận lại món từng đưa đi: không còn là đồ đã giao
 	for c in t.conns:
 		c.trade = null
 		gs.profile_changed(c)

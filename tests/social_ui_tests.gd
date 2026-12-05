@@ -294,6 +294,29 @@ rẻ	 lắm  "))
 		check("ui: giao dịch hoàn tất", not hub.trade.active and not p.inventory.has(offer))
 		check("ui: giao dịch thành công thì cửa sổ tự đóng", not is_instance_valid(tw) or tw.is_queued_for_deletion())
 
+		## Huỷ bỏ: cửa sổ đóng luôn, món trả về túi
+		await frames()
+		if hub.start_trade(partner) == "":
+			var tw2 := TradeWindow.open(self, hub)
+			await frames()
+			var offer2 := p.inventory[0]
+			hub.trade.offer_item(hub.trade.local(), offer2)
+			press(tw2, "Huỷ bỏ")
+			await frames()
+			check("ui: Huỷ bỏ giao dịch thì cửa sổ tự đóng", not is_instance_valid(tw2) or tw2.is_queued_for_deletion())
+			check("ui: Huỷ bỏ thì món về túi", not hub.trade.active and p.inventory.has(offer2))
+
+		## Đóng bằng ✕ khi đang giao dịch = huỷ (không để giao dịch treo, món không bị giữ trong phòng)
+		await frames()
+		if hub.start_trade(partner) == "":
+			var tw3 := TradeWindow.open(self, hub)
+			await frames()
+			var offer3 := p.inventory[0]
+			hub.trade.offer_item(hub.trade.local(), offer3)
+			tw3.close_requested.emit()
+			await frames()
+			check("ui: đóng ✕ giữa chừng thì huỷ giao dịch, món về túi", not hub.trade.active and p.inventory.has(offer3))
+
 	## Lập nhóm
 	SocialDirectory.reset()
 	var tm := TeamWindow.open(self, hub)

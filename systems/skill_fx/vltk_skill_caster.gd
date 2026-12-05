@@ -359,7 +359,7 @@ static func _sect_event_stats(ctx: VltkCastContext, skill_id: int, level: int) -
 ## Nếu skill sự kiện có thuộc tính sát thương riêng (colddamage_v, firedamage_v, lightingdamage_v, poisondamage_v,
 ## physicsdamage_v, magicdamage_v...), tạo ResolvedSkillStats riêng đúng chuẩn VLTK (CreateMissleMagicAttribsData).
 static func _resolve_event_context(ctx: VltkCastContext, s: Dictionary, level: int) -> VltkCastContext:
-	if ctx == null:
+	if ctx == null or ctx.stats == null:
 		return ctx
 	var levels: Dictionary = s.get("levels", {})
 	var has_cold := levels.has("colddamage_v")
@@ -427,6 +427,8 @@ static func _resolve_event_context(ctx: VltkCastContext, s: Dictionary, level: i
 		ev_stats.five_elements_damage_p = ctx.stats.five_elements_damage_p
 		ev_stats.element = ctx.stats.element
 		ev_stats.range_multiplier = ctx.stats.range_multiplier
+		ev_stats.steal_life_p = ctx.stats.steal_life_p
+		ev_stats.steal_mana_p = ctx.stats.steal_mana_p
 
 	var series := int(s.get("series", -1))
 	if series >= 0 and series < 5:

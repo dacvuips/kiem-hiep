@@ -390,6 +390,8 @@ static func replay(caster: Node2D, vltk_skill_id: int, level: int, aim_node: Nod
 	ctx.launcher = caster
 	ctx.world = caster.get_parent()
 	ctx.stats = null
+	if (caster != null and (caster.get("pk_enemy") == true or caster.is_in_group(&"enemies"))) or (aim_node != null and aim_node.is_in_group(&"player")):
+		ctx.target_group = &"moba_all"
 	var des := VltkMath.logic_of(aim_node) if aim_node != null else aim_logic
 	VltkSkillCaster.cast(ctx, fire_id, level, des, aim_node)
 

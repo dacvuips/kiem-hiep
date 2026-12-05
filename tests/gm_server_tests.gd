@@ -26,6 +26,7 @@ class FakeConn:
 	var pubg_match := 0
 	var lonxon_host := 0
 	var trade = null
+	var stall_open := false
 	var muted_until := 0.0
 	var profile: PlayerProfile
 	var data: Dictionary = {}
@@ -59,6 +60,17 @@ class FakeAccount:
 	func gm_sanction(account_id: int, action: String, minutes: int, reason: String, by: String) -> Dictionary:
 		calls.append({"account_id": account_id, "action": action, "minutes": minutes, "reason": reason, "by": by})
 		return {"ok": ok, "message": "lỗi giả"}
+	var logs: Array = []
+	var log_ok := true
+	func gm_log(account_id: int, character_id: int, character_name: String, action: String, reason: String, gm: String,
+			gm_account_id: int, detail: Dictionary) -> Dictionary:
+		if not log_ok:
+			return {"ok": false, "message": "mất kết nối giả"}
+		logs.push_front({"id": logs.size() + 1, "account_id": account_id, "character_id": character_id, "character_name": character_name,
+			"action": action, "reason": reason, "gm": gm, "gm_account_id": gm_account_id, "detail": detail})
+		return {"ok": true, "id": logs.size()}
+	func gm_logs(account_id: int, _limit := 100) -> Dictionary:
+		return {"ok": true, "logs": logs.filter(func(e: Dictionary) -> bool: return int(e["account_id"]) == account_id)}
 
 class FakeGs:
 	var conns: Array = []
@@ -94,6 +106,10 @@ class FakeGs:
 		profile_changed(c)
 	func grid_of(_e) -> FakeGrid:
 		return grid
+	var flushes := 0
+	func flush_save(c) -> bool:
+		flushes += 1
+		return c.connected
 
 var gs := FakeGs.new()
 var gm: GmServer
@@ -210,6 +226,92 @@ func _ready() -> void:
 	far.pubg_match = 0
 	r = await _act(admin, "level", 999999999, {"value": 1})
 	check("ID không online: báo rõ", not r.get("ok", true) and str(r.get("msg")).contains("999999999"), r)
+
+	## Xem tài khoản: nhận đúng hồ sơ thật của người đó (không phải của GM), không sửa gì
+	far.profile.gold = 123456
+	far.profile.storage_gold = 777
+	var lv_before := far.profile.level
+	await _act(admin, "inspect", 731004218)
+	var ins: Dictionary = admin.last("inspect")
+	var got := PlayerProfile.from_dict(ins.get("data", {}))
+	check("xem tài khoản: đúng người, đủ tiền / rương / cấp", str(ins.get("id")) == "731004218" and got.display_name == "XaTit"
+		and got.gold == 123456 and got.storage_gold == 777 and got.level == lv_before, ins.keys())
+	check("xem tài khoản: có hành trang (HKMP vừa cấp)", got.inventory.size() > 0 or far.profile.sect_id == "", got.inventory.size())
+	check("xem tài khoản: người bị xem không nhận thông báo", far.notices.filter(func(t: String) -> bool: return t.contains("xem")).is_empty())
+	normal.gm_msgs.clear()
+	gm.on_event(normal, {"op": "gm_act", "act": "inspect", "id": "731004218"})
+	check("người thường không xem được tài khoản người khác", normal.last("inspect").is_empty())
+
+	## Xem tài khoản: trừ tiền / xoá / tháo đồ — luôn ghi nhật ký trước, ghi không được thì không làm
+	var logs_msg: Dictionary = admin.last("logs")
+	check("xem tài khoản: kèm nhật ký GM", logs_msg.get("ok", false) and str(logs_msg.get("id")) == "731004218", logs_msg)
+	r = await _act(admin, "money", 731004218, {"field": "gold", "amount": 23456})
+	check("trừ tiền: thiếu lý do thì không làm", not r.get("ok", true) and far.profile.gold == 123456 and gs.account.logs.is_empty(), r)
+	r = await _act(admin, "money", 731004218, {"field": "gold", "amount": 23456, "reason": "hack tiền"})
+	var lg: Dictionary = gs.account.logs[0] if not gs.account.logs.is_empty() else {}
+	check("trừ lượng: đúng số + ghi nhật ký đúng tài khoản", r.get("ok", false) and far.profile.gold == 100000 and lg.get("action") == "money_take"
+		and int(lg.get("account_id")) == far.account_id and int(lg["detail"]["before"]) == 123456 and int(lg["detail"]["amount"]) == 23456
+		and lg.get("reason") == "hack tiền" and str(lg["gm"]) == "HoaNhan" and int(lg["character_id"]) == 731004218, [r, lg])
+	check("trừ tiền: hồ sơ được chụp lại để lưu", int(far.data.get("gold", -1)) == 100000, far.data.get("gold"))
+	check("trừ tiền: GM nhận lại hồ sơ mới + nhật ký mới", PlayerProfile.from_dict(admin.last("inspect").get("data", {})).gold == 100000
+		and admin.last("logs").get("logs", []).size() == 1)
+	r = await _act(admin, "money", 731004218, {"field": "storage_gold", "amount": 778, "reason": "x"})
+	check("trừ quá số đang có: từ chối, không ghi nhật ký", not r.get("ok", true) and far.profile.storage_gold == 777 and gs.account.logs.size() == 1, r)
+	far.profile.xu = 50
+	far.profile.jade = 9
+	r = await _act(admin, "money", 731004218, {"field": "xu", "amount": 50, "reason": "x"})
+	var r2 := await _act(admin, "money", 731004218, {"field": "jade", "amount": 4, "reason": "x"})
+	check("trừ xu + KNB", r.get("ok", false) and r2.get("ok", false) and far.profile.xu == 0 and far.profile.jade == 5, [r, r2])
+	r = await _act(admin, "money", 731004218, {"field": "level", "amount": 1, "reason": "x"})
+	check("loại tiền lạ: từ chối", not r.get("ok", true) and far.profile.level == lv_before, r)
+	gs.account.log_ok = false
+	r = await _act(admin, "money", 731004218, {"field": "gold", "amount": 1, "reason": "x"})
+	check("không ghi được nhật ký: không trừ", not r.get("ok", true) and far.profile.gold == 100000, r)
+	gs.account.log_ok = true
+	## Đồ: tháo, xoá trong túi / rương / đang mặc
+	var sword := ItemGenerator.generate_gold(ItemDatabase.get_gold_set_members(1)[0], 10) if not ItemDatabase.get_gold_set_members(1).is_empty() else null
+	if sword != null:
+		far.profile.inventory.clear()
+		far.profile.equipment.clear()
+		sword.uid = ItemInstance.new_uid()   ## (món nạp từ DB luôn có uid)
+		far.profile.equipment[Equipment.Part.WEAPON] = sword   ## đặt thẳng vào ô (không qua yêu cầu sức mạnh / môn phái)
+		var worn := GmServer.find_item(far.profile, sword.uid)
+		check("chuẩn bị: món thử đang mặc", not worn.is_empty() and worn["where"] == "equip", worn)
+		var n_logs: int = gs.account.logs.size()
+		r = await _act(admin, "unequip", 731004218, {"uid": sword.uid, "reason": "kiểm tra"})
+		var after := GmServer.find_item(far.profile, sword.uid)
+		check("tháo đồ: về hành trang + nhật ký item_unequip", r.get("ok", false) and after.get("where") == "bag"
+			and gs.account.logs[0].get("action") == "item_unequip" and gs.account.logs.size() == n_logs + 1, [r, after])
+		r = await _act(admin, "unequip", 731004218, {"uid": sword.uid, "reason": "kiểm tra"})
+		check("tháo món không đang mặc: từ chối", not r.get("ok", true), r)
+		far.stall_open = true
+		r = await _act(admin, "item_del", 731004218, {"uid": sword.uid, "reason": "đồ bug"})
+		check("đang bày bán: không xoá đồ", not r.get("ok", true) and not GmServer.find_item(far.profile, sword.uid).is_empty(), r)
+		far.stall_open = false
+		r = await _act(admin, "item_del", 731004218, {"uid": sword.uid, "reason": "đồ bug"})
+		lg = gs.account.logs[0]
+		check("xoá đồ trong túi: mất món + nhật ký giữ nguyên dữ liệu món", r.get("ok", false) and GmServer.find_item(far.profile, sword.uid).is_empty()
+			and lg.get("action") == "item_delete" and str(lg["detail"]["item"].get("uid", "")) == sword.uid and lg["detail"]["where"] == "bag", [r, lg])
+		var box := ItemGenerator.generate_gold(ItemDatabase.get_gold_set_members(1)[0], 10)
+		box.uid = ItemInstance.new_uid()
+		far.profile.storage.add_item(box)
+		r = await _act(admin, "item_del", 731004218, {"uid": box.uid, "reason": "đồ bug"})
+		check("xoá đồ trong rương", r.get("ok", false) and far.profile.storage.inventory.is_empty() and gs.account.logs[0]["detail"]["where"] == "storage", r)
+		var helm := ItemGenerator.generate_gold(ItemDatabase.get_gold_set_members(1)[0], 10)
+		helm.uid = ItemInstance.new_uid()
+		far.profile.equipment[Equipment.Part.HEAD] = helm
+		r = await _act(admin, "item_del", 731004218, {"uid": helm.uid, "reason": "đồ bug"})
+		check("xoá món đang mặc", r.get("ok", false) and GmServer.find_item(far.profile, helm.uid).is_empty() and gs.account.logs[0]["detail"]["where"] == "equip", r)
+		r = await _act(admin, "item_del", 731004218, {"uid": "khong-co", "reason": "x"})
+		check("xoá món không có: từ chối", not r.get("ok", true), r)
+	normal.gm_msgs.clear()
+	var n_before: int = gs.account.logs.size()
+	await gm.on_event(normal, {"op": "gm_act", "act": "money", "id": "731004218", "field": "gold", "amount": 1, "reason": "x"})
+	check("người thường không trừ tiền người khác được", far.profile.gold == 100000 and gs.account.logs.size() == n_before)
+	far.pubg_match = 3
+	r = await _act(admin, "money", 731004218, {"field": "gold", "amount": 1, "reason": "x"})
+	check("hồ sơ tạm PUBG: không trừ tiền", not r.get("ok", true) and far.profile.gold == 100000, r)
+	far.pubg_match = 0
 
 	## Cấm chat / khoá nick qua server tài khoản
 	r = await _act(admin, "mute", 731004218, {"minutes": 30})

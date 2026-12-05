@@ -25,6 +25,7 @@ var _host_buttons: Array[Button] = []
 var _host_players: Array[int] = []
 ## Tên map từng host (S_LONXON "hosts" .map).
 var _host_maps: Array[String] = []
+var _host_map_ids: Array[int] = []
 
 static func open(host: Node, profile: PlayerProfile, on_play: Callable = Callable()) -> SocialWindow:
 	var script: GDScript = load("res://ui/lon_xon/lon_xon_window.gd")
@@ -40,6 +41,7 @@ func _init(profile: PlayerProfile = null, on_play: Callable = Callable()) -> voi
 	for i in HOST_COUNT:
 		_host_players.append(0)
 		_host_maps.append("")
+		_host_map_ids.append(0)
 
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 10)
@@ -79,6 +81,7 @@ func _on_lonxon_message(msg: Dictionary) -> void:
 				if i >= 0 and i < _host_players.size():
 					_host_players[i] = int(h.get("players", 0))
 					_host_maps[i] = str(h.get("map", ""))
+					_host_map_ids[i] = int(h.get("map_id", 0))
 			if _tab == 0:
 				_refresh_hosts()
 		"match":
@@ -133,6 +136,11 @@ func _render_play() -> void:
 		_host_buttons.append(b)
 	_refresh_hosts()
 
+	## Chọn bản đồ: host đang vắng sẽ bốc lại map trong các map đã tích khi mình vào (host đang có người thì giữ map hiện tại).
+	var picker := SurvivalMapPicker.create(4, 200.0)
+	picker.selection_changed.connect(func(_ids: Array) -> void: _refresh_hosts())
+	_content_box.add_child(picker)
+
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_content_box.add_child(row)
@@ -161,6 +169,11 @@ func _refresh_hosts() -> void:
 		var b := _host_buttons[i]
 		var cnt: int = _host_players[i] if i < _host_players.size() else 0
 		var map_name: String = _host_maps[i] if i < _host_maps.size() else ""
+		var map_id: int = _host_map_ids[i] if i < _host_map_ids.size() else 0
+		if cnt == 0 and map_id != 0 and not SurvivalMaps.selection().has(map_id):
+			map_name = "🎲 map đã tích"   ## host vắng: vào là bốc lại trong các map đã tích
+		elif cnt > 0 and map_id != 0 and not SurvivalMaps.selection().has(map_id):
+			map_name += " ⚠"            ## đang có người chơi map mình không tích
 		b.text = ("Host %d\n👤 %d/%d" % [i + 1, cnt, HOST_CAPACITY]) + (("\n" + map_name) if map_name != "" else "")
 		b.button_pressed = (i + 1) == _selected_host
 		b.modulate = Color(1.2, 1.1, 0.6) if (i + 1) == _selected_host else Color(0.85, 0.85, 0.85)
@@ -174,7 +187,7 @@ func _on_start_pressed() -> void:
 		return
 	_joining = true
 	_set_status("⏳ Đang vào Host %d…" % _selected_host)
-	NetClient.send_lonxon(LonXonServer.OP_JOIN, {"host": _selected_host})
+	NetClient.send_lonxon(LonXonServer.OP_JOIN, {"host": _selected_host, "maps": SurvivalMaps.selection()})
 
 # ------------------------------------------------------------------ tab Luật Chơi
 func _render_rules() -> void:

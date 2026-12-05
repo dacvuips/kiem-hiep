@@ -19,7 +19,7 @@ class_name LonXonServer
 ##   "died" {respawn_in, items, tokens, killer}        "respawn" {}                           "level" {level, gained}
 
 const OP_STATE := 1
-const OP_JOIN := 2        ## {host 1..HOST_COUNT}
+const OP_JOIN := 2        ## {host 1..HOST_COUNT, maps: [id SurvivalMaps đã tích]} — host đang vắng thì bốc lại map trong các map này
 const OP_QUIT := 3        ## trong host: rời
 const OP_DRAFT := 4       ## {horse 1-5, weapon 0-13} — chọn thẻ 5x (1 lần mỗi lần sống)
 
@@ -41,7 +41,8 @@ var hosts := {}          ## rid -> {host, rid, slot, base, map, box, monsters: [
 var host_of := {}        ## character_id -> rid (đã giữ chỗ / đang ở trong)
 var dead_at := {}        ## character_id -> lúc chết (đang chờ hồi sinh)
 var protect_until := {}  ## character_id -> hết miễn sát thương sau hồi sinh
-var drafted := {}        ## character_id -> true (đã chọn thẻ 5x của lần sống này)
+var drafted := {}        ## character_id -> {horse, weapon, items: {part: ItemInstance}}: thẻ 5x chọn 1 LẦN lúc vào host;
+                         ##   ngựa + vũ khí đó KHÔNG rơi khi chết (giữ theo người suốt host)
 var _board_in := 0.0
 var _tick_in := 0.0
 ## Chỉ cho bài test online (LONXON_TEST_SPAWN=1): mọi người vào / hồi sinh sát tâm khung host (bot đi bộ không phải băng cả khung).
@@ -138,7 +139,7 @@ func handle(c, op: int, args: Dictionary) -> void:
 		OP_STATE:
 			_send(c, _hosts_msg())
 		OP_JOIN:
-			_join(c, int(args.get("host", 0)))
+			_join(c, int(args.get("host", 0)), SurvivalMaps.sanitize(args.get("maps", [])))
 
 func _hosts_msg() -> Dictionary:
 	_ensure_hosts()
@@ -146,12 +147,12 @@ func _hosts_msg() -> Dictionary:
 	for rid in hosts:
 		var h: Dictionary = hosts[rid]
 		out.append({"host": int(h.host), "players": (h.members as Dictionary).size(), "cap": LonXonRules.HOST_CAPACITY,
-			"map": SurvivalMaps.name_of(int(h.map))})
+			"map": SurvivalMaps.name_of(int(h.map)), "map_id": int(h.map)})
 	out.sort_custom(func(a, b): return int(a.host) < int(b.host))
 	return {"op": "hosts", "hosts": out}
 
 ## Giữ chỗ trong host `n` (từ Hub) rồi báo "match" -> game vào map.
-func _join(c, n: int) -> void:
+func _join(c, n: int, maps: Array = []) -> void:
 	var h := host_by_index(n)
 	if h.is_empty():
 		_reject(c, "Host không tồn tại.")
@@ -166,6 +167,11 @@ func _join(c, n: int) -> void:
 	if not h.members.has(c.character_id) and (h.members as Dictionary).size() >= LonXonRules.HOST_CAPACITY:
 		_reject(c, "Host %d đã đủ %d người." % [n, LonXonRules.HOST_CAPACITY])
 		return
+	## Host đang vắng (chưa sinh quái): người vào đầu tiên quyết map — map hiện tại không nằm trong các map đã tích thì bốc lại.
+	if (h.members as Dictionary).is_empty() and (h.monsters as Array).is_empty() and not maps.is_empty() and not maps.has(int(h.map)):
+		var id := SurvivalMaps.pick_from(maps)
+		h["map"] = id
+		h["box"] = SurvivalMaps.arena_box(id)
 	h.members[c.character_id] = true
 	h.reserved_at[c.character_id] = gs.now()
 	host_of[c.character_id] = h.rid
@@ -230,7 +236,7 @@ func place(c) -> void:
 	c.entity.pos = random_spot(h)
 	c.view_cell = Vector2i(1 << 30, 1 << 30)
 
-## Chỗ đứng ngẫu nhiên trong khung host (giữa 80% khung, ô đi được).
+## Chỗ đứng ngẫu nhiên trong khung host (thụt vào từ rìa theo SurvivalMaps.SPAWN_MARGIN, ô đi được).
 func random_spot(h: Dictionary) -> Vector2:
 	var box: Rect2 = h.box
 	var g := _grid_of(h)
@@ -238,12 +244,7 @@ func random_spot(h: Dictionary) -> Vector2:
 		## Test: mọi người đứng chung 1 chỗ cạnh con quái đầu tiên của host (khung ngẫu nhiên — tâm khung có thể không có quái gần).
 		var anchor: Vector2 = (h.monsters[0] as ServerMonster).pos + Vector2(160, 0) if not (h.monsters as Array).is_empty() else box.get_center()
 		return g.open_spawn_near(anchor + Vector2(randf_range(-40, 40), randf_range(-20, 20)))
-	for i in 8:
-		var p := box.position + Vector2(randf_range(0.1, 0.9) * box.size.x, randf_range(0.1, 0.9) * box.size.y)
-		var s: Vector2 = g.free_near(p) if g != null else p
-		if s != Vector2.ZERO and box.has_point(s):
-			return s
-	return g.open_spawn_near(box.get_center()) if g != null else box.get_center()
+	return SurvivalMaps.pick_spawn_pos(box, g, false)
 
 func on_entered(c) -> void:
 	var h: Dictionary = hosts.get(int(c.lonxon_host), {})
@@ -258,20 +259,59 @@ func on_entered(c) -> void:
 func _draft(c, args: Dictionary) -> void:
 	if drafted.has(c.character_id) or dead_at.has(c.character_id):
 		return
-	drafted[c.character_id] = true
+	drafted[c.character_id] = {"horse": int(args.get("horse", 1)), "weapon": int(args.get("weapon", 0))}
+	_give_draft(c)
+
+## Cấp ngựa + vũ khí 5x theo thẻ đã chọn (1 lần lúc chọn). Ghi lại món đã cấp để lúc chết giữ lại, không rơi.
+func _give_draft(c) -> void:
+	var pick: Variant = drafted.get(c.character_id)
+	if not pick is Dictionary or c.profile == null:
+		return
+	var args: Dictionary = pick
 	var p: PlayerProfile = c.profile
 	var elem := int(p.get_element())
 	var horse := PubgDraftPopup.make_horse(int(args.get("horse", 1)), elem, PubgDraftPopup.TIER_LONXON)
 	var weapon := PubgDraftPopup.make_weapon(int(args.get("weapon", 0)), elem, PubgDraftPopup.TIER_LONXON)
+	var kept := {}
 	if horse != null:
 		p.equipment[Equipment.Part.HORSE] = horse
 		p.riding = true
+		kept[Equipment.Part.HORSE] = horse
 	if weapon != null:
 		p.equipment[Equipment.Part.WEAPON] = weapon
 		PubgDraftPopup.auto_meet_weapon(p, weapon)
+		kept[Equipment.Part.WEAPON] = weapon
+	args["items"] = kept
 	if p.has_method("recalc_stats"):
 		p.call("recalc_stats")
 	gs.profile_changed(c)
+
+## Gỡ ngựa + vũ khí đã chọn ra khỏi hồ sơ (đang mặc hay nằm trong túi) trước khi rớt đồ. Trả về {part: món}.
+func _take_draft_items(c) -> Dictionary:
+	var pick: Variant = drafted.get(c.character_id)
+	if not pick is Dictionary:
+		return {}
+	var p: PlayerProfile = c.profile
+	var out := {}
+	var items: Dictionary = (pick as Dictionary).get("items", {})
+	for part in items:
+		var it: ItemInstance = items[part]
+		for slot in p.equipment.keys():
+			if p.equipment[slot] == it:
+				p.equipment.erase(slot)
+				out[part] = it
+		var idx := p.inventory.find(it)
+		if idx >= 0:
+			p.inventory.remove_at(idx)
+			out[part] = it
+	return out
+
+## Mặc lại ngựa + vũ khí đã chọn (sau khi rớt đồ). Không cưỡi lúc đang chết — hồi sinh mới lên ngựa.
+func _restore_draft_items(c, kept: Dictionary) -> void:
+	for part in kept:
+		c.profile.equipment[part] = kept[part]
+	if c.profile.has_method("recalc_stats"):
+		c.profile.call("recalc_stats")
 
 ## Người hạ đòn cuối 1 quái trong host: +5 cấp.
 func on_monster_killed(c) -> void:
@@ -304,7 +344,9 @@ func _drop_everything(c) -> Vector2i:
 	var h: Dictionary = hosts.get(int(c.lonxon_host), {})
 	if h.is_empty() or c.entity == null or c.profile == null:
 		return Vector2i.ZERO
+	var kept := _take_draft_items(c)   ## ngựa + vũ khí đã chọn đầu host: giữ lại, không rơi
 	var items := LonXonRules.death_drops(c.profile)
+	_restore_draft_items(c, kept)
 	var held := int(h.tokens.get(c.character_id, 0))
 	var split := LonXonRules.death_token_split(held)
 	h.tokens[c.character_id] = split.y
@@ -352,11 +394,12 @@ func on_revive(c) -> bool:
 		return true
 	var h: Dictionary = hosts.get(int(c.lonxon_host), {})
 	dead_at.erase(c.character_id)
-	drafted.erase(c.character_id)
 	protect_until[c.character_id] = gs.now() + LonXonRules.SPAWN_PROTECT_SEC
 	if c.entity:
 		c.entity.flags &= ~NetProto.FLAG_DEAD
 	LonXonRules.give_potions(c.profile)
+	if c.profile.equipment.get(Equipment.Part.HORSE) != null:
+		c.profile.riding = true   ## ngựa đã chọn vẫn theo người (không rơi khi chết) -> lên ngựa lại
 	gs.profile_changed(c)
 	if c.entity and not h.is_empty():
 		gs.teleport(c, random_spot(h))

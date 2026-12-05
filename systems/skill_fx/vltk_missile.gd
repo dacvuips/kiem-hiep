@@ -162,10 +162,7 @@ func _setup(cast_ctx: VltkCastContext, skill_lv: Dictionary, m_data: Dictionary,
 	var fly: Variant = _phase(Phase.FLY)
 	_anim = VltkSkillData.anim(str(fly["anim"])) if fly is Dictionary else {}
 	_ground_fx = fly is Dictionary and VltkSkillData.is_ground_anim(str(fly["anim"]))
-	if _anim.get("additive", false):
-		_sprite.material = VltkEffect.get_add_material()
-	else:
-		_sprite.material = null
+	VltkEffect.apply_blend(_sprite, _anim)
 	_sprite.texture = VltkSkillData.texture(str(fly["anim"])) if fly is Dictionary else null
 	status = Phase.WAIT
 	global_position = VltkMath.to_world(logic)

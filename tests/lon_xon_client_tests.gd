@@ -132,7 +132,7 @@ func _client_tests() -> void:
 	cl._on_message({"op": "respawn", "protect": 3})
 	check("Server báo respawn: sống lại, ẩn đếm ngược", player.revived == 1 and not cl._countdown.visible and not cl._dead)
 	popups = get_tree().get_nodes_in_group("pubg_draft_popup")
-	check("Hồi sinh: mở lại popup chọn thẻ 5x", popups.size() == 1)
+	check("Hồi sinh: KHÔNG mở lại popup chọn thẻ 5x", popups.is_empty())
 	for pp in popups:
 		pp.queue_free()
 

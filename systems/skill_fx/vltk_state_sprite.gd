@@ -53,8 +53,7 @@ func _ready() -> void:
 	_sprite = Sprite2D.new()
 	_sprite.centered = false
 	_sprite.region_enabled = true
-	if _anim.get("additive", false):
-		_sprite.material = VltkEffect.get_add_material()
+	VltkEffect.apply_blend(_sprite, _anim)
 	_sprite.texture = VltkSkillData.texture(str(_state.get("anim", "")))
 	add_child(_sprite)
 	_update()
@@ -92,11 +91,7 @@ func _update() -> void:
 	if _sprite.texture == null:
 		return
 
-	if anim_data.get("additive", false):
-		if _sprite.material == null:
-			_sprite.material = VltkEffect.get_add_material()
-	elif _sprite.material != null:
-		_sprite.material = null
+	VltkEffect.apply_blend(_sprite, anim_data)
 
 	var frames := maxi(1, int(_state.get("frames", 1)))
 	var dirs := maxi(1, int(_state.get("dirs", 1)))

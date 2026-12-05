@@ -105,6 +105,18 @@ func gm_sanction(account_id: int, action: String, minutes: int, reason: String, 
 	return await _call(HTTPClient.METHOD_POST, "/internal/game/gm-sanction",
 		{"account_id": account_id, "action": action, "minutes": minutes, "reason": reason, "by": by})
 
+## Ghi nhật ký GM (xoá / tháo đồ, trừ tiền người chơi) vào account_gm_logs, gắn với tài khoản đó — bảng chỉ thêm, giữ vĩnh viễn.
+## Phải gọi TRƯỚC khi sửa hồ sơ: {ok:false} thì không được làm thao tác. Trả {ok, id}.
+func gm_log(account_id: int, character_id: int, character_name: String, action: String, reason: String, gm: String,
+		gm_account_id: int, detail: Dictionary) -> Dictionary:
+	return await _call(HTTPClient.METHOD_POST, "/internal/game/gm-log", {"account_id": account_id, "character_id": character_id,
+		"character_name": character_name, "action": action, "reason": reason, "gm": gm, "gm_account_id": gm_account_id, "detail": detail})
+
+## Nhật ký GM của tài khoản (mọi nhân vật, mới nhất trước).
+## Trả {ok, logs: [{id, character_id, character_name, action, reason, gm, gm_account_id, detail, created_at}]}.
+func gm_logs(account_id: int, limit := 100) -> Dictionary:
+	return await _call(HTTPClient.METHOD_GET, "/internal/game/gm-log?account_id=%d&limit=%d" % [account_id, limit], {})
+
 func _call(method: HTTPClient.Method, path: String, body: Dictionary) -> Dictionary:
 	var http := HTTPRequest.new()
 	http.timeout = 10.0

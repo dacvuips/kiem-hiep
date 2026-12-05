@@ -8,7 +8,8 @@ class_name ActorFrames3D
 ##   - Người (CharacterAvatar): 11 lớp bộ phận (bỏ bóng — bóng 3D là mảng tròn dưới đất).
 ##   - Quái / xác quái (MonsterSprite): lớp thân.
 ##   - Còn lại (NPC đứng, đạn / hiệu ứng chiêu VLTK, đạn kiểu cũ...): các Sprite2D / AnimatedSprite2D con của node.
-##     Lớp vẽ CỘNG SÁNG ở 2D (CanvasItemMaterial BLEND_MODE_ADD — đa số hiệu ứng chiêu) cũng cộng sáng trong 3D.
+##     Lớp vẽ CỘNG SÁNG ở 2D (CanvasItemMaterial BLEND_MODE_ADD) cũng cộng sáng trong 3D. Ảnh chiêu gốc cộng sáng đã luma-key
+##     (meta VltkEffect.GLOW_META) vẽ alpha thường như 2D nhưng vẫn hắt vầng sáng.
 ## XOAY CAMERA: hướng vẽ = hướng nhân vật nhìn TỪ camera (như Character3D) -> người / quái vẽ lại hướng đã bù góc xoay.
 ## Lớp nhiều tấm chồng nhau: mỗi lớp dịch về phía camera 1 chút theo thứ tự vẽ để không nhấp nháy.
 
@@ -76,6 +77,7 @@ static func _find_monster_sprite(n: Node) -> MonsterSprite:
 	return null
 
 func _exit_tree() -> void:
+	_glow_owners.erase(self)
 	if _proxy != null:
 		_proxy.free()
 		_proxy = null
@@ -335,9 +337,11 @@ func _add_sprite(items: Array, s: Node2D, tex: Texture2D, region: Rect2, xf: Tra
 	var m := s.material as CanvasItemMaterial
 	if m != null and m.blend_mode == CanvasItemMaterial.BLEND_MODE_ADD:
 		add = true
+	## Ảnh chiêu gốc cộng sáng (đã luma-key, 2D vẽ alpha thường — VltkEffect.apply_blend): vẫn hắt vầng sáng xuống đất.
+	var glow: bool = add or bool(s.get_meta(VltkEffect.GLOW_META, false))
 	items.append({"tex": tex, "region": region if use_region else Rect2(Vector2.ZERO, size),
 		"tl": xf * local_pos, "size": size, "scale": Vector2(absf(sc.x), absf(sc.y)),
-		"flip": bool(s.get("flip_h")) != (sc.x < 0.0), "color": c, "add": add})
+		"flip": bool(s.get("flip_h")) != (sc.x < 0.0), "color": c, "add": add, "glow": glow})
 
 ## ---------- dựng 3D ----------
 
@@ -434,9 +438,9 @@ func _apply(items: Array, ground: Vector2) -> void:
 			sp.no_depth_test = soft
 			sp.position = toward * (LAYER_GAP * i + push)
 			sp.visible = true
-			if skill_light and not add and _is_solid(it["tex"]):
+			if skill_light and not it.get("glow", add) and _is_solid(it["tex"]):
 				_copy_to_caster(sp, _caster_at(i))
-			if skill_light and add:
+			if skill_light and it.get("glow", add):
 				## gom sáng: màu trung bình phần sáng của ảnh · màu nhuộm, theo diện tích (px màn hình)
 				var area := size.x * sc.x * size.y * sc.y
 				var gc := _glow_color(it["tex"])
@@ -643,10 +647,13 @@ static func _glow_color(tex: Texture2D) -> Color:
 
 static var _glow_tex: ImageTexture
 static var _glow_mat: StandardMaterial3D
+## Các hình đang hắt vầng sáng (để chia sáng khi nhiều vầng chồng lên nhau).
+static var _glow_owners: Array = []
 func _update_glow(acc: Color, area: float, h_acc: float) -> void:
 	if area <= 1.0:
 		if _glow != null:
 			_glow.visible = false
+		_glow_owners.erase(self)
 		return
 	if _glow == null:
 		if _glow_tex == null:
@@ -680,7 +687,17 @@ func _update_glow(acc: Color, area: float, h_acc: float) -> void:
 	var size_m := sqrt(area) * PX / Z_SCREEN                ## cỡ hiệu ứng (m)
 	var fade := clampf(1.0 - h / 3.0, 0.15, 1.0)           ## bay càng cao càng mờ
 	var k := GLOW_MAX * fade * clampf(area / GLOW_REF_AREA, 0.25, 1.0)
-	_glow.modulate = Color(col.r * k, col.g * k, col.b * k, 1.0)
 	var radius := clampf(size_m * 0.9 + h * 0.4, 0.5, 3.0)  ## cao thì loang rộng
+	## Vầng sáng là cộng sáng: chiêu nhiều đạn chụm 1 chỗ (Thiên Thân Đảo Huyền 4x4 = 16 đạn) cộng 16 vầng thành elip trắng
+	## loá trên đất. Chia độ sáng cho số vầng đang sáng trong bán kính -> cả cụm chỉ sáng ~ 1 vầng.
+	if not _glow_owners.has(self):
+		_glow_owners.append(self)
+	var near := 1
+	for o in _glow_owners:
+		if o != self and is_instance_valid(o) and o.is_inside_tree() and o._glow != null and o._glow.visible \
+				and (o as Node3D).global_position.distance_to(global_position) < radius:
+			near += 1
+	k /= float(near)
+	_glow.modulate = Color(col.r * k, col.g * k, col.b * k, 1.0)
 	_glow.pixel_size = radius * 2.0 / 64.0
 	_glow.visible = true

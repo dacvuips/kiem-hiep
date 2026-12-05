@@ -33,13 +33,16 @@ var _z := 0.0
 var _dir64 := 0
 var _dirs := 1
 
-static var _mat_add: CanvasItemMaterial = null
-
-static func get_add_material() -> CanvasItemMaterial:
-	if _mat_add == null:
-		_mat_add = CanvasItemMaterial.new()
-		_mat_add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	return _mat_add
+## Ảnh "additive" trong anims.json (SPR gốc nền đen vẽ cho cộng sáng) ĐÃ luma-key lúc nhập (alpha = độ sáng, màu chia
+## lại — tools/import_vltk_skill_fx.py luma_key_if_additive): vẽ alpha THƯỜNG ra màu gốc + nền × (1 - độ sáng), nền tối
+## giống hệt cộng sáng. Không bật thêm BLEND_MODE_ADD: cộng 2 lần làm nền sáng (sa mạc, tuyết) cháy trắng (Hoa Sơn).
+## Gốc KMissleRes vẽ đạn bằng IMAGE_RENDER_STYLE_ALPHA_NOT_BE_LIT (alpha thường).
+## Ảnh vẫn được đánh dấu meta GLOW_META để chế độ 3D (ActorFrames3D) hắt vầng sáng xuống đất như trước.
+const GLOW_META := &"vltk_glow"
+static func apply_blend(sprite: CanvasItem, anim_data: Dictionary) -> void:
+	if sprite.material != null:
+		sprite.material = null
+	sprite.set_meta(GLOW_META, bool(anim_data.get("additive", false)))
 
 @onready var _sprite: Sprite2D = $Sprite
 
@@ -77,10 +80,7 @@ func _setup(phase: Dictionary, anim: Dictionary, logic_pos: Vector2, z: float, d
 	z_index = DRAW_Z
 	if _sprite == null:
 		_sprite = $Sprite
-	if anim.get("additive", false):
-		_sprite.material = get_add_material()
-	else:
-		_sprite.material = null
+	apply_blend(_sprite, anim)
 	_sprite.texture = VltkSkillData.texture(str(phase.get("anim", "")))
 	_sprite.centered = false
 	_sprite.region_enabled = true

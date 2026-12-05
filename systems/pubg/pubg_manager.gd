@@ -594,15 +594,12 @@ static func start_match(profile: PlayerProfile, room: Dictionary) -> Dictionary:
 		SaveManager.profile_changed.emit(profile)
 
 	# 3. Chọn ngẫu nhiên 1 map sinh tồn, khung chơi = cả map
-	map_id = SurvivalMaps.random_id()
+	map_id = SurvivalMaps.pick_from(SurvivalMaps.selection())   ## chỉ bốc trong các map người chơi đã tích
 	fixed_outer_boundary = SurvivalMaps.arena_box(map_id)
 	start_zone(fixed_outer_boundary, randi())
 
-	# 4. Tạo vị trí xuất hiện (Tất cả thành viên trong squad xuất hiện chung 1 chỗ)
-	var spawn_pos: Vector2 = fixed_outer_boundary.position + Vector2(
-		randf_range(fixed_outer_boundary.size.x * 0.2, fixed_outer_boundary.size.x * 0.8),
-		randf_range(fixed_outer_boundary.size.y * 0.2, fixed_outer_boundary.size.y * 0.8)
-	)
+	# 4. Tạo vị trí xuất hiện (Tất cả thành viên trong squad xuất hiện chung 1 chỗ, thụt vào trong để tránh sát rìa)
+	var spawn_pos: Vector2 = SurvivalMaps.pick_spawn_pos(fixed_outer_boundary)
 
 	# 5. Thiết lập danh sách đồng đội (Squad)
 	current_squad_members.clear()

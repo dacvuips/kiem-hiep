@@ -123,6 +123,20 @@ func _act(c, a: Dictionary) -> void:
 	var temp: bool = t.pubg_match != 0 or t.lonxon_host != 0   ## hồ sơ TẠM (PUBG / Lộn Xộn): không sửa hồ sơ
 	var msg := ""
 	match act:
+		"inspect":
+			## Xem tài khoản: gửi NGUYÊN hồ sơ server của người đó (trang bị, hành trang, rương, skill, tiền) — chỉ đọc, không sửa gì.
+			_send_inspect(c, t)
+			print("[GM] %s (%s) xem hồ sơ %s" % [gm_name, c.username, who])
+			await _send_logs(c, t)
+			return
+		"logs":
+			await _send_logs(c, t)
+			return
+		"money", "item_del", "unequip":
+			if t.profile == null or temp:
+				_reply(c, act, false, "%s đang dùng hồ sơ tạm (PUBG / Lộn Xộn) — không sửa được." % who, t)
+				return
+			msg = await _edit_assets(c, t, act, a)
 		"goto":
 			msg = _goto(c, t)
 		"summon":
@@ -143,9 +157,12 @@ func _act(c, a: Dictionary) -> void:
 	if not ok:
 		msg = msg.substr(1)
 	print("[GM] %s (%s) -> %s [%s]: %s" % [gm_name, c.username, who, act, msg])
-	if ok and t != c and act not in ["goto", "kick", "ban", "mute", "unmute"]:
+	if ok and t != c and act not in ["goto", "kick", "ban", "mute", "unmute"] and gs.is_connected_conn(t):
 		gs.notice(t, "[GM] %s" % msg)
 	_reply(c, act, ok, msg, t if act not in ["kick", "ban"] else null)
+	if act in ["money", "item_del", "unequip"] and gs.is_connected_conn(t) and gs.is_connected_conn(c):
+		_send_inspect(c, t)   ## cửa sổ Xem Tài Khoản của GM vẽ lại theo hồ sơ mới + nhật ký mới
+		await _send_logs(c, t)
 
 func _target_of(id: String):
 	if not id.is_valid_int():
@@ -299,3 +316,132 @@ func _edit_profile(t, act: String, a: Dictionary) -> String:
 			return "!Lệnh GM không hỗ trợ: %s" % act
 	gs.profile_changed(t)
 	return msg
+
+# ---------------------------------------------------------------- xem tài khoản: tiền + đồ (có nhật ký)
+
+const MONEY_FIELDS := {"gold": "Ngân lượng", "storage_gold": "Tiền rương", "xu": "Tiền Xu", "jade": "Kim Nguyên Bảo"}
+
+func _send_inspect(c, t) -> void:
+	var who: String = t.entity.name if t.entity else (t.profile.display_name if t.profile else t.username)
+	gs.send_gm(c, {"op": "inspect", "id": str(t.character_id), "name": who, "where": where_of(t),
+		"temp": t.pubg_match != 0 or t.lonxon_host != 0, "data": t.profile.to_dict()})
+
+## Nhật ký GM của TÀI KHOẢN người đó (bảng account_gm_logs ở server tài khoản) -> S_GM {op: "logs", id, ok, logs}.
+func _send_logs(c, t) -> void:
+	var cid: int = t.character_id
+	var r: Dictionary = await gs.account.gm_logs(t.account_id)
+	if not gs.is_connected_conn(c):
+		return
+	gs.send_gm(c, {"op": "logs", "id": str(cid), "ok": bool(r.get("ok", false)), "logs": r.get("logs", []),
+		"msg": str(r.get("message", ""))})
+
+## Tìm món theo uid: {item, where: "bag" | "storage" | "equip", part}; rỗng = không có.
+static func find_item(p: PlayerProfile, uid: String) -> Dictionary:
+	if uid == "":
+		return {}
+	for it: ItemInstance in p.inventory:
+		if it.uid == uid:
+			return {"item": it, "where": "bag", "part": -1}
+	for it: ItemInstance in p.storage.inventory:
+		if it.uid == uid:
+			return {"item": it, "where": "storage", "part": -1}
+	for part in p.equipment:
+		var it: ItemInstance = p.equipment[part]
+		if it and it.uid == uid:
+			return {"item": it, "where": "equip", "part": int(part)}
+	return {}
+
+## Kiểm tra lệnh còn làm được trên hồ sơ HIỆN TẠI; trả "" = được, không thì câu lỗi ("!" đầu).
+static func check_asset_act(p: PlayerProfile, act: String, a: Dictionary) -> String:
+	match act:
+		"money":
+			var f := str(a.get("field", ""))
+			if not MONEY_FIELDS.has(f):
+				return "!Loại tiền không hợp lệ."
+			var amount := int(a.get("amount", 0))
+			if amount <= 0:
+				return "!Số tiền trừ phải lớn hơn 0."
+			var cur := int(p.get(f))
+			if amount > cur:
+				return "!Chỉ còn %s %s — không trừ %s được." % [InventoryPopup.format_money(cur), MONEY_FIELDS[f], InventoryPopup.format_money(amount)]
+		"item_del":
+			if find_item(p, str(a.get("uid", ""))).is_empty():
+				return "!Món đồ không còn trên người chơi (đã dùng / bán / chuyển)."
+		"unequip":
+			var found := find_item(p, str(a.get("uid", "")))
+			if found.is_empty() or found["where"] != "equip":
+				return "!Món đồ không còn đang mặc."
+			var spot := p.find_free_spot_any((found["item"] as ItemInstance).get_size())
+			if spot.z < 0:
+				return "!Hành trang đầy — không tháo vào túi được (có thể xoá thay vì tháo)."
+	return ""
+
+## Xoá / tháo đồ, trừ tiền. Thứ tự: (1) chờ DB khớp RAM, (2) kiểm tra, (3) GHI NHẬT KÝ (không ghi được = không làm),
+## (4) kiểm tra lại (lúc chờ người chơi có thể đã tiêu / dùng), (5) sửa + lưu ngay, chờ DB ghi xong mới báo thành công.
+func _edit_assets(c, t, act: String, a: Dictionary) -> String:
+	var who: String = t.entity.name if t.entity else t.profile.display_name
+	if t.trade != null:
+		return "!%s đang giao dịch — chờ xong rồi thử lại." % who
+	if t.stall_open and act != "money":
+		return "!%s đang bày bán — đóng quầy rồi mới sửa đồ." % who
+	var reason := str(a.get("reason", "")).strip_edges().left(200)
+	if reason == "":
+		return "!Phải nhập lý do (được ghi vào nhật ký tài khoản)."
+	if not await gs.flush_save(t):
+		return "!Chưa lưu được hồ sơ người chơi (vừa thoát / đang lưu) — thử lại."
+	var p: PlayerProfile = t.profile
+	var err := check_asset_act(p, act, a)
+	if err != "":
+		return err
+	var detail := {"act": act}
+	var found := {}
+	if act == "money":
+		var f := str(a["field"])
+		detail.merge({"field": f, "field_name": MONEY_FIELDS[f], "amount": int(a["amount"]), "before": int(p.get(f))})
+	else:
+		found = find_item(p, str(a["uid"]))
+		var it: ItemInstance = found["item"]
+		detail.merge({"uid": it.uid, "item_name": it.get_display_name(), "where": found["where"], "part": found["part"],
+			"item": it.to_dict()})
+	var gm_name: String = c.entity.name if c.entity else c.username
+	var log_act: String = {"money": "money_take", "item_del": "item_delete", "unequip": "item_unequip"}[act]
+	var lr: Dictionary = await gs.account.gm_log(t.account_id, t.character_id, who, log_act, reason, gm_name, c.account_id, detail)
+	if not lr.get("ok", false):
+		return "!Không ghi được nhật ký lên máy chủ tài khoản (%s) — chưa làm gì." % str(lr.get("message", "lỗi"))
+	if not gs.is_connected_conn(t) or t.profile != p:
+		return "!Người chơi vừa thoát — chưa làm gì (nhật ký #%d ghi ý định)." % int(lr.get("id", 0))
+	err = check_asset_act(p, act, a)
+	if err != "":
+		return err + " (nhật ký #%d ghi ý định, chưa làm gì)" % int(lr.get("id", 0))
+	var msg := ""
+	match act:
+		"money":
+			var f := str(a["field"])
+			var amount := int(a["amount"])
+			p.set(f, int(p.get(f)) - amount)
+			msg = "Đã trừ %s %s của %s (còn %s)." % [InventoryPopup.format_money(amount), MONEY_FIELDS[f], who,
+				InventoryPopup.format_money(int(p.get(f)))]
+		"item_del":
+			found = find_item(p, str(a["uid"]))
+			var it: ItemInstance = found["item"]
+			match str(found["where"]):
+				"bag":
+					p.inventory.erase(it)
+				"storage":
+					p.storage.remove_item(it)
+				_:
+					p.equipment.erase(int(found["part"]))
+					if int(found["part"]) == Equipment.Part.HORSE:
+						p.riding = false
+					p.equipment_changed.emit()
+			msg = "Đã xoá %s của %s." % [it.get_display_name(), who]
+		"unequip":
+			found = find_item(p, str(a["uid"]))
+			var it: ItemInstance = found["item"]
+			if not p.unequip(int(found["part"])):
+				return "!Hành trang đầy — không tháo được."
+			msg = "Đã tháo %s của %s vào hành trang." % [it.get_display_name(), who]
+	gs.profile_changed(t)
+	if not await gs.flush_save(t):
+		return "!%s Nhưng chưa ghi xong vào cơ sở dữ liệu (người chơi vừa thoát?) — kiểm tra lại." % msg
+	return msg + " (nhật ký #%d)" % int(lr.get("id", 0))

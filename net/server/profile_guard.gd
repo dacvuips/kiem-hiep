@@ -201,6 +201,30 @@ static func _guard_sect(server_data: Dictionary, merged: Dictionary, level: int)
 	merged["sect_id"] = server_data.get("sect_id", "")
 	merged["sect_name"] = server_data.get("sect_name", PlayerProfile.NO_SECT_NAME)
 
+## Bỏ khỏi bản game gửi những món có uid trong `gone` (đã giao đi) mà bản server (`known`) không còn giữ.
+## Món đã quay về qua giao dịch khác (server có lại) thì giữ nguyên. Trả bản sao, không sửa `client_data`.
+static func strip_items(client_data: Dictionary, gone: Dictionary, known: Dictionary) -> Dictionary:
+	var out := client_data.duplicate(true)
+	var drop := func(it: Variant) -> bool:
+		if not it is Dictionary:
+			return false
+		var uid := str(it.get("uid", ""))
+		return gone.has(uid) and not known.has(uid)
+	for key in ["inventory", "storage"]:
+		if out.get(key) is Array:
+			var list := []
+			for it in out[key]:
+				if not drop.call(it):
+					list.append(it)
+			out[key] = list
+	if out.get("equipment") is Dictionary:
+		var eq := {}
+		for k in out.equipment:
+			if not drop.call(out.equipment[k]):
+				eq[k] = out.equipment[k]
+		out["equipment"] = eq
+	return out
+
 ## Mọi món đồ trong hồ sơ (túi, trang bị, rương) theo uid.
 static func items_by_uid(data: Dictionary) -> Dictionary:
 	var out := {}

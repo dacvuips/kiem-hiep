@@ -181,12 +181,15 @@ func run() -> void:
 
 	# --- Bình chết lần đầu: rớt hết đồ + 1 Lệnh Bài
 	lx.handle(b, LonXonServer.OP_DRAFT, {"horse": 1, "weapon": 1})
+	var b_horse: ItemInstance = b.profile.equipment.get(Equipment.Part.HORSE)
+	var b_weapon: ItemInstance = b.profile.equipment.get(Equipment.Part.WEAPON)
 	var b_items := b.profile.inventory.size() + b.profile.equipment.size()
 	lx.on_died(b, "An")
 	var died := b.last("died")
 	check("Bình chết: báo chờ 5 giây, người hạ là An", float(died.get("respawn_in", 0)) == 5.0 and str(died.get("killer", "")) == "An")
-	check("Bình chết: hồ sơ trống", b.profile.inventory.is_empty() and b.profile.equipment.is_empty())
-	check("Bình chết: rớt đủ %d món + 1 Lệnh Bài" % b_items, gs.drops.size() == b_items + 1 and int(died.get("tokens", 0)) == 1)
+	check("Bình chết: túi trống, chỉ còn ngựa + vũ khí đã chọn", b.profile.inventory.is_empty() and b.profile.equipment.size() == 2
+		and b.profile.equipment.get(Equipment.Part.HORSE) == b_horse and b.profile.equipment.get(Equipment.Part.WEAPON) == b_weapon)
+	check("Bình chết: rớt đủ %d món (trừ ngựa + vũ khí) + 1 Lệnh Bài" % (b_items - 2), gs.drops.size() == b_items - 2 + 1 and int(died.get("tokens", 0)) == 1)
 	var tok_ids := _token_drop_ids()
 	check("Lệnh Bài dưới đất: 1 cái, khoá chủ 10 giây", tok_ids.size() == 1 and int(gs.drops[tok_ids[0]].item.count) == 1
 		and int(gs.drops[tok_ids[0]].token_from) == 2)
@@ -218,12 +221,15 @@ func run() -> void:
 	check("Đủ 5 giây: hồi sinh, bỏ cờ chết", not lx.dead_at.has(2) and (b.entity.flags & NetProto.FLAG_DEAD) == 0)
 	check("Hồi sinh trong khung host", (h.box as Rect2).has_point(b.entity.pos))
 	check("Hồi sinh: được 10 bình", b.profile.inventory.size() == 1 and b.profile.inventory[0].count == 10)
+	check("Hồi sinh: vẫn đúng ngựa + vũ khí đã chọn, cưỡi lại ngựa", b.profile.equipment.get(Equipment.Part.HORSE) == b_horse
+		and b.profile.equipment.get(Equipment.Part.WEAPON) == b_weapon and b.profile.riding)
 	check("Hồi sinh: giữ cấp", b.profile.level == 50)
 	check("Miễn sát thương 3 giây", not lx.allows_hit(a, b) and lx.allows_hit(b, a))
 	gs.t += 3.0
 	check("Hết miễn sát thương", lx.allows_hit(a, b))
+	var horse_before: ItemInstance = b.profile.equipment.get(Equipment.Part.HORSE)
 	lx.handle(b, LonXonServer.OP_DRAFT, {"horse": 3, "weapon": 2})
-	check("Hồi sinh: chọn lại thẻ 5x", b.profile.equipment.get(Equipment.Part.HORSE) != null)
+	check("Hồi sinh: không chọn lại thẻ 5x (gửi lại bị bỏ qua)", b.profile.equipment.get(Equipment.Part.HORSE) == horse_before)
 
 	# --- An giữ 5 Lệnh Bài rồi chết: rớt 1 + 2 = 3, còn 3
 	lx.hosts[h.rid].tokens[1] = 5
@@ -266,6 +272,10 @@ func run() -> void:
 	lx.tick(1.0)
 	check("Host vắng hết người: dọn quái, bốc map mới", (h2.members as Dictionary).is_empty() and (h2.monsters as Array).is_empty()
 		and SurvivalMaps.has_map(int(h2.map)) and (h2.box as Rect2) == SurvivalMaps.arena_box(int(h2.map)))
+	## Vào host vắng với map đã tích: host bốc lại trong các map đó
+	var other: int = 319 if int(h2.map) != 319 else 340
+	lx.handle(e5, LonXonServer.OP_JOIN, {"host": 4, "maps": [other]})
+	check("Host vắng: bốc theo map đã tích", int(h2.map) == other and int(e5.last("match").get("map", 0)) == other, h2.map)
 
 	# --- Host đầy
 	var full := lx.host_by_index(5)

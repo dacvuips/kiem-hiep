@@ -8,6 +8,8 @@ class_name PubgServer
 ## 2. GHÉP TRẬN theo kiểu đội (Solo / Duo / Trio / Squad): đội cùng kiểu vào hàng chờ; đủ PubgManager.match_capacity người, hoặc chờ
 ##    quá SEARCH_SEC mà có >= min_squads đội -> mở trận. Đội bật tự ghép mà thiếu người được gộp với đội tự ghép khác.
 ##    Trận mới đấu < BACKFILL_MAX_SEC còn chỗ thì nhận thêm đội.
+##    Chủ đội tích chọn map (SurvivalMaps, gửi kèm OP_CREATE / OP_SEARCH): chỉ ghép các đội có chung map, trận bốc 1 map trong
+##    phần chung đó (map được nhiều người chọn nhất thử trước); đội chỉ được thêm vào trận đang đấu trên map đội đã chọn.
 ## 3. TRẬN: 1 map ngẫu nhiên trong SurvivalMaps (map 8x+ ngoài trời, đủ cả map + quái gốc), khung = cả map, quái của map
 ##    (rớt Hoàng Kim môn phái 90%, thuốc 50%, ngựa 20%),
 ##    vòng bo theo seed (PubgManager — máy người chơi tính + trừ máu). Mỗi trận = 1 "phòng" thực thể riêng (room_id + cell_base
@@ -22,7 +24,7 @@ class_name PubgServer
 ##   "mstate" {alive_players, alive_squads, squad_eids, enemy_eids, elapsed}                   "eliminated" {rank, ...}
 ##   "result" {win, rank, squads, why}
 
-const OP_CREATE := 1      ## {mode 1-4, fill, quick}
+const OP_CREATE := 1      ## {mode 1-4, fill, quick, maps: [id SurvivalMaps đã tích]}
 const OP_JOIN := 2        ## {code, password}
 const OP_LEAVE := 3
 const OP_READY := 4       ## {ready}
@@ -30,7 +32,7 @@ const OP_KICK := 5        ## {cid}
 const OP_PASSWORD := 6    ## {password}
 const OP_FILL := 7        ## {on}
 const OP_CHAT := 8        ## {text, to}
-const OP_SEARCH := 9
+const OP_SEARCH := 9      ## {maps} — chủ đội tìm trận; maps = map chủ đội đã tích (trận chỉ bốc trong các map này)
 const OP_CANCEL := 10
 const OP_STATE := 11
 const OP_QUIT := 12       ## bỏ trận (trong trận)
@@ -49,7 +51,6 @@ const END_SEC := 12.0             ## có kết quả -> sau chừng này giây m
 const MATCH_EXTRA_SEC := 120.0    ## trận dài tối đa = tổng thời gian bo + chừng này (rồi xếp hạng theo người còn sống)
 const MAX_CHAT := 120
 const CHAT_KEEP := 40
-const SPAWN_SPREAD := 0.6         ## điểm thả đội: trong 60% giữa khung chơi
 const BACKFILL_MAX_SEC := PubgManager.BACKFILL_MAX_SEC
 
 var gs   ## GameServer
@@ -131,7 +132,8 @@ func on_pubg(c, b: StreamPeerBuffer) -> void:
 		return
 	match op:
 		OP_CREATE:
-			_create(c, clampi(int(args.get("mode", 1)), 1, 4), bool(args.get("fill", false)), bool(args.get("quick", false)))
+			_create(c, clampi(int(args.get("mode", 1)), 1, 4), bool(args.get("fill", false)), bool(args.get("quick", false)),
+				SurvivalMaps.sanitize(args.get("maps", [])))
 		OP_JOIN:
 			_join(c, PubgManager.normalize_room_code(str(args.get("code", ""))), str(args.get("password", "")).strip_edges())
 		OP_LEAVE:
@@ -148,6 +150,10 @@ func on_pubg(c, b: StreamPeerBuffer) -> void:
 		OP_CHAT:
 			_chat(c, str(args.get("text", "")).strip_edges().left(MAX_CHAT), str(args.get("to", "")))
 		OP_SEARCH:
+			if args.has("maps"):
+				var own := _own_room(c)
+				if not own.is_empty() and int(own.leader) == c.character_id and not own.searching:
+					own["maps"] = SurvivalMaps.sanitize(args.get("maps", []))
 			_search(c)
 		OP_CANCEL:
 			_cancel_search(c)
@@ -161,7 +167,7 @@ func on_pubg(c, b: StreamPeerBuffer) -> void:
 
 # ---------------------------------------------------------------- đội chờ
 
-func _create(c, mode: int, fill: bool, quick: bool) -> void:
+func _create(c, mode: int, fill: bool, quick: bool, maps: Array = []) -> void:
 	if not is_open_for(c):
 		_reject(c, _closed_reason())
 		return
@@ -174,7 +180,7 @@ func _create(c, mode: int, fill: bool, quick: bool) -> void:
 		id = "PUBG-%04d" % randi_range(1000, 9999)
 	var r := {"id": id, "mode": mode, "fill": fill and mode > 1, "quick": quick, "password": "", "leader": c.character_id,
 		"members": [c.character_id], "ready": {c.character_id: quick or mode == 1}, "searching": false, "search_since": 0.0,
-		"chat": [], "created": gs.now()}
+		"chat": [], "created": gs.now(), "maps": SurvivalMaps.sanitize(maps)}
 	rooms[id] = r
 	room_of[c.character_id] = id
 	if mode > 1:
@@ -377,15 +383,42 @@ func _group_since(g: Array) -> float:
 		t = minf(t, float(rooms[id].search_since))
 	return t
 
+## Map đội chờ đã tích (bản cũ không gửi = mọi map).
+func _room_maps(r: Dictionary) -> Array:
+	return SurvivalMaps.sanitize(r.get("maps", []))
+
+## Map chung của nhóm đội chờ gộp lại (phần giao; không có phần giao thì phần hợp).
+func _group_maps(g: Array) -> Array:
+	var inter: Array = SurvivalMaps.ids()
+	var uni: Array = []
+	for id in g:
+		var rm := _room_maps(rooms[id])
+		inter = inter.filter(func(x): return rm.has(x))
+		for x in rm:
+			if not uni.has(x):
+				uni.append(x)
+	return inter if not inter.is_empty() else SurvivalMaps.sanitize(uni)
+
+## Map theo số người đang tìm trận có chọn map đó (nhiều nhất trước, bằng nhau thì ngẫu nhiên).
+func _maps_by_demand(groups: Array) -> Array:
+	var demand := {}
+	for g in groups:
+		for mid in _group_maps(g):
+			demand[mid] = int(demand.get(mid, 0)) + _group_size(g)
+	var out: Array = demand.keys()
+	out.shuffle()
+	out.sort_custom(func(a, b): return int(demand[a]) > int(demand[b]))
+	return out
+
 func _matchmake() -> void:
 	for mode in range(1, 5):
 		var groups := _squads_for(mode)
 		if groups.is_empty():
 			continue
 		var cap := PubgManager.match_capacity(mode)
-		## Trận đang đấu < 5 phút còn chỗ: thêm đội vào (thay vì bắt chờ).
+		## Trận đang đấu < 5 phút còn chỗ, cùng map đội đã chọn: thêm đội vào (thay vì bắt chờ).
 		for g in groups.duplicate():
-			var m := _backfill_match(mode, _group_size(g))
+			var m := _backfill_match(mode, _group_size(g), _group_maps(g))
 			if m.is_empty():
 				continue
 			## Đội tự ghép thiếu người: ưu tiên ghép vào 1 đội tự ghép còn chỗ của trận (không thả 1 mình như 1 đội riêng).
@@ -397,31 +430,47 @@ func _matchmake() -> void:
 			groups.erase(g)
 		if groups.is_empty():
 			continue
-		var players := 0
+		## Thử từng map (nhiều người chọn nhất trước): chỉ các đội đã tích map đó; đủ người / chờ đủ lâu -> mở trận trên map đó.
+		var started := false
+		var demand := {}   ## map -> [số người, số đội] (để báo "đang tìm")
+		for map_id in _maps_by_demand(groups):
+			var cand: Array = groups.filter(func(g): return _group_maps(g).has(map_id))
+			var players := 0
+			for g in cand:
+				players += _group_size(g)
+			demand[map_id] = [players, cand.size()]
+			var waited: float = gs.now() - _group_since(cand[0])
+			if players >= cap or (waited >= search_sec and cand.size() >= min_squads):
+				var take: Array = []
+				var n := 0
+				for g in cand:
+					if n + _group_size(g) > cap:
+						break
+					take.append(g)
+					n += _group_size(g)
+				_start_match(mode, take, map_id)
+				started = true
+				break
+		if started:
+			continue   ## đội còn lại: lượt sau (mỗi giây) ghép tiếp
 		for g in groups:
-			players += _group_size(g)
-		var waited: float = gs.now() - _group_since(groups[0])
-		if players >= cap or (waited >= search_sec and groups.size() >= min_squads):
-			var take: Array = []
-			var n := 0
-			for g in groups:
-				if n + _group_size(g) > cap:
-					break
-				take.append(g)
-				n += _group_size(g)
-			_start_match(mode, take)
-		else:
-			for g in groups:
-				for id in g:
-					for cid in rooms[id].members:
-						_send_cid(cid, {"op": "searching", "found": players, "cap": cap, "squads": groups.size(),
-							"waited": int(gs.now() - float(rooms[id].search_since)), "max_wait": int(search_sec),
-							"need_squads": min_squads})
+			var best := [0, 0]
+			for mid in _group_maps(g):
+				var d: Array = demand.get(mid, [0, 0])
+				if int(d[0]) > int(best[0]):
+					best = d
+			for id in g:
+				for cid in rooms[id].members:
+					_send_cid(cid, {"op": "searching", "found": int(best[0]), "cap": cap, "squads": int(best[1]),
+						"waited": int(gs.now() - float(rooms[id].search_since)), "max_wait": int(search_sec),
+						"need_squads": min_squads})
 
-func _backfill_match(mode: int, size: int) -> Dictionary:
+func _backfill_match(mode: int, size: int, maps: Array = []) -> Dictionary:
 	for rid in matches:
 		var m: Dictionary = matches[rid]
 		if m.state != "playing" or int(m.mode) != mode or gs.now() - float(m.started) > BACKFILL_MAX_SEC:
+			continue
+		if not maps.is_empty() and not maps.has(int(m.map)):
 			continue
 		if _match_players(m) + size <= PubgManager.match_capacity(mode):
 			return m
@@ -461,8 +510,9 @@ func _match_players(m: Dictionary) -> int:
 		n += (s.members as Array).size()
 	return n
 
-func _start_match(mode: int, groups: Array) -> void:
-	var map_id := SurvivalMaps.random_id()
+func _start_match(mode: int, groups: Array, map_id: int = 0) -> void:
+	if not SurvivalMaps.has_map(map_id):
+		map_id = SurvivalMaps.random_id()
 	var g := SurvivalMaps.grid(map_id)
 	if g == null:
 		for grp in groups:
@@ -500,13 +550,7 @@ func _add_squad(m: Dictionary, grp: Array) -> void:
 	var names: Array = members.map(func(cid): return _name(cid))
 	m.squads.append({"sid": sid, "members": members, "names": names, "fill": fill and members.size() < int(m.mode)})
 	var box: Rect2 = m.box
-	var center := box.get_center()
-	var p := center + Vector2(randf_range(-0.5, 0.5) * box.size.x * SPAWN_SPREAD, randf_range(-0.5, 0.5) * box.size.y * SPAWN_SPREAD)
-	var g := _grid_of(m)
-	var spawn: Vector2 = g.open_spawn_near(p)
-	if spawn == Vector2.ZERO:
-		spawn = g.open_spawn_near(center)
-	m.spawn[sid] = spawn
+	m.spawn[sid] = SurvivalMaps.pick_spawn_pos(box, _grid_of(m), true)
 	for cid in members:
 		match_of[cid] = m.rid
 		m.alive[cid] = true

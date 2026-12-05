@@ -157,11 +157,6 @@ func set_docked(docked: bool, full_width: bool = false, custom_width: float = 0.
 		set_deferred("size", Vector2(target_width, 585))
 		set_deferred("position", docked_pos)
 
-## Bảng CỐ ĐỊNH (docked trong Hub) lót nền gấm hoa gốc; popup kéo được giữ lòng đen trơn.
-func _draw() -> void:
-	if is_docked:
-		GameUi.draw_brocade(self, size)
-
 func _on_header_input(event: InputEvent) -> void:
 	if is_docked:
 		return

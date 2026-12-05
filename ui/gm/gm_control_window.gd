@@ -13,7 +13,7 @@ const TAB_NAMES := [
 	"3. Cấp Tiền Tệ",
 	"4. Tạo Đồ TEST",
 	"5. Boss & Rớt Đồ",
-	"6. Chiếm Quyền",
+	"6. Xem Tài Khoản",
 	"7. Nhật Ký GM",
 	"8. Hào Quang Aura",
 	"9. Sự Kiện Năm",
@@ -25,7 +25,7 @@ var _tab_bar: HBoxContainer
 var _content_area: VBoxContainer
 var _status_footer: HFlowContainer
 var _selected_player: Dictionary = {}
-## ID đã nhập ở tab Chiếm Quyền (giữ lại khi vẽ lại tab)
+## ID đã nhập ở tab Xem Tài Khoản (giữ lại khi vẽ lại tab)
 var _possess_target_id: String = ""
 var _dispenser_res_label: Label = null
 var _aura_filter_category: String = "Tất Cả"
@@ -36,6 +36,8 @@ var _player_list_box: VBoxContainer = null
 var _target_label: Label = null
 var _actions_grid: GridContainer = null
 var _server_players: Array[Dictionary] = []
+var _find_seq := 0        ## số lần hỏi server (gm_find)
+var _find_answered := 0   ## lần hỏi gần nhất đã có trả lời
 
 static func open(host: Node) -> SocialWindow:
 	if not AccountApi.has_gm_permission():
@@ -294,7 +296,7 @@ func _build_player_tab() -> void:
 		_player_query = q.strip_edges()
 		if online:
 			_set_player_list_message("Đang tìm trên máy chủ...")
-			GmManager.server_find(_player_query)
+			_server_find_with_timeout()
 		else:
 			_populate_player_list(GmManager.search_players(_player_query))
 	search_btn.pressed.connect(func() -> void: do_search.call(search_input.text))
@@ -411,6 +413,7 @@ func _update_target_ui() -> void:
 		GmManager.mute_player(_selected_player, 30, "GM cấm ngôn 30 phút")
 		if not remote:
 			_show_toast("Offline: chỉ ghi sổ cấm chat cục bộ cho %s" % nm))
+	add.call("🔎 Xem Tài Khoản", func() -> void: _inspect_player(_selected_player))
 	add.call("🔊 Mở Chat", func() -> void:
 		GmManager.unmute_player(_selected_player)
 		if not remote:
@@ -529,10 +532,29 @@ func _confirm(text: String, on_yes: Callable) -> void:
 		else:
 			_show_toast("Đã huỷ."))
 
+## Hỏi server danh sách người chơi; FIND_TIMEOUT giây không có S_GM -> game server đang chạy bản CŨ (chưa có GmServer, lệnh
+## bị bỏ qua im lặng) -> báo rõ + hiện tạm danh sách trên máy (bản thân + người đứng gần).
+const FIND_TIMEOUT := 5.0
+
+func _server_find_with_timeout() -> void:
+	_find_seq += 1
+	var seq := _find_seq
+	GmManager.server_find(_player_query)
+	await get_tree().create_timer(FIND_TIMEOUT).timeout
+	if not is_inside_tree() or _find_answered >= seq or seq != _find_seq or _current_tab != Tab.PLAYER:
+		return
+	_populate_player_list(GmManager.search_players(_player_query))
+	if _player_list_box and is_instance_valid(_player_list_box):
+		var warn := SocialUi.label("⚠ Máy chủ không trả lời lệnh tìm GM — game server đang chạy bản cũ (cần build lại). Đang hiện tạm người đứng gần.", SocialUi.LABEL_RED, 12)
+		warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_player_list_box.add_child(warn)
+		_player_list_box.move_child(warn, 0)
+
 ## Trả lời của server cho bảng GM (S_GM): danh sách tìm được / kết quả 1 thao tác.
 func _on_gm_message(d: Dictionary) -> void:
 	match str(d.get("op", "")):
 		"players":
+			_find_answered = _find_seq
 			_server_players.clear()
 			for row in d.get("list", []):
 				if row is Dictionary:
@@ -544,6 +566,8 @@ func _on_gm_message(d: Dictionary) -> void:
 						_selected_player = p
 				_populate_player_list(_server_players)
 				_update_target_ui()
+		"inspect":
+			GmInspectWindow.open_data(get_tree().current_scene, d.get("data", {}), d)
 		"done":
 			_show_toast(str(d.get("msg", "")))
 			var row: Variant = d.get("player")
@@ -552,7 +576,7 @@ func _on_gm_message(d: Dictionary) -> void:
 			elif str(d.get("act", "")) in ["kick", "ban"] and bool(d.get("ok", false)):
 				_selected_player = _get_default_player()
 			if _current_tab == Tab.PLAYER:
-				GmManager.server_find(_player_query)   ## làm mới danh sách (cấp / chỗ đứng / ai vừa bị đá)
+				_server_find_with_timeout()   ## làm mới danh sách (cấp / chỗ đứng / ai vừa bị đá)
 				_update_target_ui()
 
 # ==============================================================================
@@ -1667,76 +1691,55 @@ func _build_boss_tab() -> void:
 	_content_area.add_child(spawn_sec[0])
 
 # ==============================================================================
-# TAB 5: CHIẾM QUYỀN / ĐIỀU KHIỂN NHÂN VẬT (IMPERSONATE)
+# TAB 6: XEM TÀI KHOẢN NGƯỜI CHƠI — rương, hành trang, trang bị, kỹ năng, tiền (chỉ xem)
 # ==============================================================================
 
 func _build_possess_tab() -> void:
-	var sec := SocialUi.info_box("🎮 Chiếm Quyền & Điều Khiển Trực Tiếp Nhân Vật")
-	var desc_lbl := SocialUi.label("Nhập ID nhân vật KHÁC để GM tiếp quản avatar đó, kiểm tra lỗi / hỗ trợ kỹ thuật. Không thể chiếm quyền chính mình.", SocialUi.TEXT, 13)
-	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sec[1].add_child(desc_lbl)
+	var online := GmManager.is_online()
+	var sec := SocialUi.info_box("🔎 Xem Tài Khoản Người Chơi")
+	var desc := SocialUi.label("Nhập ID nhân vật (9 số) để xem Thông tin, Trang bị đang mặc, Hành trang, Rương, Kỹ năng của người đó — chỉ xem, không sửa." + (
+		"
+Online: máy chủ gửi đúng hồ sơ thật của người chơi đang online." if online else "
+Offline: chỉ xem được nhân vật của chính bạn."), SocialUi.TEXT, 13)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sec[1].add_child(desc)
 
-	## Ô nhập ID mục tiêu (chỉ tìm theo ID khớp đúng, giống tab Người Chơi)
 	var id_row := HBoxContainer.new()
 	id_row.add_theme_constant_override("separation", 8)
-	id_row.add_child(SocialUi.label("ID mục tiêu:", SocialUi.GOLD, 14))
-	var id_input := SocialUi.line_edit("Nhập ID người chơi cần chiếm quyền...")
+	id_row.add_child(SocialUi.label("ID nhân vật:", SocialUi.GOLD, 14))
+	var id_input := SocialUi.line_edit("Nhập ID nhân vật cần xem...")
 	id_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	id_input.text = _possess_target_id
 	id_row.add_child(id_input)
+	var view_btn := SocialUi.stone_button("🔎 XEM", Vector2(120, 34))
+	id_row.add_child(view_btn)
 	sec[1].add_child(id_row)
+	_content_area.add_child(sec[0])
 
-	var status_lbl := SocialUi.label("", SocialUi.TEXT, 13)
-	status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sec[1].add_child(status_lbl)
-	if GmManager.is_possessing and GmManager.possessed_profile:
-		status_lbl.text = "Đang điều khiển: [%s]" % GmManager.possessed_profile.display_name
-		status_lbl.add_theme_color_override("font_color", SocialUi.LABEL_RED)
-
-	var btn_row := HBoxContainer.new()
-	btn_row.add_theme_constant_override("separation", 12)
-
-	var possess_btn := SocialUi.stone_button("🎮 BẮT ĐẦU ĐIỀU KHIỂN", Vector2(200, 36))
-	var release_btn := SocialUi.stone_button("↩ TRẢ LẠI QUYỀN", Vector2(180, 36))
-	possess_btn.disabled = GmManager.is_possessing
-	release_btn.disabled = not GmManager.is_possessing
-
-	var do_possess := func() -> void:
+	var do_view := func() -> void:
 		var id := id_input.text.strip_edges()
 		_possess_target_id = id
 		if id == "":
-			_show_toast("Hãy nhập ID nhân vật cần chiếm quyền!")
+			_show_toast("Hãy nhập ID nhân vật cần xem!")
 			return
-		var found := GmManager.search_players(id)
-		if found.is_empty():
-			_show_toast("Không tìm thấy nhân vật có ID: %s" % id)
-			return
-		var target: Dictionary = found[0]
-		if target.get("is_self", false):
-			_show_toast("Đây là ID của chính bạn — hãy nhập ID nhân vật khác!")
-			return
-		var target_p: PlayerProfile = target.get("profile")
-		if target_p == null:
-			_show_toast("Nhân vật [%s] không có hồ sơ trên máy này — Chiếm quyền chỉ dùng offline; online hãy dùng các nút ở tab Người Chơi." % target.get("name", id))
-			return
-		if GmManager.possess_player(target_p):
-			_show_toast("ĐÃ CHIẾM QUYỀN ĐIỀU KHIỂN: %s!" % target.get("name", id))
-			_render_tab()
-	possess_btn.pressed.connect(do_possess)
-	id_input.text_submitted.connect(func(_t: String) -> void: do_possess.call())
+		_inspect_player({"id": id, "name": id, "server": true})
+	view_btn.pressed.connect(do_view)
+	id_input.text_submitted.connect(func(_t: String) -> void: do_view.call())
 
-	release_btn.pressed.connect(func() -> void:
-		GmManager.release_possession()
-		_show_toast("Đã trả lại quyền điều khiển cho nhân vật gốc!")
-		_render_tab()
-	)
-
-	btn_row.add_child(possess_btn)
-	btn_row.add_child(release_btn)
-	sec[1].add_child(btn_row)
-	_content_area.add_child(sec[0])
+## Mở cửa sổ xem tài khoản: online -> xin server hồ sơ thật (trả về S_GM "inspect"); có hồ sơ trên máy (bản thân) -> mở luôn.
+func _inspect_player(info: Dictionary) -> void:
+	var me := GameManager.local_profile
+	var is_me: bool = info.get("is_self", false) or (me != null and str(me.id) == str(info.get("id", "")))
+	if GmManager.is_online():   ## kể cả bản thân: online thì hồ sơ thật ở server (trừ tiền / xoá đồ cũng qua server)
+		_show_toast("Đang lấy hồ sơ ID %s từ máy chủ..." % info.get("id", "?"))
+		GmManager.server_act(info, "inspect")
+		return
+	var p: PlayerProfile = info.get("profile") if info.get("profile") is PlayerProfile else (me if is_me else null)
+	if p == null:
+		_show_toast("Không có hồ sơ của %s — offline chỉ xem được nhân vật của chính bạn." % info.get("name", "người chơi"))
+		return
+	GmInspectWindow.open_profile(get_tree().current_scene, p, {"id": str(p.id), "name": p.display_name})
 
 # ==============================================================================
 # TAB 6: NHẬT KÝ GM & THÔNG BÁO SERVER

@@ -334,6 +334,9 @@ func _render_tab_rooms() -> void:
 	btn_start.pressed.connect(_on_start_pressed)
 	act_row.add_child(btn_start)
 
+	# 3. Chọn bản đồ (tích nhiều map — trận chỉ bốc trong các map đã tích)
+	_content_box.add_child(SurvivalMapPicker.create(4, 270.0))
+
 	# 5. Vào đội của bạn bằng mã
 	var join_title := Label.new()
 	join_title.text = "🔑 VÀO ĐỘI CỦA BẠN BÈ"
@@ -659,7 +662,8 @@ func _on_start_pressed() -> void:
 func _select_and_start_mode(mode_id: int) -> void:
 	_selected_mode = clampi(mode_id, 1, 4)
 	if _online:
-		NetClient.send_pubg(PubgServer.OP_CREATE, {"mode": _selected_mode, "fill": _fill_on, "quick": _selected_mode <= 1})
+		NetClient.send_pubg(PubgServer.OP_CREATE, {"mode": _selected_mode, "fill": _fill_on, "quick": _selected_mode <= 1,
+			"maps": SurvivalMaps.selection()})
 		return
 	if _selected_mode <= 1:
 		_on_quick_play()
@@ -981,6 +985,8 @@ func _render_waiting_room() -> void:
 		tip_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tip_lbl.add_theme_color_override("font_color", Color(0.8, 0.8, 0.8))
 		match_vbox.add_child(tip_lbl)
+		if leader:   ## chủ đội quyết map: trận chỉ bốc trong các map chủ đội đã tích (gửi kèm lệnh tìm trận)
+			match_vbox.add_child(SurvivalMapPicker.create(4, 270.0))
 
 		var btn_row := HBoxContainer.new()
 		btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1542,7 +1548,7 @@ func _start_matchmaking() -> void:
 	if not _check_open():
 		return
 	if _online:
-		NetClient.send_pubg(PubgServer.OP_SEARCH)
+		NetClient.send_pubg(PubgServer.OP_SEARCH, {"maps": SurvivalMaps.selection()})
 		return
 	var incoming_count: int = maxi(1, _members(_current_room).size())
 	var cur_rid: String = str(_current_room.get("id", ""))
