@@ -73,6 +73,7 @@ func test_event_skill_uses_support() -> void:
 	var ctx := VltkCastContext.new()
 	ctx.launcher = caster
 	ctx.attacker_stats = caster.combat_stats
+	ctx.stats = ResolvedSkillStats.new()   ## ra chiêu thật luôn có stats (stats = null chỉ là replay hình ảnh, không gây damage)
 	var s := VltkSkillData.skill(1107, 20)   ## Kiếm Minh Thương Khung (sự kiện của Kiếm Thùy Tinh Hà)
 	var ev := VltkSkillCaster._resolve_event_context(ctx, s, 20)
 	var light: Vector2i = ev.stats.extra_damage_ranges.get(CombatFormulas.DamageType.LIGHT, Vector2i.ZERO)
@@ -84,6 +85,7 @@ func test_event_skill_uses_support() -> void:
 	## Quái / người thi triển không có SectSkillController: giữ đường tính thô cũ.
 	var ctx2 := VltkCastContext.new()
 	ctx2.launcher = Node2D.new()
+	ctx2.stats = ResolvedSkillStats.new()
 	add_child(ctx2.launcher)
 	var ev3 := VltkSkillCaster._resolve_event_context(ctx2, s, 20)
 	var light3: Vector2i = ev3.stats.extra_damage_ranges.get(CombatFormulas.DamageType.LIGHT, Vector2i.ZERO)

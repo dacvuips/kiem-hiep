@@ -87,6 +87,8 @@ static func sanitize(d: Dictionary, cap: float) -> void:
 	mods["poison_tick_damage"] = clampi(int(mods.get("poison_tick_damage", 0)), 0, top)
 	## Độ chính xác của skill: số gốc cao nhất ~574% (Kiếm Thùy Tinh Hà cấp 26) — chặn số vô lý.
 	mods["attack_rating_p"] = clampi(int(mods.get("attack_rating_p", 0)), 0, 1000)
+	mods["steal_life_p"] = clampi(int(mods.get("steal_life_p", 0)), 0, 100)
+	mods["steal_mana_p"] = clampi(int(mods.get("steal_mana_p", 0)), 0, 100)
 	## Trạng thái (bùa) mang theo đòn: không cho thời gian vô lý.
 	mods["state_seconds"] = clampf(float(mods.get("state_seconds", 0.0)), 0.0, 60.0)
 

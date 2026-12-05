@@ -103,8 +103,9 @@ static func _apply_hit_state(defender: Node, status: StatusEffectController, mod
 	elif status:
 		status.apply_state(mods.state_source_id, mods.state_attribs, mods.state_seconds, mods.state_meta)
 
-## Phản đòn (meleedamagereturn/rangedamagereturn của BÊN BỊ ĐÁNH) và hút máu (steallife của NGƯỜI
-## ĐÁNH, chỉ trên phần damage vật lý — CalcDamage gốc chỉ truyền nStolen_Life cho damage_physics).
+## Phản đòn (meleedamagereturn/rangedamagereturn của BÊN BỊ ĐÁNH) và hút sinh lực / nội lực (steallife / stealmana
+## của ĐÒN — skill + trang bị nếu ngoại công, xem HitModifiers), chỉ trên phần damage vật lý: CalcDamage gốc chỉ truyền
+## nStolen_Life / nStolen_Mana cho damage_physics, cộng cho người đánh rồi chặn ở mức tối đa.
 static func _apply_return_and_steal(defender_stats: CombatantStats, attacker_stats: CombatantStats,
 		final_damage: int, dealt: Dictionary, mods: CombatFormulas.HitModifiers) -> void:
 	if mods == null or mods.attacker_node == null or not is_instance_valid(mods.attacker_node):
@@ -119,6 +120,15 @@ static func _apply_return_and_steal(defender_stats: CombatantStats, attacker_sta
 		returned = maxi(0, returned * (100 - attacker_stats.return_res_p) / 100)
 	if returned > 0 and attacker.has_method("take_status_damage"):
 		attacker.take_status_damage(float(returned), "damage_return")
-	var stolen: int = dealt.get(CombatFormulas.DamageType.PHYSICS, 0) * attacker_stats.steal_life_p / 100
+	var physics_dealt: int = dealt.get(CombatFormulas.DamageType.PHYSICS, 0)
+	if physics_dealt <= 0:
+		return
+	var stolen: int = physics_dealt * mods.steal_life_p / 100
 	if stolen > 0 and attacker.has_method("heal"):
 		attacker.heal(float(stolen))
+	var stolen_mana: int = physics_dealt * mods.steal_mana_p / 100
+	if stolen_mana > 0:
+		if attacker.has_method("restore_mana"):
+			attacker.restore_mana(float(stolen_mana))
+		elif "mana" in attacker and "max_mana" in attacker:
+			attacker.mana = minf(float(attacker.max_mana), float(attacker.mana) + stolen_mana)

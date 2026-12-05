@@ -205,7 +205,9 @@ static func apply(s: CombatantStats, attrib_name: String, v: Vector3i) -> bool:
 			s.max_stamina += v.x
 		"staminareplenish_v":
 			s.stamina_replenish += v.x
-		"stealmana_p", "stealmanaenhance_p", "visionradius_p":
+		"stealmana_p", "stealmanaenhance_p":
+			s.steal_mana_p += v.x
+		"visionradius_p":
 			pass
 		_:
 			return false
@@ -219,7 +221,7 @@ static func _add_element(pool: Dictionary, damage_type: int, value: int) -> void
 ## là bị sót: nội lực/thể lực (game không dùng mana), khiên nội lực, hồi phục khi bị đánh, vật phẩm,
 ## ẩn thân, đổi phe, tự động thi triển skill khác (auto*skill), cộng cấp skill...
 const UNSUPPORTED := ["mana_v", "stamina_v", "staminamax_v", "staminamax_p",
-	"staminareplenish_v", "stealmana_p", "stealmanaenhance_p", "stealstamina_p",
+	"staminareplenish_v", "stealstamina_p",
 	"dynamicmagicshield_v", "fasthitrecover_v", "fasthitrecover_yan_v",
 	"lifepotion_v", "manapotion_v", "hide", "changecamp_b", "allskill_v",
 	"autoattackskill", "autodeathskill", "autoreplyskill", "autorescueskill", "ignoreskill_p",

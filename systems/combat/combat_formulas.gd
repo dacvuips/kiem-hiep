@@ -317,6 +317,10 @@ class HitModifiers:
 	var is_pk: bool = false
 	## % áp lên five_elements_damage_p (HitResolver / bot_combat đặt mỗi đòn: quái đánh người = MONSTER_FIVE_ELEMENTS_RATE_PERCENT).
 	var five_elements_rate_percent: int = 100
+	## % hút sinh lực / nội lực của đòn (steallife_p / stealmana_p): của skill + của trang bị nếu skill ngoại công
+	## (KNpc::AppendSkillEffect gốc). Chỉ tính trên phần sát thương vật lý thực gây ra (CalcDamage damage_physics).
+	var steal_life_p: int = 0
+	var steal_mana_p: int = 0
 
 ## 1 đòn gồm NHIỀU loại damage cùng lúc (VD skill Đường Môn: vật lý + Độc sát) — mỗi loại đi qua
 ## resolve_damage() RIÊNG với giáp/% kháng của đúng loại đó (đúng VLTK: m_DamageAttribs lưu từng

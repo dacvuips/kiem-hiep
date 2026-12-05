@@ -72,6 +72,9 @@ var stun_frames: int = 0
 var ignore_defense_percent: int = 0
 ## "Độ chính xác" của skill (attackrating_p gốc) — cộng vào AR của đòn khi roll trúng (CombatFormulas.hit_attack_rating).
 var attack_rating_p: int = 0
+## Hút sinh lực / nội lực % của đòn (skill + trang bị nếu ngoại công) — xem HitModifiers.steal_life_p.
+var steal_life_p: int = 0
+var steal_mana_p: int = 0
 ## Bùa (skill nhắm địch chỉ mang trạng thái): đạn trúng thì áp trạng thái này lên mục tiêu, không damage.
 var is_state_only: bool = false
 var state_source_id: String = ""
@@ -107,6 +110,8 @@ func make_hit_mods(attacker_node: Node, is_melee: bool = false) -> CombatFormula
 	mods.stun_frames = stun_frames
 	mods.ignore_defense_percent = ignore_defense_percent
 	mods.attack_rating_p = attack_rating_p
+	mods.steal_life_p = steal_life_p
+	mods.steal_mana_p = steal_mana_p
 	mods.is_state_only = is_state_only
 	mods.state_source_id = state_source_id
 	mods.state_attribs = state_attribs

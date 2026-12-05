@@ -940,6 +940,11 @@ func _resolve_stats(skill: SkillDefinition, caster: Node2D = null, level_overrid
 		stats.ignore_defense_percent = skill.get_attrib("ignoredefense_p", learned_level).x
 	if skill.has_attrib("attackrating_p"):
 		stats.attack_rating_p = skill.get_attrib("attackrating_p", learned_level).x
+	## Hút sinh lực / nội lực (AppendSkillEffect gốc): % của chính skill + % trang bị chỉ khi skill ngoại công (bIsPhysical).
+	var skill_steal_life: int = skill.get_attrib("steallife_p", learned_level).x if skill.has_attrib("steallife_p") else 0
+	var skill_steal_mana: int = skill.get_attrib("stealmana_p", learned_level).x if skill.has_attrib("stealmana_p") else 0
+	stats.steal_life_p = skill_steal_life + (combat_stats.steal_life_p if is_physical else 0)
+	stats.steal_mana_p = skill_steal_mana + (combat_stats.steal_mana_p if is_physical else 0)
 	## Bùa (nhắm địch, chỉ trạng thái — VD Mê Tung ảo ảnh): đạn không gây damage, trúng thì áp trạng thái.
 	if skill.is_state_skill() and skill.target_enemy:
 		var payload := skill.get_state_payload(learned_level)
