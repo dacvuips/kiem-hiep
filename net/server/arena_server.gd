@@ -77,7 +77,7 @@ func _init(server) -> void:
 ## Tâm vùng trống liền lớn nhất quanh điểm xuất phát (đấu trường gốc là lưới ô đấu có rào; điểm xuất phát có thể nằm trên rào) —
 ## cùng cách PkMatch (bản offline) chọn sân.
 static func _arena_center(grid: MapGrid) -> Vector2:
-	if grid != null and not grid.dir.ends_with("map_397"):
+	if grid != null and not grid.map_dir().ends_with("map_397"):
 		var c := grid.default_center()
 		if c != Vector2.ZERO:
 			return c

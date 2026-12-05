@@ -34,6 +34,10 @@ static func load_from(map_dir: String) -> MapGrid:
 	g._build()
 	return g
 
+## Thư mục map đã nạp (VD "res://world/maps/map_397").
+func map_dir() -> String:
+	return _map_dir
+
 static func _read_gz_json(path: String) -> Variant:
 	var raw := FileAccess.get_file_as_bytes(path)
 	if raw.is_empty():
