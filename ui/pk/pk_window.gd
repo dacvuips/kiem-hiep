@@ -1044,11 +1044,28 @@ func _show_thach_dau_create_dialog() -> void:
 	SocialWindow.present(self, dlg, &"thach_dau_create")
 
 ## Online: vào arena server mở phòng; offline / Lộn Xộn / Tống Kim LOL: phòng chờ cục bộ (PkLobby).
+## Đang chơi ONLINE mà chưa tải xong / tải lỗi trạng thái đấu trường: KHÔNG lặng lẽ tạo phòng cục bộ (chỉ máy mình thấy, người khác
+## không vào được) — chờ tải lại; đấu trường vẫn chưa mở thì báo.
 func _create_room(password: String, team_size: int = 1) -> void:
-	if _mode == PkRules.Mode.TONG_KIM_LOL or _mode == PkRules.Mode.VAN_TIEU or not _online():
+	if _mode == PkRules.Mode.TONG_KIM_LOL or _mode == PkRules.Mode.VAN_TIEU or GameModeManager.is_offline() \
+			or not AccountApi.is_logged_in():
 		_show_room(PkLobby.create(_profile, _mode, password, team_size))
-	else:
-		_enter_online({"op": "create", "mode": _mode, "password": password, "team_size": team_size})
+		return
+	if not _online():
+		await _wait_arena()
+		if not _online():
+			_flash("Đấu trường online chưa mở (không kết nối được máy chủ đấu trường). Vui lòng thử lại sau ít phút.")
+			return
+	_enter_online({"op": "create", "mode": _mode, "password": password, "team_size": team_size})
+
+## Tải trạng thái đấu trường (chờ lần tải đang chạy nếu có), tối đa ~5 giây.
+func _wait_arena() -> void:
+	if not _fetching:
+		_fetch_arena()
+	var waited := 0.0
+	while _fetching and waited < 5.0 and is_inside_tree():
+		await get_tree().process_frame
+		waited += get_process_delta_time()
 
 func _show_room(room: Dictionary, keep_timer: bool = false) -> void:
 	_view = View.ROOM
