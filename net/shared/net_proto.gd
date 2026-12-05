@@ -354,6 +354,20 @@ static func arena_code_to_state(code: int) -> String:
 		ARENA_STATE_ENDED: return "ended"
 		_: return "waiting"
 
+## 1 thành viên đội trong gói trạng thái đấu trường: [cid u32, eid u32, tên]. `member` là cid (int) hoặc thông tin thành viên
+## {cid, name, ...} như ArenaServer._public_room trả về (khi đó tên lấy trong đó nếu không có danh sách tên riêng).
+static func _put_arena_member(b: StreamPeerBuffer, member: Variant, eid: int, name: String) -> void:
+	var cid := 0
+	if member is Dictionary:
+		cid = int((member as Dictionary).get("cid", 0))
+		if name == "":
+			name = str((member as Dictionary).get("name", ""))
+	else:
+		cid = int(member)
+	b.put_u32(cid)
+	b.put_u32(eid)
+	put_str(b, name)
+
 ## Đóng gói gói tin S_ARENA nhị phân: giảm 90-95% băng thông so với JSON thuần
 static func pack_arena_msg(b: StreamPeerBuffer, msg: Dictionary) -> void:
 	if msg.get("op") == "state":
@@ -372,20 +386,16 @@ static func pack_arena_msg(b: StreamPeerBuffer, msg: Dictionary) -> void:
 		var eids_a: Array = msg.get("team_a_eids", [])
 		var names_a: Array = msg.get("team_a_names", [])
 		b.put_u8(mini(team_a.size(), 255))
-		for i in team_a.size():
-			b.put_u32(int(team_a[i]))
-			b.put_u32(int(eids_a[i]) if i < eids_a.size() else 0)
-			put_str(b, str(names_a[i]) if i < names_a.size() else "")
+		for i in mini(team_a.size(), 255):
+			_put_arena_member(b, team_a[i], int(eids_a[i]) if i < eids_a.size() else 0, str(names_a[i]) if i < names_a.size() else "")
 
 		# Team B: [cid, eid, name]
 		var team_b: Array = msg.get("team_b", [])
 		var eids_b: Array = msg.get("team_b_eids", [])
 		var names_b: Array = msg.get("team_b_names", [])
 		b.put_u8(mini(team_b.size(), 255))
-		for i in team_b.size():
-			b.put_u32(int(team_b[i]))
-			b.put_u32(int(eids_b[i]) if i < eids_b.size() else 0)
-			put_str(b, str(names_b[i]) if i < names_b.size() else "")
+		for i in mini(team_b.size(), 255):
+			_put_arena_member(b, team_b[i], int(eids_b[i]) if i < eids_b.size() else 0, str(names_b[i]) if i < names_b.size() else "")
 		return
 
 	# Với các op khác: nén GZIP nếu JSON > 80 bytes
