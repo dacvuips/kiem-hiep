@@ -592,7 +592,7 @@ func _join_room(r: Dictionary) -> void:
 		if why != "":
 			_flash(why)
 			return
-		_with_password(r, func(pw: String) -> void: _enter_online({"op": "join", "mode": r_mode, "room": str(r["id"]), "password": pw}))
+		_with_password(r, func(pw: String) -> void: _enter_online({"op": "join", "mode": r_mode, "room": str(r["id"]), "password": pw, "map_id": int(r.get("map_id", 319))}))
 		return
 	if str(r["host"]) == (_profile.display_name if _profile else ""):
 		_show_room(r)
@@ -671,7 +671,7 @@ func _watch_room(r: Dictionary) -> void:
 		_flash("Vào xem trận cần chơi online.")
 		return
 	var r_mode := int(r.get("mode", 0))
-	_with_password(r, func(pw: String) -> void: _enter_online({"op": "watch", "mode": r_mode, "room": str(r["id"]), "password": pw}))
+	_with_password(r, func(pw: String) -> void: _enter_online({"op": "watch", "mode": r_mode, "room": str(r["id"]), "password": pw, "map_id": int(r.get("map_id", 319))}))
 
 ## Phòng có khoá: hỏi mật khẩu (server kiểm tra) rồi gọi then_do(mật khẩu); không khoá: gọi luôn với "".
 func _with_password(r: Dictionary, then_do: Callable) -> void:
@@ -880,7 +880,7 @@ func _create_lon_xon_room(password: String, brawl_type: String, team_size: int, 
 		"map_id": map_id,
 		"target_kills": target_kills
 	}
-	_show_room(PkLobby.create(_profile, _mode, password, team_size, extra))
+	_create_room(password, team_size, extra)
 
 func _show_van_tieu_create_dialog() -> void:
 	var dlg := SocialWindow.new("Tạo Chuyến Vận Tiêu", "Chọn phẩm cấp Tiêu Xa, thể thức đối kháng và phe xuất trận", 520.0)
@@ -1043,20 +1043,23 @@ func _show_thach_dau_create_dialog() -> void:
 	
 	SocialWindow.present(self, dlg, &"thach_dau_create")
 
-## Online: vào arena server mở phòng; offline / Lộn Xộn / Tống Kim LOL: phòng chờ cục bộ (PkLobby).
+## Online (kể cả Lộn Xộn — arena server có phòng Lộn Xộn): vào arena server mở phòng; offline / Tống Kim LOL / Vận Tiêu:
+## phòng chờ cục bộ (PkLobby). `extra` = thông số Lộn Xộn {brawl_type, map_id, target_kills}.
 ## Đang chơi ONLINE mà chưa tải xong / tải lỗi trạng thái đấu trường: KHÔNG lặng lẽ tạo phòng cục bộ (chỉ máy mình thấy, người khác
 ## không vào được) — chờ tải lại; đấu trường vẫn chưa mở thì báo.
-func _create_room(password: String, team_size: int = 1) -> void:
+func _create_room(password: String, team_size: int = 1, extra: Dictionary = {}) -> void:
 	if _mode == PkRules.Mode.TONG_KIM_LOL or _mode == PkRules.Mode.VAN_TIEU or GameModeManager.is_offline() \
 			or not AccountApi.is_logged_in():
-		_show_room(PkLobby.create(_profile, _mode, password, team_size))
+		_show_room(PkLobby.create(_profile, _mode, password, team_size, extra))
 		return
 	if not _online():
 		await _wait_arena()
 		if not _online():
 			_flash("Đấu trường online chưa mở (không kết nối được máy chủ đấu trường). Vui lòng thử lại sau ít phút.")
 			return
-	_enter_online({"op": "create", "mode": _mode, "password": password, "team_size": team_size})
+	var action := {"op": "create", "mode": _mode, "password": password, "team_size": team_size}
+	action.merge(extra)
+	_enter_online(action)
 
 ## Tải trạng thái đấu trường (chờ lần tải đang chạy nếu có), tối đa ~5 giây.
 func _wait_arena() -> void:
