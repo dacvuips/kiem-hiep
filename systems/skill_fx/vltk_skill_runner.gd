@@ -50,8 +50,13 @@ static func supports(skill: SkillDefinition, level: int) -> bool:
 		return false
 	return int(s["style"]) == VltkSkillCaster.STYLE_MISSILES or int(s.get("child", 0)) > 0
 
+## Lần execute gần nhất chờ bao lâu mới bắn đạn / ra đòn (giây) — gửi kèm C_CAST để máy người xem vẽ đạn cùng lúc.
+static var last_fire_delay := 0.0
+
 static func execute(caster: Node2D, target: Node2D, stats: ResolvedSkillStats, skill: SkillDefinition, level: int) -> void:
 	var s := VltkSkillData.skill(skill.vltk_skill_id, level)
+	## Cận chiến: ước theo động tác (lao tới xa thì còn trễ thêm, máy người xem thấy người đánh chạy tới qua S_STATE).
+	last_fire_delay = stats.action_time * ATTACK_EFFECT_PERCENT if stats != null else 0.0
 	var ctx := VltkCastContext.new()
 	ctx.launcher = caster
 	ctx.world = caster.get_parent()
@@ -72,11 +77,16 @@ static func execute(caster: Node2D, target: Node2D, stats: ResolvedSkillStats, s
 	if is_melee_supported(s):
 		SfxManager.play_skill_cast(stats, caster.global_position)
 		var melee_rad: float = caster.get_skill_radius(skill) if caster.has_method("get_skill_radius") else skill.get_attack_radius_at_level(level)
+		if aim_node != null and melee_rad > 0.0 and caster.has_method("get_rush_speed"):
+			var dist := VltkMath.logic_of(caster).distance_to(aim_point)
+			if dist > melee_rad:
+				last_fire_delay += minf(MELEE_APPROACH_SECONDS, (dist - melee_rad) / maxf(caster.get_rush_speed(), 1.0))
 		_run_melee(ctx, caster, aim_node.get_instance_id() if aim_node != null else 0, aim_point, level, s, melee_rad)
 		return
 	var delay := 0.0
 	if caster.has_method("begin_skill_action"):
 		delay = caster.begin_skill_action(int(s.get("physical", 0)) == 1, target.global_position) * ATTACK_EFFECT_PERCENT
+	last_fire_delay = delay
 	var shadow := needs_shadow(s)
 	if shadow:
 		set_blur(caster, true)
@@ -372,7 +382,9 @@ static func play_support(caster: Node2D, target: Node2D, skill: SkillDefinition,
 
 ## Online: VẼ LẠI chiêu người chơi khác vừa ra (S_CAST) — ảnh xuất chiêu, tiếng, đội hình đạn; ctx.stats = null nên không
 ## gây sát thương (máy người ra chiêu tính đòn thật). Skill cận chiến chỉ diễn 1 đòn skill con vào mục tiêu (không lao tới).
-static func replay(caster: Node2D, vltk_skill_id: int, level: int, aim_node: Node2D, aim_logic: Vector2) -> void:
+## `fire_delay` (giây): máy người ra chiêu chờ tới 60% động tác mới bắn đạn (execute) — máy mình cũng chờ đúng chừng đó,
+## không thì đạn vẽ trúng mình trước rồi máu mới bị trừ (S_PVP_HIT chỉ tới sau khi đạn bên họ trúng).
+static func replay(caster: Node2D, vltk_skill_id: int, level: int, aim_node: Node2D, aim_logic: Vector2, fire_delay := 0.0) -> void:
 	if vltk_skill_id <= 0 or not VltkSkillData.has_skill(vltk_skill_id):
 		return
 	var s := VltkSkillData.skill(vltk_skill_id, level)
@@ -386,6 +398,22 @@ static func replay(caster: Node2D, vltk_skill_id: int, level: int, aim_node: Nod
 		return
 	if fire_id <= 0:
 		return
+	if fire_delay <= 0.0:
+		_replay_fire(caster, fire_id, level, aim_node, aim_logic)
+		return
+	## Lambda chỉ giữ ID (người ra chiêu / mục tiêu có thể rời tầm nhìn trong lúc chờ).
+	var caster_id := caster.get_instance_id()
+	var aim_id: int = aim_node.get_instance_id() if aim_node != null else 0
+	caster.get_tree().create_timer(fire_delay, false).timeout.connect(func() -> void:
+		var c := instance_from_id(caster_id) as Node2D
+		if c == null or not c.is_inside_tree():
+			return
+		var a: Node2D = instance_from_id(aim_id) as Node2D if aim_id != 0 else null
+		if a != null and not a.is_inside_tree():
+			a = null
+		_replay_fire(c, fire_id, level, a, aim_logic))
+
+static func _replay_fire(caster: Node2D, fire_id: int, level: int, aim_node: Node2D, aim_logic: Vector2) -> void:
 	var ctx := VltkCastContext.new()
 	ctx.launcher = caster
 	ctx.world = caster.get_parent()

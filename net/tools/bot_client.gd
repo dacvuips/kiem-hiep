@@ -196,13 +196,16 @@ func pvp_hit(target: int, min_d: int, max_d: int) -> void:
 	b.put_data(raw)
 	_send(b, NetProto.CH_RELIABLE)
 
-func cast(skill_id: int, lv: int, target_eid: int, aim: Vector2, cast_flags := 0) -> void:
+## `fire_cs` < 0: gói kiểu máy cũ (không có byte thời gian chờ bắn đạn).
+func cast(skill_id: int, lv: int, target_eid: int, aim: Vector2, cast_flags := 0, fire_cs := -1) -> void:
 	var b := NetProto.writer(NetProto.C_CAST)
 	b.put_u16(skill_id)
 	b.put_u8(lv)
 	b.put_u8(cast_flags)
 	b.put_u32(target_eid)
 	NetProto.put_state_pos(b, aim)
+	if fire_cs >= 0:
+		b.put_u8(fire_cs)
 	_send(b, NetProto.CH_RELIABLE)
 
 ## Gửi đúng gói game thật dùng (C_DAMAGE_BATCH, NetClient._flush_damage): 1 quái, 1 đòn, có khựng.
@@ -520,6 +523,7 @@ func _on_packet(pkt: PackedByteArray) -> void:
 		NetProto.S_CAST:
 			var cst := {"caster": b.get_u32(), "skill": b.get_u16(), "level": b.get_u8(), "flags": b.get_u8(), "target": b.get_u32()}
 			cst["aim"] = NetProto.get_state_pos(b)
+			cst["fire_cs"] = b.get_u8() if b.get_available_bytes() >= 1 else -1
 			casts.append(cst)
 		NetProto.S_CHAT:
 			var ch := b.get_u8()

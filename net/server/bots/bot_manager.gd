@@ -94,7 +94,7 @@ func cast(b: ServerBot, sk: SkillDefinition, target: ServerEntity) -> bool:
 	var aim := target.pos + aim_error
 	aim_error = Vector2.ZERO
 	b.begin_cast(sk, aim, now)
-	gs.broadcast_cast(b, sk.vltk_skill_id, b.skill_level(sk), 0, target.eid, aim)
+	gs.broadcast_cast(b, sk.vltk_skill_id, b.skill_level(sk), 0, target.eid, aim, int(round(HIT_DELAY_MELEE * 100.0)))
 	var hit := BotCombat.roll_skill_hit(b, sk)
 	var melee := bool(hit.physical) and rng <= 120.0
 	var delay := HIT_DELAY_MELEE if melee else maxf(HIT_DELAY_MELEE, dist / MISSILE_SPEED)

@@ -350,7 +350,7 @@ func _try_cast(skill: SkillDefinition, caster: Node2D, target: Variant = null) -
 		VltkSkillRunner.execute(caster, tgt_node, stats, skill, _learned_level(skill))
 		if (skill.target_self or skill.target_ally) and not skill.vltk_attribs.is_empty():
 			_cast_support_buff(skill, caster)
-		_net_cast(skill, caster, tgt_node, false)
+		_net_cast(skill, caster, tgt_node, false, VltkSkillRunner.last_fire_delay)
 	else:
 		SectSkillCast.execute(caster, tgt_node, stats, skill)
 	## Đánh trúng quái/người nào thì vòng đỏ hiện dưới chân đó (như khi bấm chọn).
@@ -363,7 +363,7 @@ func _try_cast(skill: SkillDefinition, caster: Node2D, target: Variant = null) -
 	return true
 
 ## Online: báo server để máy người xung quanh VẼ lại chiêu này (chỉ nhân vật của mình, không phải quái / bot dùng chung bộ điều khiển).
-func _net_cast(skill: SkillDefinition, caster: Node2D, target: Variant, support: bool) -> void:
+func _net_cast(skill: SkillDefinition, caster: Node2D, target: Variant, support: bool, fire_delay := 0.0) -> void:
 	if skill.vltk_skill_id <= 0 or not caster.is_in_group("player") or not NetClient.is_in_world():
 		return
 	if target != null and (not is_instance_valid(target) or not (target is Node2D)):
@@ -377,7 +377,7 @@ func _net_cast(skill: SkillDefinition, caster: Node2D, target: Variant, support:
 		elif "net_eid" in tgt_node:
 			target_eid = int(tgt_node.net_eid)
 	NetClient.send_cast(skill.vltk_skill_id, _learned_level(skill), NetProto.CAST_SUPPORT if support else 0,
-		target_eid, VltkMath.ground_of(aim_node))
+		target_eid, VltkMath.ground_of(aim_node), fire_delay)
 
 ## Chống bấm bật/tắt hào quang liên tục.
 const AURA_TOGGLE_DELAY := 0.5

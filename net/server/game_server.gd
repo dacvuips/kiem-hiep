@@ -1159,7 +1159,9 @@ func _on_cast(c: Conn, b: StreamPeerBuffer) -> void:
 	var aim := NetProto.get_state_pos(b)
 	if aim.distance_to(c.entity.pos) > NetProto.AOI_CELL * 1.5:
 		aim = c.entity.pos
-	broadcast_cast(c.entity, skill_id, level, cast_flags, target_eid, aim)
+	## Byte cuối (máy mới): thời gian chờ bắn đạn 1/100 giây — chỉ để máy người xem vẽ đạn đúng lúc, không ảnh hưởng đòn.
+	var fire_cs := mini(b.get_u8(), NetProto.CAST_FIRE_DELAY_MAX_CS) if b.get_available_bytes() >= 1 else 0
+	broadcast_cast(c.entity, skill_id, level, cast_flags, target_eid, aim, fire_cs)
 	if bots:
 		bots.on_cast_seen(c.entity, skill_id, target_eid, aim)   ## bot ở gần thấy để né
 	_apply_abrade(c, ItemDurability.Kind.ATTACK)   ## KNpc::DoSkill gốc: mỗi lần ra chiêu vũ khí có thể tụt độ bền
@@ -1275,7 +1277,7 @@ func _tick_hidden() -> void:
 			set_hidden(e, 0.0)
 
 ## Hình ảnh ra chiêu của thực thể `e` (người chơi / bot) cho mọi người đang thấy `e` (trừ chính chủ nếu là người chơi).
-func broadcast_cast(e: ServerEntity, skill_id: int, level: int, cast_flags: int, target_eid: int, aim: Vector2) -> void:
+func broadcast_cast(e: ServerEntity, skill_id: int, level: int, cast_flags: int, target_eid: int, aim: Vector2, fire_cs := 0) -> void:
 	var out := NetProto.writer(NetProto.S_CAST)
 	out.put_u32(e.eid)
 	out.put_u16(skill_id)
@@ -1283,6 +1285,7 @@ func broadcast_cast(e: ServerEntity, skill_id: int, level: int, cast_flags: int,
 	out.put_u8(cast_flags)
 	out.put_u32(target_eid)
 	NetProto.put_state_pos(out, aim)
+	out.put_u8(fire_cs)   ## máy cũ đọc tới điểm nhắm là dừng, bỏ qua byte này
 	for dx in range(-1, 2):
 		for dy in range(-1, 2):
 			for v: ServerEntity in aoi.bucket(e.cell + Vector2i(dx, dy)).values():

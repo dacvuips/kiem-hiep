@@ -475,7 +475,21 @@ func test_cast() -> void:
 	var c: Dictionary = b.casts[0] if got else {}
 	check("Chiêu: người gần nhận S_CAST", got and int(c.caster) == a.eid and int(c.skill) == 1234 and int(c.level) == 7
 		and int(c.target) == b.eid and (c.aim as Vector2).distance_to(b.feet) < 1.0, c)
+	check("Chiêu: gói máy cũ (không thời gian chờ) -> người xem bắn đạn ngay", got and int(c.fire_cs) == 0, c)
 	check("Chiêu: người ra chiêu không nhận lại", a.casts.is_empty())
+	## Thời gian chờ bắn đạn (60% động tác) chuyển nguyên cho người xem, cắt theo trần.
+	await get_tree().create_timer(1.2).timeout
+	b.casts.clear()
+	a.cast(1234, 7, b.eid, b.feet, 0, 37)
+	got = await wait_until(func() -> bool: return not b.casts.is_empty(), 3.0)
+	check("Chiêu: người xem nhận thời gian chờ bắn đạn", got and int(b.casts[0].fire_cs) == 37, b.casts)
+	await get_tree().create_timer(1.2).timeout
+	b.casts.clear()
+	a.cast(1234, 7, b.eid, b.feet, 0, 255)
+	got = await wait_until(func() -> bool: return not b.casts.is_empty(), 3.0)
+	check("Chiêu: thời gian chờ bắn đạn cắt theo trần", got and int(b.casts[0].fire_cs) == NetProto.CAST_FIRE_DELAY_MAX_CS, b.casts)
+	await get_tree().create_timer(1.2).timeout
+	b.casts.clear()
 	for i in 30:
 		a.cast(1234, 7, 0, a.feet)
 	await get_tree().create_timer(1.0).timeout

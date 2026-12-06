@@ -478,7 +478,7 @@ func _on_monster_attack(m_eid: int, slot: int, target_eid: int, dir64: int) -> v
 	m.net_attack(slot, target_node, dir64, mine)
 
 ## Người khác ra chiêu: vẽ lại trên nhân vật của họ (không sát thương — máy họ tính đòn thật).
-func _on_player_cast(caster_eid: int, skill_id: int, level: int, cast_flags: int, target_eid: int, aim: Vector2) -> void:
+func _on_player_cast(caster_eid: int, skill_id: int, level: int, cast_flags: int, target_eid: int, aim: Vector2, fire_delay := 0.0) -> void:
 	var r: RemotePlayer = remote_of(caster_eid)
 	if r == null or not is_instance_valid(r):
 		return
@@ -490,7 +490,7 @@ func _on_player_cast(caster_eid: int, skill_id: int, level: int, cast_flags: int
 			target_node = remote_of(target_eid)
 		elif _monsters.has(target_eid):
 			target_node = _monster_of(target_eid)
-	VltkSkillRunner.replay(r, skill_id, level, target_node, VltkMath.to_logic(aim))
+	VltkSkillRunner.replay(r, skill_id, level, target_node, VltkMath.to_logic(aim), fire_delay)
 	## Buff vùng của đồng đội cùng phe (Thanh Phong phù, Bất Động Minh Vương...): mình đứng trong vùng thì tự nhận.
 	if (cast_flags & NetProto.CAST_SUPPORT) != 0 and player != null and is_instance_valid(player):
 		var sk := SectSkillController.skill_by_vltk_id(skill_id)

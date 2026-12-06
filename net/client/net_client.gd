@@ -38,7 +38,7 @@ signal team_apply(applicant_eid: int, applicant_name: String, applicant_level: i
 signal guild_received(data: Dictionary)
 signal guild_list(list: Array)
 signal guild_invite(guild_name: String, from_name: String)
-signal player_cast(caster_eid: int, skill_id: int, level: int, cast_flags: int, target_eid: int, aim: Vector2)
+signal player_cast(caster_eid: int, skill_id: int, level: int, cast_flags: int, target_eid: int, aim: Vector2, fire_delay: float)
 signal enmity_state(state: int, other_eid: int, other_name: String, launcher: bool)
 signal pvp_hit(attacker_eid: int, hit: Dictionary)
 signal camp_changed(eid: int, camp: int, nation: int)
@@ -79,12 +79,12 @@ var _clock_target := 0.0   ## lệch giờ đo được gần nhất (clock_offs
 ## (SNAPSHOT_MS) + đệm nhỏ -> luôn có mẫu kế tiếp để nội suy mà không trễ thừa. Tách người chơi (mẫu đi 2 chặng
 ## game A -> server -> game B) và quái (server tự mô phỏng, 1 chặng).
 enum Interp { PLAYER, MONSTER }
-const INTERP_MIN_MS := 60.0
-const INTERP_MAX_MS := 320.0
-const INTERP_MARGIN_MS := 12.0
-const LATENESS_DECAY_PER_SEC := 25.0   ## đỉnh độ muộn hạ dần (ms/giây): 1 lần nghẽn giữ đệm lớn vài giây rồi mới thu lại
-var _lateness_peak := [60.0, 20.0]
-var _interp_delay := [120.0, 80.0]
+const INTERP_MIN_MS := 45.0
+const INTERP_MAX_MS := 220.0
+const INTERP_MARGIN_MS := 10.0
+const LATENESS_DECAY_PER_SEC := 35.0   ## đỉnh độ muộn hạ dần (ms/giây): 1 lần nghẽn giữ đệm lớn vài giây rồi mới thu lại
+var _lateness_peak := [35.0, 20.0]
+var _interp_delay := [90.0, 75.0]
 
 ## Ghi nhận 1 mẫu vị trí vừa tới (giờ lấy mẫu theo giờ server).
 func note_sample(kind: int, sample_server_ms: float) -> void:
@@ -229,7 +229,8 @@ func send_move(feet: Vector2, dir: int, action: String, z: float, flags: int) ->
 	_send(b)   ## tin cậy: gói nhỏ, tối đa 15/giây — gửi không tin cậy từ máy người chơi từng bị ENet bỏ mất hàng loạt
 
 ## Mình vừa ra chiêu: server chuyển cho người xung quanh vẽ lại. `aim` = toạ độ chân điểm nhắm (px thế giới).
-func send_cast(skill_id: int, level: int, cast_flags: int, target_eid: int, aim: Vector2) -> void:
+## `fire_delay` (giây): máy mình chờ bao lâu mới bắn đạn (60% động tác) — máy người xem chờ đúng chừng đó rồi mới vẽ đạn.
+func send_cast(skill_id: int, level: int, cast_flags: int, target_eid: int, aim: Vector2, fire_delay := 0.0) -> void:
 	if status != Status.IN_WORLD:
 		return
 	var b := NetProto.writer(NetProto.C_CAST)
@@ -238,6 +239,7 @@ func send_cast(skill_id: int, level: int, cast_flags: int, target_eid: int, aim:
 	b.put_u8(cast_flags)
 	b.put_u32(target_eid)
 	NetProto.put_state_pos(b, aim)
+	b.put_u8(clampi(roundi(fire_delay * 100.0), 0, NetProto.CAST_FIRE_DELAY_MAX_CS))
 	_send(b)
 
 ## Báo bùa mình vừa áp lên quái (choáng, làm chậm, bùa phái...) để server chuyển cho người khác đang thấy quái đó vẽ hình.
@@ -726,7 +728,10 @@ func _on_packet(pkt: PackedByteArray) -> void:
 			var lv := b.get_u8()
 			var cf := b.get_u8()
 			var tgt := b.get_u32()
-			player_cast.emit(caster, sid, lv, cf, tgt, NetProto.get_state_pos(b))
+			var cast_aim := NetProto.get_state_pos(b)
+			## Byte cuối (server mới): thời gian chờ bắn đạn, đơn vị 1/100 giây. Server cũ không gửi -> bắn ngay như trước.
+			var fire_cs := b.get_u8() if b.get_available_bytes() >= 1 else 0
+			player_cast.emit(caster, sid, lv, cf, tgt, cast_aim, fire_cs / 100.0)
 		NetProto.S_LOOK:
 			var eid := b.get_u32()
 			entity_look.emit(eid, NetProto.get_look(b))

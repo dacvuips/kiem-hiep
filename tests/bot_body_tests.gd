@@ -50,7 +50,7 @@ class FakeGs:
 		entities[b.eid] = b
 	func remove_bot_entity(b) -> void:
 		entities.erase(b.eid)
-	func broadcast_cast(e, skill_id: int, _lv: int, _f: int, target: int, _aim: Vector2) -> void:
+	func broadcast_cast(e, skill_id: int, _lv: int, _f: int, target: int, _aim: Vector2, _fire_cs := 0) -> void:
 		casts.append({"eid": e.eid, "skill": skill_id, "target": target})
 	func send_pvp_hit(c, from: int, raw: PackedByteArray) -> void:
 		pvp.append({"to": c.entity.eid, "from": from, "raw": raw})

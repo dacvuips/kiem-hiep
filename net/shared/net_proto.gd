@@ -197,6 +197,9 @@ static func monster_action_name(i: int) -> String:
 
 ## Cờ của C_CAST / S_CAST.
 const CAST_SUPPORT := 1   ## skill hỗ trợ (buff / bùa / hào quang): không bám mục tiêu
+## Byte cuối C_CAST / S_CAST: máy người ra chiêu chờ bao lâu mới bắn đạn (1/100 giây, 60% động tác) — máy người xem chờ
+## đúng chừng đó rồi mới vẽ đạn. Trần 2 giây (động tác chậm nhất do Băng sát ~1,6 giây).
+const CAST_FIRE_DELAY_MAX_CS := 200
 
 ## Toạ độ trong S_STATE: 24 bit mỗi trục theo nửa pixel (toạ độ thế giới tới ~4 triệu px; map chính nằm ở 71680..84992 px).
 const POS_SCALE := 2.0
