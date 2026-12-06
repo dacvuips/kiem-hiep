@@ -442,11 +442,11 @@ func _start_match(c) -> void:
 		if team_a.size() < team_size or team_b.size() < team_size:
 			_reject(c, "Phòng chưa đủ người chơi (cần %d/%d người mỗi phe)." % [team_size, team_size])
 			return
-		var ready_map: Dictionary = r.get("ready", {})
-		for cid in team_a + team_b:
-			if cid != c.character_id and not bool(ready_map.get(cid, false)):
-				_reject(c, "Vẫn còn người chơi chưa sẵn sàng.")
-				return
+	var ready_map: Dictionary = r.get("ready", {})
+	for cid in team_a + team_b:
+		if cid != c.character_id and not bool(ready_map.get(cid, false)):
+			_reject(c, "Vẫn còn người chơi chưa sẵn sàng.")
+			return
 	_start_prepare(id)
 	_broadcast_state(id)
 

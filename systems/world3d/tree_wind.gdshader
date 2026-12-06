@@ -5,7 +5,7 @@ shader_type spatial;
 uniform float scissor = 0.7;
 
 void fragment() {
-	vec4 c = texture(tex, UV);
+	vec4 c = sample_leaf_flutter(UV);
 	ALBEDO = c.rgb;
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = scissor;

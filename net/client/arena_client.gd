@@ -197,13 +197,28 @@ func _on_state(s: Dictionary) -> void:
 		_start_button.visible = is_host and can_wait
 		_ready_button.visible = (not is_host) and role == "fighter" and can_wait
 		if is_host and can_wait:
-			if mode == PkRules.Mode.TONG_KIM_LOL:
-				var count_a: int = (s.get("team_a", []) as Array).size()
-				var count_b: int = (s.get("team_b", []) as Array).size()
-				var is_full := (count_a == team_size and count_b == team_size)
-				if not is_full:
+			var arr_a: Array = s.get("team_a", []) as Array
+			var arr_b: Array = s.get("team_b", []) as Array
+			var ready_a: Array = s.get("team_a_ready", []) as Array
+			var ready_b: Array = s.get("team_b_ready", []) as Array
+			var enough := (arr_a.size() == team_size and arr_b.size() == team_size) if mode == PkRules.Mode.TONG_KIM_LOL else (arr_b.size() >= 1)
+			if not enough:
+				_start_button.disabled = true
+				_start_button.text = ("Chờ đủ người (%d/%d)" % [fighters.size(), team_size * 2]) if mode == PkRules.Mode.TONG_KIM_LOL else "Chờ đối thủ…"
+			else:
+				var ready_count := 0
+				var need_count := 0
+				for i in range(1, ready_a.size()):
+					need_count += 1
+					if bool(ready_a[i]):
+						ready_count += 1
+				for r_flag in ready_b:
+					need_count += 1
+					if bool(r_flag):
+						ready_count += 1
+				if need_count == 0 or ready_count < need_count:
 					_start_button.disabled = true
-					_start_button.text = "Chờ đủ người (%d/%d)" % [fighters.size(), team_size * 2]
+					_start_button.text = "Chờ sẵn sàng (%d/%d)" % [ready_count, need_count]
 				else:
 					_start_button.disabled = false
 					_start_button.text = "Bắt đầu trận"
