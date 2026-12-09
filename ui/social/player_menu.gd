@@ -1,6 +1,7 @@
 extends CanvasLayer
 class_name PlayerMenu
-## MENU NGƯỜI CHƠI — bấm vào người chơi khác trên map (PopUpContextPeopleMenu gốc). Mục nào không đủ điều kiện thì ẩn (như gốc):
+## MENU NGƯỜI CHƠI — bấm nút [Chân dung][Tên] cạnh mini map (TargetPlayerButton) sau khi chọn người chơi khác trên map
+## (PopUpContextPeopleMenu gốc). Mục nào không đủ điều kiện thì ẩn (như gốc):
 ##   Xem quầy (họ đang bày bán) · Tán gẫu (luôn) · Oẳn tù xì (online) · Hảo hữu (chưa là bạn) · Giao dịch (họ đang mở giao dịch) · Tổ đội · Theo sau · Tin tức · Cừu sát ·
 ##   Sổ đen (chưa chặn) · Đóng.
 ## Bấm ra ngoài menu = đóng (không làm nhân vật chạy tới chỗ bấm).
@@ -10,6 +11,8 @@ const WIDTH := 150.0
 
 static var current: PlayerMenu
 
+## true = mở từ nút mục tiêu cạnh mini map (TargetPlayerButton): bỏ chọn người đó thì menu tự đóng.
+var from_button := false
 var _player: Node2D
 var _target: RemotePlayer
 var _panel: PanelContainer

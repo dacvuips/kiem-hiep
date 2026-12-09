@@ -8,7 +8,8 @@ class_name LonXonWindow
 
 const HOST_COUNT := LonXonRules.HOST_COUNT
 const HOST_CAPACITY := LonXonRules.HOST_CAPACITY
-const WIN_W := 900.0
+## Ngang 900. Dọc (SocialWindow.portrait_on lúc mở): 700, 5 nút host hẹp lại, vùng nội dung cao hơn.
+var WIN_W := 900.0
 
 var _online := false
 var _joining := false
@@ -33,6 +34,8 @@ static func open(host: Node, profile: PlayerProfile, on_play: Callable = Callabl
 	return SocialWindow.present(host, win, &"lon_xon")
 
 func _init(profile: PlayerProfile = null, on_play: Callable = Callable()) -> void:
+	if SocialWindow.portrait_on():
+		WIN_W = SocialWindow.PORTRAIT_W
 	super._init("🌀 LỘN XỘN — HỖN CHIẾN VÕ LÂM", "", WIN_W)
 	_profile = profile
 	_on_play = on_play
@@ -57,7 +60,9 @@ func _init(profile: PlayerProfile = null, on_play: Callable = Callable()) -> voi
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.custom_minimum_size = Vector2(0, 480.0)
+	scroll.custom_minimum_size = Vector2(0, 860.0 if SocialWindow.portrait_on() else 480.0)
+	## Không cuộn ngang: nội dung rộng hơn (chữ to) thì khung nở theo, không cắt nút "Chọn hết"
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	body.add_child(scroll)
 	_content_box = VBoxContainer.new()
 	_content_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -128,7 +133,7 @@ func _render_play() -> void:
 	_host_buttons.clear()
 	for i in HOST_COUNT:
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(160, 92)
+		b.custom_minimum_size = Vector2(118 if SocialWindow.portrait_on() else 160, 92)
 		b.focus_mode = Control.FOCUS_NONE
 		b.toggle_mode = true
 		b.pressed.connect(_pick_host.bind(i + 1))

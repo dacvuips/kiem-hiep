@@ -2,7 +2,7 @@ extends Node
 ## Trời trong map (WorldAmbience): chụp user://amb_<tên>.png — ngày Xuân, chiều Thu, đêm Đông (+ chiêu soi sáng), đêm Hạ
 ## (đom đóm), sương mù 2D (đứng / đi xuyên qua / tràn lại), sương mù 3D, đêm 3D.
 ##   KIEMHIEP_NO_SAVE=1 godot --path . --resolution 1280x720 res://tests/world_ambience_shot.tscn
-## AMB_MAP (mặc định 20), AMB_POS="x,y" (ô 256 px), AMB_CAST="1105,1107" chiêu tung lúc đêm.
+## AMB_MANOR=1 vào Sơn Trang. AMB_MAP (mặc định 20), AMB_POS="x,y" (ô 256 px), AMB_CAST="1105,1107" chiêu tung lúc đêm.
 var runner := false
 
 func _ready() -> void:
@@ -16,6 +16,10 @@ func _ready() -> void:
 	GameManager.game_mode = GameManager.GameMode.MAIN_MAP
 	var map_id := int(OS.get_environment("AMB_MAP")) if OS.get_environment("AMB_MAP") != "" else 20
 	GameManager.field_map = MapCatalog.get_by_id(map_id)
+	if OS.get_environment("AMB_MANOR") == "1":   ## Sơn Trang (Nguyệt Ca Đảo) - như nút Sơn Trang ở Hub
+		GameManager.field_map = {"id": 1041, "name": "Nguyệt Ca Đảo", "title": "Nguyệt Ca Đảo", "kind": "Field",
+			"dir": "res://world/maps/map_1041", "start": [90, 91], "arena_center": [46464, 46976], "no_monsters": true,
+			"manor": true, "monster_count": 0, "monsters": []}
 	GameManager.current_stage = null
 	GameManager.is_game_over = false
 	get_tree().change_scene_to_file.call_deferred("res://Main.tscn")

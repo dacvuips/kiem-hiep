@@ -128,12 +128,30 @@ func apply_hud_layout() -> void:
 	var oy: float = float(elem.get("offset_y", 0.0))
 	var base_w := PANEL_SIZE.x * SCALE
 	var base_h := PANEL_SIZE.y * SCALE + 14.0
+	if GameSettings.portrait():
+		## Màn dọc: góc trên trái, ngay phải huy hiệu 18+, thu nhỏ cho vừa tới cột nút Cài đặt cạnh bản đồ nhỏ.
+		var left := PORTRAIT_LEFT
+		var room := get_viewport_rect().size.x - PORTRAIT_RIGHT_RESERVE - left
+		var fit := clampf(room / base_w, 0.5, 1.0)
+		set_anchors_preset(Control.PRESET_TOP_LEFT)
+		pivot_offset = Vector2.ZERO
+		scale = Vector2.ONE * fit * sc
+		offset_left = left + ox
+		offset_right = left + base_w + ox
+		offset_top = 6.0 + oy
+		offset_bottom = 6.0 + base_h + oy
+		return
+	set_anchors_preset(Control.PRESET_CENTER_TOP)
 	pivot_offset = Vector2(base_w * 0.5, 0.0)
 	scale = Vector2.ONE * sc
 	offset_left = -base_w * 0.5 + ox
 	offset_right = base_w * 0.5 + ox
 	offset_top = 2.0 + oy
 	offset_bottom = 2.0 + base_h + oy
+
+## Màn dọc: mép trái (sau huy hiệu 18+) và phần chừa bên phải (bản đồ nhỏ + cột nút Cài đặt).
+const PORTRAIT_LEFT := 116.0
+const PORTRAIT_RIGHT_RESERVE := 208.0
 
 func _make_label(rect: Rect2, color: Color) -> Label:
 	var label := Label.new()

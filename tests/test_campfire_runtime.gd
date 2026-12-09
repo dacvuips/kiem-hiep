@@ -26,17 +26,17 @@ func _init() -> void:
 	print("[PASS 2/%d] Khởi tạo Controller thành công với 4 đống lửa tại 4 khu vực NPC" % total_tests)
 	pass_count += 1
 	
-	# TEST 3: Kiểm tra cấu hình Sprite tan_lua_sheet.png
+	# TEST 3: Kiểm tra cấu hình Sprite d544e1dd (7 frames)
 	var cf = controller.campfire_nodes[0]
 	assert(cf.flame_sprite != null, "Đống lửa phải có flame_sprite")
-	assert(cf.flame_frames == 20, "Số lượng frame hoạt ảnh phải là 20")
-	assert(cf.flame_sprite.hframes == 20, "hframes của sprite phải là 20")
+	assert(cf.flame_frames == 7, "Số lượng frame hoạt ảnh phải là 7")
+	assert(cf.flame_textures.size() == 7, "Phải nạp đủ 7 texture frame d544e1dd")
 	var tex_path: String = cf.flame_sprite.texture.resource_path if cf.flame_sprite.texture else ""
 	print("   -> Sprite Texture Path: ", tex_path)
-	assert(tex_path.ends_with("tan_lua_sheet.png"), "Sprite phải là tan_lua_sheet.png")
-	assert(cf.flame_sprite.scale.x <= 0.45 and cf.flame_sprite.scale.x >= 0.40, "Scale ngọn lửa chuẩn (~0.42)")
-	assert(cf.flame_sprite.position.y == -54, "Tọa độ Y của flame_sprite phải là -54 để đáy lửa khớp sát mốc y=0")
-	print("[PASS 3/%d] Sprite tan_lua_sheet.png (20 frames) nạp chuẩn xác với scale 0.42 và neo đáy tại y=0" % total_tests)
+	assert("d544e1dd_" in tex_path, "Sprite phải sử dụng bộ ảnh d544e1dd_*.png")
+	assert(cf.flame_sprite.scale.x >= 1.10 and cf.flame_sprite.scale.x <= 1.45, "Scale đống lửa chuẩn (~1.25)")
+	assert(cf.flame_sprite.position.y == 0.0, "Tọa độ Y của flame_sprite phải là 0.0 với offset neo đáy")
+	print("[PASS 3/%d] Sprite d544e1dd (7 frames) nạp chuẩn xác với scale %.2f và neo đáy tại y=0" % [total_tests, cf.flame_sprite.scale.x])
 	pass_count += 1
 	
 	# TEST 4: Kiểm tra tầng hiển thị (z_index & y_sort) không che người chơi
@@ -63,7 +63,7 @@ func _init() -> void:
 	# TEST 7: Kiểm tra Hoạt Họa Frame Animation theo thời gian
 	var initial_frame = cf.current_frame
 	cf._process(0.085) # Vượt qua FRAME_DURATION (0.08s)
-	assert(cf.current_frame == (initial_frame + 1) % 20, "Frame hoạt ảnh phải chuyển tiếp mượt mà khi _process")
+	assert(cf.current_frame == (initial_frame + 1) % 7, "Frame hoạt ảnh phải chuyển tiếp mượt mà khi _process")
 	print("[PASS 7/%d] Hoạt ảnh lửa bập bùng chuyển frame mượt mà (Frame %d -> Frame %d)" % [total_tests, initial_frame, cf.current_frame])
 	pass_count += 1
 	

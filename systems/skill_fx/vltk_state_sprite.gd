@@ -137,15 +137,18 @@ func _update() -> void:
 		elif target.get("_name_label") != null and is_instance_valid(target.get("_name_label")):
 			var nl: Control = target.get("_name_label")
 			position = Vector2(0, nl.position.y)
+		elif target.has_method("chat_anchor_y"):
+			## Người chơi khác (RemotePlayer: nhãn tên là `_label`) — cùng mốc tên trên đầu như nhân vật mình.
+			position = Vector2(0, float(target.chat_anchor_y()))
 		elif target.get("_sprite") != null and target.get("_sprite").has_method("get_height"):
 			var h: float = target.get("_sprite").get_height()
 			var s: float = target.get("scale_factor") if target.get("scale_factor") != null else 1.0
 			position = Vector2(0, -h * s - 25.0)
 		elif "avatar" in target and target.avatar != null:
-			var av_h: float = target.avatar.get_height() if target.avatar.has_method("get_height") else 95.0
-			var ride_off: float = 24.0 if target.avatar.has_method("is_riding") and target.avatar.is_riding() and target.get("_is_jumping") != true else 0.0
-			var jump_off: float = float(target.get("_air_height")) if target.get("_is_jumping") == true and target.get("_air_height") != null else 0.0
-			position = target.avatar.position + Vector2(0, -av_h - ride_off - jump_off)
+			## CharacterAvatar.get_height() = độ cao ĐANG NHẢY (0 khi đứng), không phải chiều cao thân -> thân lấy cố định 95.
+			var jump_off: float = target.avatar.get_height() if target.avatar.has_method("get_height") else 0.0
+			var ride_off: float = 24.0 if target.avatar.has_method("is_riding") and target.avatar.is_riding() and jump_off <= 0.0 else 0.0
+			position = target.avatar.position + Vector2(0, -95.0 - ride_off - jump_off)
 		elif target.has_method("get_ground_position"):
 			position = target.to_local(target.get_ground_position()) + Vector2(0, -90.0)
 		else:

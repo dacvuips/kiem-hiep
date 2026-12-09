@@ -2059,7 +2059,75 @@ func _event_gm_row(ev: Dictionary, per: Dictionary, now: int, online: bool) -> C
 			_show_toast("%s: về lịch mặc định." % ev.get("name", ""))
 			_render_tab())
 	line.add_child(b_def)
+	var b_lim := SocialUi.small_button("▸ Giới hạn dùng")
+	b_lim.tooltip_text = "Số lần mỗi tài khoản được dùng / mở từng vật phẩm của sự kiện trong 1 đợt."
+	line.add_child(b_lim)
+	var lim_box := _event_limit_box(ev, online)
+	lim_box.visible = false
+	box[1].add_child(lim_box)
+	b_lim.pressed.connect(func() -> void:
+		lim_box.visible = not lim_box.visible
+		b_lim.text = ("▾" if lim_box.visible else "▸") + " Giới hạn dùng")
 	return box[0]
+
+## Giới hạn dùng từng vật phẩm của 1 sự kiện: mỗi món 1 dòng [icon, tên, ô số lần, Lưu, Mặc định].
+## Online: gửi server (gm_limit / gm_limit_reset), server giữ + chặn thật; máy GM cũng áp để hiển thị đúng.
+func _event_limit_box(ev: Dictionary, online: bool) -> VBoxContainer:
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 4)
+	var tip := SocialUi.label("Số lần tối đa mỗi tài khoản được dùng / mở vật phẩm trong 1 đợt (0 = khoá). Người đã dùng quá số mới chỉ bị chặn dùng tiếp.", SocialUi.MUTED, 11)
+	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(tip)
+	var usables: Variant = ev.get("usables", {})
+	var ids: Array = (usables as Dictionary).keys() if usables is Dictionary else []
+	for mid in ids:
+		var m := str(mid)
+		if not SeasonalEvents.is_usable(m):
+			continue
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		row.add_child(SeasonalEventUi.icon_cell(m, 0, 28))
+		var nm := SocialUi.label(SeasonalEvents.item_name(m), SocialUi.TEXT, 12)
+		nm.custom_minimum_size.x = 220
+		row.add_child(nm)
+		var edit := SocialUi.line_edit("số lần")
+		edit.custom_minimum_size.x = 80
+		edit.text = str(SeasonalEvents.use_limit_of(m))
+		row.add_child(edit)
+		var gm_set := SeasonalEvents.use_limit_override(m) >= 0
+		row.add_child(SocialUi.label("[GM đặt]" if gm_set else "(mặc định)", Color(1.0, 0.8, 0.35) if gm_set else SocialUi.MUTED, 11))
+		var b_save := SocialUi.small_button("Lưu")
+		b_save.pressed.connect(func() -> void:
+			if not edit.text.strip_edges().is_valid_int():
+				_show_toast("Nhập số lần là số nguyên.")
+				return
+			_gm_set_use_limit(m, int(edit.text.strip_edges()), online))
+		row.add_child(b_save)
+		var b_def := SocialUi.small_button("Mặc định")
+		b_def.disabled = not gm_set
+		b_def.pressed.connect(func() -> void:
+			_gm_set_use_limit(m, -1, online))
+		row.add_child(b_def)
+		vb.add_child(row)
+	return vb
+
+## n < 0 = về mặc định.
+func _gm_set_use_limit(mid: String, n: int, online: bool) -> void:
+	if online:
+		if n < 0:
+			NetClient.send_event("gm_limit_reset", {"item": mid})
+		else:
+			NetClient.send_event("gm_limit", {"item": mid, "limit": n})
+		_await_event_server()
+	var err := ""
+	if n < 0:
+		SeasonalEvents.clear_use_limit(mid, not online)
+	else:
+		err = SeasonalEvents.set_use_limit(mid, n, not online)
+	if not online:
+		_show_toast(err if err != "" else ("%s: về mặc định." % SeasonalEvents.item_name(mid) if n < 0
+			else "%s: tối đa %d lần / tài khoản / đợt." % [SeasonalEvents.item_name(mid), n]))
+	_render_tab()
 
 func _gm_set_event(ev_id: String, start: int, end: int, online: bool) -> void:
 	if online:

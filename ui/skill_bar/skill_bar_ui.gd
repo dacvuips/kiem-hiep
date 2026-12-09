@@ -491,9 +491,78 @@ func place_sit_at(rect: Rect2) -> void:
 ## Phát sau mỗi lần sắp lại nút (Main dùng để canh hàng nút tiện ích theo nút Ngồi / Ngựa thật).
 signal layout_applied
 
+## ---------- Màn DỌC (khung 720 rộng) ----------
+## Mọi ô skill nằm trên 1 HÀNG ngang sát trên hàng nút tiện ích (user chốt 2026-12-08): nút đánh chính TO luôn ở CHÍNH GIỮA,
+## các ô s0..s7 đang bật chia đôi 2 bên (nửa đầu bên trái, nửa sau bên phải, xếp từ giữa ra), ∞ (lặp ô 1) ở mép trái,
+## nút đổi trang ở mép phải. Ô phụ thu đều cho vừa bề ngang 720 dù bật đủ 8 ô. Nhảy / Ngựa nằm góc phải ngay trên hàng.
+## Toạ độ neo GIỮA-ĐÁY màn (x so với giữa, y so với đáy). Độ dời / cỡ riêng theo nhân vật chỉnh cho màn ngang nên ở dọc
+## bỏ qua; chỉnh dọc qua HudLayout.
+## Tâm hàng skill: mép dưới nút đánh chính (to nhất) cách mép trên hàng icon tiện ích (main.gd PORTRAIT_MENU_TOP = -126) 10 px.
+const PORTRAIT_ROW_Y := -126.0 - 10.0 - 54.0
+const PORTRAIT_HALF_W := 360.0      ## nửa bề ngang khung dọc
+const PORTRAIT_EDGE := 6.0          ## lề 2 mép màn
+const PORTRAIT_GAP := 5.0           ## khe giữa các ô
+const PORTRAIT_SIDE_BTN := 52.0     ## chỗ dành cho ∞ (trái) / đổi trang (phải) ở 2 đầu hàng
+const PORTRAIT_SLOTS_PER_SIDE := 4  ## 8 ô phụ chia đôi
+const PORTRAIT_MAIN_SIZE := 108.0   ## nút đánh chính (cỡ gốc trong SkillBarUI.tscn)
+const PORTRAIT_TOP_Y := PORTRAIT_ROW_Y - PORTRAIT_MAIN_SIZE * 0.5 - 4.0   ## mép trên hàng (Main xếp khung chat / joystick)
+## Bề ngang 1 ô phụ (đã thu) để 4 ô + khe vừa nửa hàng giữa nút chính và nút 2 đầu.
+const PORTRAIT_CELL := (PORTRAIT_HALF_W - PORTRAIT_EDGE - PORTRAIT_SIDE_BTN - PORTRAIT_GAP - PORTRAIT_MAIN_SIZE * 0.5) / PORTRAIT_SLOTS_PER_SIDE
+const PORTRAIT_SWAP_CENTER := Vector2(PORTRAIT_HALF_W - PORTRAIT_EDGE - PORTRAIT_SIDE_BTN * 0.5, PORTRAIT_ROW_Y)
+const PORTRAIT_FIXED := {
+	"main": Vector2(0, PORTRAIT_ROW_Y),
+	"loop0": Vector2(-PORTRAIT_HALF_W + PORTRAIT_EDGE + PORTRAIT_SIDE_BTN * 0.5, PORTRAIT_ROW_Y),
+	"jump": Vector2(300, PORTRAIT_ROW_Y - 97.0), "horse": Vector2(236, PORTRAIT_ROW_Y - 97.0),
+	"sit": Vector2(-272, PORTRAIT_ROW_Y - 97.0),
+}
+
+## Tâm từng ô ở màn dọc: ô phụ đang bật xếp từ giữa ra 2 bên theo thứ tự s0..s7.
+func _portrait_centers(nodes: Dictionary) -> Dictionary:
+	var out := PORTRAIT_FIXED.duplicate()
+	var on: Array[String] = []
+	for i in 8:
+		var key := "s%d" % i
+		if not nodes.has(key):
+			continue
+		if _slot_on(key):   ## ô đã tắt trong bảng Kỹ năng không chiếm chỗ trên hàng
+			on.append(key)
+	var n_left := int(ceil(on.size() / 2.0))
+	var first := PORTRAIT_MAIN_SIZE * 0.5 + PORTRAIT_GAP + PORTRAIT_CELL * 0.5
+	for j in on.size():
+		if j < n_left:
+			## bên trái: ô cuối nửa trái sát nút chính, ô đầu xa nhất
+			out[on[j]] = Vector2(-(first + PORTRAIT_CELL * (n_left - 1 - j)), PORTRAIT_ROW_Y)
+		else:
+			out[on[j]] = Vector2(first + PORTRAIT_CELL * (j - n_left), PORTRAIT_ROW_Y)
+	return out
+
+var _p_centers: Dictionary = {}
+
+func _apply_portrait_offsets(c: Control, key: String, b: Array, hud_ox: float, hud_oy: float) -> void:
+	var w: float = b[2] - b[0]
+	var h: float = b[3] - b[1]
+	var ctr: Vector2 = _p_centers.get(key, Vector2(0, PORTRAIT_ROW_Y)) + Vector2(hud_ox, hud_oy)
+	c.anchor_left = 0.5
+	c.anchor_right = 0.5
+	c.anchor_top = 1.0
+	c.anchor_bottom = 1.0
+	c.offset_left = ctr.x - w * 0.5
+	c.offset_right = ctr.x + w * 0.5
+	c.offset_top = ctr.y - h * 0.5
+	c.offset_bottom = ctr.y + h * 0.5
+
+func _set_anchor_bottom_right(c: Control) -> void:
+	c.anchor_left = 1.0
+	c.anchor_right = 1.0
+	c.anchor_top = 1.0
+	c.anchor_bottom = 1.0
+
 func apply_layout() -> void:
 	var profile := GameManager.local_profile
 	var nodes := _layout_nodes()
+	var portrait := GameSettings.portrait()
+	if portrait:
+		_p_centers = _portrait_centers(nodes)
 
 	for key in nodes:
 		if not _base_offsets.has(key):
@@ -504,7 +573,7 @@ func apply_layout() -> void:
 			c.visible = profile.is_skill_slot_on(key) if profile != null else true
 			continue
 		var b: Array = _base_offsets[key]
-		var d := profile.get_layout_offset(key) if profile != null else Vector2.ZERO
+		var d := profile.get_layout_offset(key) if profile != null and not portrait else Vector2.ZERO
 
 		# Tùy chỉnh vị trí theo máy (HudLayout) cho từng nút skill đánh
 		var machine_id: String = "skill_" + str(key)
@@ -514,11 +583,20 @@ func apply_layout() -> void:
 		var hud_sc: float = float(hud_elem.get("scale", 1.0))
 
 		## Cỡ (hud_sc) phóng quanh TÂM nút (pivot), không dời vị trí.
-		c.offset_left = b[0] + d.x + hud_ox + CLUSTER_SHIFT_X
-		c.offset_right = b[2] + d.x + hud_ox + CLUSTER_SHIFT_X
-		c.offset_top = b[1] + d.y + hud_oy
-		c.offset_bottom = b[3] + d.y + hud_oy
+		if portrait:
+			_apply_portrait_offsets(c, key, b, hud_ox, hud_oy)
+		else:
+			_set_anchor_bottom_right(c)
+			c.offset_left = b[0] + d.x + hud_ox + CLUSTER_SHIFT_X
+			c.offset_right = b[2] + d.x + hud_ox + CLUSTER_SHIFT_X
+			c.offset_top = b[1] + d.y + hud_oy
+			c.offset_bottom = b[3] + d.y + hud_oy
 		var k := float(profile.get_skill_slot_size(key)) if profile != null else 1.0
+		if portrait and key.begins_with("s"):
+			## Ô phụ ở hàng dọc: thu cho vừa 1 ô của hàng (cỡ riêng theo nhân vật là của màn ngang)
+			k = (PORTRAIT_CELL - PORTRAIT_GAP) / maxf(b[2] - b[0], 1.0)
+		elif portrait and key == "main":
+			k = minf(k, 1.0)
 		k *= hud_sc
 		c.pivot_offset = Vector2(b[2] - b[0], b[3] - b[1]) * 0.5
 		c.scale = Vector2(k, k)
@@ -528,10 +606,14 @@ func apply_layout() -> void:
 	if _page_swap != null and is_instance_valid(_page_swap):
 		const SWAP_MARGIN := 8.0
 		const SWAP_SIZE := 52.0
-		_page_swap.offset_right = -SWAP_MARGIN
-		_page_swap.offset_left = -SWAP_MARGIN - SWAP_SIZE
-		_page_swap.offset_bottom = -SWAP_MARGIN
-		_page_swap.offset_top = -SWAP_MARGIN - SWAP_SIZE
+		if portrait:
+			_apply_portrait_offsets(_page_swap, "", [0.0, 0.0, SWAP_SIZE, SWAP_SIZE], PORTRAIT_SWAP_CENTER.x, PORTRAIT_SWAP_CENTER.y - PORTRAIT_ROW_Y)
+		else:
+			_set_anchor_bottom_right(_page_swap)
+			_page_swap.offset_right = -SWAP_MARGIN
+			_page_swap.offset_left = -SWAP_MARGIN - SWAP_SIZE
+			_page_swap.offset_bottom = -SWAP_MARGIN
+			_page_swap.offset_top = -SWAP_MARGIN - SWAP_SIZE
 		_page_swap.scale = Vector2.ONE
 
 	_apply_survivor_mode_visibility()
@@ -558,18 +640,23 @@ func enable_survivor_mode(enabled: bool) -> void:
 	_apply_survivor_mode_visibility()
 	_apply_web_mode()
 
+func _slot_on(key: String) -> bool:
+	var profile := GameManager.local_profile
+	return profile.is_skill_slot_on(key) if profile != null else (not PlayerProfile.DEFAULT_HIDDEN_SLOTS.has(key))
+
 func _apply_survivor_mode_visibility() -> void:
 	if not is_inside_tree():
 		return
 	var in_survivor := is_survivor_mode()
 	if _main_button:
 		_main_button.visible = not in_survivor
-	for btn in _sub_buttons:
-		if btn:
-			btn.visible = not in_survivor
-	for btn in _loop_buttons:
-		if btn:
-			btn.visible = not in_survivor
+	## Ô phụ / ô lặp: còn phải ĐANG BẬT trong bảng Kỹ năng (trước đây bật lại mọi ô -> ô đã tắt vẫn hiện).
+	for i in _sub_buttons.size():
+		if _sub_buttons[i]:
+			_sub_buttons[i].visible = not in_survivor and _slot_on("s%d" % i)
+	for i in _loop_buttons.size():
+		if _loop_buttons[i]:
+			_loop_buttons[i].visible = not in_survivor and _slot_on("loop%d" % i)
 	## Nút số 1/2 chọn nhóm skill luôn ẩn; chỉ giữ nút ⇄ để đổi nhóm.
 	for btn in _page_buttons:
 		if btn:

@@ -313,6 +313,9 @@ class HitModifiers:
 	var state_radius: float = 0.0
 	## true = đòn chỉ mang trạng thái, không tính damage/không hiện "trượt".
 	var is_state_only: bool = false
+	## Online PvP: đòn này thuộc chiêu đã gửi kèm gói đòn trong C_CAST — máy người bị đánh tự tính khi đạn vẽ lại chạm mình,
+	## nên server bỏ C_PVP_HIT mang cờ này nếu đích là người chơi thật (vẫn tính nếu đích là bot server).
+	var victim_side: bool = false
 	## Người chơi đánh người chơi (kể cả bot PK) — nhân PK_DAMAGE_RATE_PERCENT (HitResolver.receive đặt).
 	var is_pk: bool = false
 	## % áp lên five_elements_damage_p (HitResolver / bot_combat đặt mỗi đòn: quái đánh người = MONSTER_FIVE_ELEMENTS_RATE_PERCENT).

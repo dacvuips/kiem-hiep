@@ -94,6 +94,12 @@ func set_event_override(event_id: String, start: int, end: int, by: String) -> D
 	return await _call(HTTPClient.METHOD_POST, "/internal/game/event-override",
 		{"event_id": event_id, "start": start, "end": end, "by": by})
 
+## Giới hạn dùng / mở 1 vật phẩm sự kiện năm do GM đặt (limit < 0: về mặc định) — lưu ở server tài khoản, MỌI tiến trình nhận qua
+## heartbeat. Trả {ok, event_use_limits: {misc_id: số lần}}.
+func set_event_use_limit(item_id: String, limit: int, by: String) -> Dictionary:
+	return await _call(HTTPClient.METHOD_POST, "/internal/game/event-use-limit",
+		{"item_id": item_id, "limit": limit, "by": by})
+
 ## Trời GM chỉnh {enabled, weather, shift} — lưu ở server tài khoản để MỌI tiến trình game nhận qua heartbeat.
 ## Trả {ok, world_env: {enabled, weather, shift}}.
 func set_world_env(cfg: Dictionary, by: String) -> Dictionary:

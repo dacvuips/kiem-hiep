@@ -22,6 +22,10 @@ static func create(columns := COLUMNS, card_w := CARD_W) -> SurvivalMapPicker:
 	var p := SurvivalMapPicker.new()
 	p._columns = columns
 	p._card_w = card_w
+	if SocialWindow.portrait_on():
+		## Màn dọc (khung 700): 3 thẻ mỗi hàng, thẻ không quá 196 rộng
+		p._columns = mini(columns, 3)
+		p._card_w = minf(card_w, 196.0)
 	return p
 
 func _ready() -> void:

@@ -216,6 +216,11 @@ offset_bottom = 720.0
 mouse_filter = 2
 script = ExtResource("sf")
 design_size = Vector2(1280, 720)
+portrait_focus = Rect2(300, 60, 680, 576)
+portrait_pins = {
+"AccountLabel": "tr",
+"BackButton": "bl"
+}
 
 [node name="DialogFrame" type="Panel" parent="Stage"]
 layout_mode = 0

@@ -75,6 +75,22 @@ func _init(initial_id: String = "", mode_idx: int = -1) -> void:
 	set_room_id(initial_id)
 
 func _ready() -> void:
+	_place()
+	HudLayout.add_listener(_place)   ## đổi ngang <-> dọc thì đổi chỗ
+
+func _exit_tree() -> void:
+	HudLayout.remove_listener(_place)
+
+## Ngang: cạnh huy hiệu 18+ góc trên-trái. Dọc: thanh máu nằm ngay góc đó -> xuống dưới hàng Luyện Công / GM.
+func _place() -> void:
+	if GameSettings.portrait():
+		offset_left = FieldClient.PORTRAIT_PANEL_POS.x
+		offset_top = FieldClient.PORTRAIT_PANEL_POS.y
+		offset_bottom = offset_top + 40.0
+		return
+	offset_left = 118.0
+	offset_top = 8.0
+	offset_bottom = 48.0
 	var p := get_parent()
 	if p != null:
 		var age_badge := p.get_node_or_null("AgeRatingBadge") as Control

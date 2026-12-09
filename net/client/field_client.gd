@@ -19,6 +19,7 @@ const MapChatHelper = preload("res://systems/map_chat_helper.gd")
 var field := {}
 var room_id := ""
 var _title: Label
+var _panel: Control   ## khung tên phòng / ID / số người góc trên-trái
 var _info: Label
 var _copy: Button
 var _share: Button
@@ -33,6 +34,8 @@ var _retry_box: HBoxContainer  ## nút "Kết nối lại" / "Về thành" khi h
 func can_show_room_id() -> bool:
 	var action: Dictionary = field.get("action", {})
 	var op: String = str(action.get("op", ""))
+	if op == "fruit":
+		return false
 	if op == "create" or bool(action.get("is_host", false)):
 		return true
 	if bool(action.get("via_id", false)):
@@ -43,6 +46,8 @@ func can_show_room_id() -> bool:
 
 func is_training_field() -> bool:
 	var action: Dictionary = field.get("action", {})
+	if str(action.get("op", "")) == "fruit":
+		return false
 	if str(action.get("op", "")) == "boss" or GameManager.field_map.has("boss"):
 		return false
 	if str(action.get("guild", "")) != "":
@@ -67,6 +72,22 @@ static func create(field_entry: Dictionary) -> FieldClient:
 	var f := FieldClient.new()
 	f.field = field_entry
 	return f
+
+## Ngang: góc trên-trái cạnh huy hiệu 18+ (thanh máu nằm giữa trên). Dọc: thanh máu nằm ngay góc đó -> xuống dưới hàng
+## Luyện Công / GM (main.gd đặt hàng đó tới y = 104).
+const PORTRAIT_PANEL_POS := Vector2(12.0, 112.0)
+
+func _place_panel() -> void:
+	if _panel == null or not is_instance_valid(_panel):
+		return
+	var pos := PORTRAIT_PANEL_POS if GameSettings.portrait() else Vector2(68.0, 8.0)
+	_panel.offset_left = pos.x
+	_panel.offset_top = pos.y
+	_panel.offset_right = pos.x
+	_panel.offset_bottom = pos.y
+
+func _exit_tree() -> void:
+	HudLayout.remove_listener(_place_panel)
 
 func _ready() -> void:
 	add_to_group("field_client")
@@ -93,6 +114,8 @@ func _send_action() -> void:
 		op_type = FieldServer.OP_GUILD
 	elif str(action.get("op", "")) == "boss":
 		op_type = FieldServer.OP_BOSS
+	if str(action.get("op", "")) == "fruit":
+		op_type = FieldServer.OP_FRUIT
 	NetClient.send_field(op_type, args)
 
 func _on_message(msg: Dictionary) -> void:
@@ -103,6 +126,9 @@ func _on_message(msg: Dictionary) -> void:
 			var was_recovering := _recovering
 			_end_recover()
 			_show(msg)
+			if _is_fruit():
+				_say("Đã vào bản đồ hái quả chung — mọi người cùng một map.")
+				return
 			if was_recovering:
 				_say("Đã kết nối lại máy chủ — vào phòng #%s." % room_id if can_show_room_id() else "Đã kết nối lại máy chủ.")
 				return
@@ -130,7 +156,20 @@ func _on_message(msg: Dictionary) -> void:
 			else:
 				_recover(why)
 
+## Map hái Quả Huy Hoàng: 1 bản chung cố định cho mọi người (như chiến trường), không phải phòng của riêng ai.
+func _is_fruit() -> bool:
+	return str(field.get("action", {}).get("op", "")) == "fruit"
+
 func _show(s: Dictionary) -> void:
+	if _is_fruit():
+		var people: Array = s.get("members", [])
+		_title.text = str(s.get("name", "Quả Huy Hoàng"))
+		_info.text = "Bản đồ chung  ·  %d người đang ở đây" % people.size()
+		_info.tooltip_text = ", ".join(people)
+		_copy.visible = false
+		if _share:
+			_share.visible = false
+		return
 	var boss_name: String = str(s.get("boss_name", ""))
 	if boss_name != "" or s.get("is_boss", false):
 		_title.text = "Săn Boss: %s" % (boss_name if boss_name != "" else str(s.get("name", "Boss Hoàng Kim")))
@@ -306,9 +345,10 @@ func _build_hud() -> void:
 	bare.content_margin_bottom = 2
 	panel.add_theme_stylebox_override("panel", bare)
 	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	panel.offset_left = 68.0
-	panel.offset_top = 8.0
+	_panel = panel
+	_place_panel()
 	add_child(panel)
+	HudLayout.add_listener(_place_panel)   ## đổi ngang <-> dọc thì đổi chỗ
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
 	panel.add_child(box)

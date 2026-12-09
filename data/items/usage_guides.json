@@ -1,6 +1,12 @@
 {
   "_doc": "Hướng dẫn 'Cách dùng' của vật phẩm KHÔNG phải trang bị (nút Cách dùng trong khung chi tiết). Đọc bởi systems/items/item_usage_guide.gd. Mỗi mục: category (nhóm), effect (công năng), how (các bước dùng), combine (kết hợp với gì), source (lấy ở đâu), tips (lưu ý). {name} = tên vật phẩm. Món không có ở đây được sinh tự động theo loại (thuốc, sự kiện năm, rương, nhiệm vụ...).",
   "groups": [
+    {"ids": ["6_1_904"], "category": "Sự kiện Quả Huy Hoàng", "effect": "+500.000 kinh nghiệm.", "how": ["Mở hành trang, chọn {name}.", "Bấm Sử dụng."], "combine": "", "source": "Hái ở sự kiện Quả Huy Hoàng (12:00 và 20:00).", "tips": "Chỉ nhân vật dưới cấp 90 ăn được. Tối đa 5 quả Huy Hoàng mỗi ngày, hạn 7 ngày."},
+    {"ids": ["6_1_905"], "category": "Sự kiện Quả Huy Hoàng", "effect": "+2.000.000 kinh nghiệm.", "how": ["Mở hành trang, chọn {name}.", "Bấm Sử dụng."], "combine": "", "source": "Hái ở sự kiện Quả Huy Hoàng (12:00 và 20:00).", "tips": "Chỉ cấp 90 – 119 ăn được. Tối đa 5 quả Huy Hoàng mỗi ngày, hạn 7 ngày."},
+    {"ids": ["6_1_906"], "category": "Sự kiện Quả Huy Hoàng", "effect": "+5.000.000 kinh nghiệm.", "how": ["Mở hành trang, chọn {name}.", "Bấm Sử dụng."], "combine": "", "source": "Hái ở sự kiện Quả Huy Hoàng (12:00 và 20:00).", "tips": "Chỉ cấp 120 trở lên ăn được. Tối đa 5 quả Huy Hoàng mỗi ngày, hạn 7 ngày."},
+    {"ids": ["6_1_2269", "6_1_2270", "6_1_2271"], "category": "Sự kiện Quả Huy Hoàng", "effect": "+15 / 23 / 30 triệu kinh nghiệm (Bách / Thiên / Vạn Niên).", "how": ["Mở hành trang, chọn {name}.", "Bấm Sử dụng."], "combine": "", "source": "Uống Trân Lộ cùng bậc rồi đi hái quả Huy Hoàng.", "tips": "Cấp 120+. Tính chung giới hạn 5 quả mỗi ngày."},
+    {"ids": ["6_1_907"], "category": "Sự kiện Quả Huy Hoàng", "effect": "+50.000.000 kinh nghiệm.", "how": ["Mở hành trang, chọn {name}.", "Bấm Sử dụng."], "combine": "", "source": "Hái ở sự kiện Quả Huy Hoàng (12:00 và 20:00).", "tips": "Cấp 120+. Tối đa 2 quả mỗi ngày, hạn 7 ngày."},
+    {"ids": ["6_1_2266", "6_1_2267", "6_1_2268"], "category": "Sự kiện Quả Huy Hoàng", "effect": "Lần hái quả Huy Hoàng kế tiếp trong ngày nhận quả Bách / Thiên / Vạn Niên thay quả thường.", "how": ["Mở hành trang, chọn {name}.", "Bấm Sử dụng."], "combine": "", "source": "Chưa có nguồn nhận trong game (GM tạo).", "tips": "Cấp 120+. Hiệu lực mất lúc 0 giờ."},
     {
       "ids": [
         "6_1_71"

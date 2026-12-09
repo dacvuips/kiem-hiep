@@ -125,14 +125,20 @@ static func pick_spawn_pos(box: Rect2, grid: MapGrid = null, use_open_area: bool
 		if grid == null:
 			return p
 		var s: Vector2 = grid.open_spawn_near(p) if use_open_area else grid.free_near(p)
-		if s != Vector2.ZERO and inner.has_point(s):
+		if s != Vector2.ZERO and inner.has_point(s) and _reaches_monsters(grid, s):
 			return s
 	var center := box.get_center()
 	if grid != null:
 		var fallback := grid.open_spawn_near(center)
-		if fallback != Vector2.ZERO and box.has_point(fallback):
+		if fallback != Vector2.ZERO and box.has_point(fallback) and _reaches_monsters(grid, fallback):
 			return fallback
+		if grid.hunting_point() != Vector2.INF:
+			return grid.open_spawn_near(grid.hunting_point())
 	return center
+
+## Không thả vào "ốc đảo" / khoảng trống bị vật cản cắt khỏi bãi quái.
+static func _reaches_monsters(grid: MapGrid, p: Vector2) -> bool:
+	return grid.hunting_point() == Vector2.INF or grid.connected(p, grid.hunting_point())
 
 ## Lưới vật cản + danh sách quái của map (server headless). Nạp lần đầu cần, giữ lại cho mọi trận sau.
 static func grid(id: int) -> MapGrid:

@@ -84,6 +84,7 @@ func _ready() -> void:
 
 func _on_pvp_hit(attacker_eid: int, hit: Dictionary) -> void:
 	if player and is_instance_valid(player):
+		CrowdLod.note_attacker(remote_of(attacker_eid))
 		PvpHit.apply(player, hit, remote_of(attacker_eid))
 
 func _on_view_equip(snap: Dictionary) -> void:
@@ -477,8 +478,39 @@ func _on_monster_attack(m_eid: int, slot: int, target_eid: int, dir64: int) -> v
 		return
 	m.net_attack(slot, target_node, dir64, mine)
 
-## Người khác ra chiêu: vẽ lại trên nhân vật của họ (không sát thương — máy họ tính đòn thật).
-func _on_player_cast(caster_eid: int, skill_id: int, level: int, cast_flags: int, target_eid: int, aim: Vector2, fire_delay := 0.0) -> void:
+const CROWD_LOD_SECONDS := 0.25
+var _lod_time := 0.0
+
+func _tick_crowd_lod(delta: float) -> void:
+	_lod_time += delta
+	if _lod_time < CROWD_LOD_SECONDS:
+		return
+	_lod_time = 0.0
+	var view := Rect2()
+	if not GameSettings.render_3d():   ## 3D nhìn phối cảnh: chỉ xếp hạng theo khoảng cách
+		var vp := player.get_viewport()
+		view = vp.get_canvas_transform().affine_inverse() * vp.get_visible_rect()
+	var list: Array = _remotes.values().filter(func(r: Variant) -> bool: return is_instance_valid(r))
+	CrowdLod.update(list, player.position, view, player.get_selected_target(), GameSettings.crowd_limit())
+
+## Ngân sách hiệu ứng chiêu KHÔNG đánh được mình (đồng đội / người ngoài cuộc): đoàn đông chỉ vẽ chừng này chiêu mỗi giây.
+## Chiêu của đối thủ luôn vẽ đủ vì đạn vẽ lại quyết định trúng / trượt.
+const COSMETIC_CASTS_PER_SEC := 30
+var _cosmetic_window := 0
+var _cosmetic_count := 0
+
+func _cosmetic_budget() -> bool:
+	var now := Time.get_ticks_msec()
+	if now - _cosmetic_window >= 1000:
+		_cosmetic_window = now
+		_cosmetic_count = 0
+	_cosmetic_count += 1
+	return _cosmetic_count <= COSMETIC_CASTS_PER_SEC
+
+## Người khác ra chiêu: vẽ lại trên nhân vật của họ. Không sát thương, trừ khi có `pvp_hit` và họ là đối thủ PK của mình:
+## đạn vẽ lại chạm nhân vật mình thì máy mình tự trừ máu ngay (đòn tầm xa); đòn cận chiến vẫn qua S_PVP_HIT như cũ.
+func _on_player_cast(caster_eid: int, skill_id: int, level: int, cast_flags: int, target_eid: int, aim: Vector2, fire_delay := 0.0,
+		pvp_hit: Dictionary = {}) -> void:
 	var r: RemotePlayer = remote_of(caster_eid)
 	if r == null or not is_instance_valid(r):
 		return
@@ -490,7 +522,11 @@ func _on_player_cast(caster_eid: int, skill_id: int, level: int, cast_flags: int
 			target_node = remote_of(target_eid)
 		elif _monsters.has(target_eid):
 			target_node = _monster_of(target_eid)
-	VltkSkillRunner.replay(r, skill_id, level, target_node, VltkMath.to_logic(aim), fire_delay)
+	if not r.pk_enemy:
+		pvp_hit = {}
+	var victim: Node2D = player if (not pvp_hit.is_empty() and player != null and is_instance_valid(player)) else null
+	if r.pk_enemy or target_eid == NetClient.my_eid or _cosmetic_budget():
+		VltkSkillRunner.replay(r, skill_id, level, target_node, VltkMath.to_logic(aim), fire_delay, pvp_hit, victim)
 	## Buff vùng của đồng đội cùng phe (Thanh Phong phù, Bất Động Minh Vương...): mình đứng trong vùng thì tự nhận.
 	if (cast_flags & NetProto.CAST_SUPPORT) != 0 and player != null and is_instance_valid(player):
 		var sk := SectSkillController.skill_by_vltk_id(skill_id)
@@ -567,6 +603,7 @@ func _process(delta: float) -> void:
 		return
 	if not NetClient.is_in_world() or player == null or not is_instance_valid(player):
 		return
+	_tick_crowd_lod(delta)
 	var av: CharacterAvatar = player.avatar
 	var look: Dictionary = player.get_current_look() if player.has_method("get_current_look") else {
 		"helm": av.helm_res, "armor": av.armor_res, "weapon": av.weapon_res, "horse": av.horse_res, "mantle": av.mantle_res

@@ -29,6 +29,9 @@ var snap_ver := -1               ## `version` đã đưa vào gói vị trí c�
 var room_id := 0
 var cell_base := Vector2i.ZERO
 var has_moved := false
+## Gói đòn PvP hiện hành theo chiêu: skill_id -> [tpl 1..255, bytes] (S_CAST_TPL).
+var cast_tpls: Dictionary = {}
+var next_tpl := 0
 
 func touch() -> void:
 	version += 1

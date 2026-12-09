@@ -25,14 +25,25 @@ static func open(host: Node, profile: PlayerProfile, on_play: Callable = Callabl
 	return SocialWindow.present(host, win, &"city_war")
 
 func _init(profile: PlayerProfile = null, on_play: Callable = Callable()) -> void:
-	super._init("Công Thành Chiến (Thất Đại Thành Thị)", "Tranh đoạt Thiên Hạ — Lôi Đài Oản Tù Xì & Đại Chiến 20vs20", 780.0)
+	super._init("Công Thành Chiến (Thất Đại Thành Thị)", "Tranh đoạt Thiên Hạ — Lôi Đài Oản Tù Xì & Đại Chiến 20vs20", SocialWindow.pw(780.0))
 	_profile = profile
 	_on_play = on_play
 	_city_data = CityWarService.load_data()
 
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 10)
-	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
+	## Màn dọc: 4 tab xếp lưới 2x2 (1 hàng thì rộng 730 > khung 700)
+	var tabs: Container
+	if SocialWindow.portrait_on():
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("h_separation", 8)
+		grid.add_theme_constant_override("v_separation", 6)
+		grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		tabs = grid
+	else:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		tabs = row
 	body.add_child(tabs)
 
 	var t1 := GameUi.button("🏯 Thất Đại Thành Thị", GameUi.TAB)
@@ -64,7 +75,7 @@ func _init(profile: PlayerProfile = null, on_play: Callable = Callable()) -> voi
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_scroll.custom_minimum_size = Vector2(0, 480)
+	_scroll.custom_minimum_size = Vector2(0, 820 if SocialWindow.portrait_on() else 480)
 	body.add_child(_scroll)
 
 	_content_box = VBoxContainer.new()

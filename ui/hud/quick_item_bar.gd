@@ -115,6 +115,20 @@ func apply_hud_layout() -> void:
 
 	var width := (n * SLOT_SIZE + (n - 1) * GAP) * sc
 
+	scale = Vector2.ONE * sc
+
+	if GameSettings.portrait():
+		## Màn dọc (theo ảnh mẫu): hàng 4 ô ngay dưới nút Auto, mép phải thẳng bản đồ nhỏ.
+		set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		var top := MiniMap.SCREEN_MARGIN + MiniMap.BASE_SIZE.y * MiniMap.UI_SCALE + 10.0 + SkillBarUI.AUTO_BUTTON_SIZE.y + 10.0
+		offset_right = -MiniMap.SCREEN_MARGIN + ox
+		offset_left = -MiniMap.SCREEN_MARGIN - width + ox
+		offset_top = top + oy
+		offset_bottom = top + SLOT_SIZE * sc + oy
+		return
+
+	set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+
 	offset_right = -RIGHT + ox
 
 	offset_left = -RIGHT - width + ox
@@ -122,8 +136,6 @@ func apply_hud_layout() -> void:
 	offset_bottom = -BOTTOM + oy
 
 	offset_top = -BOTTOM - SLOT_SIZE * sc + oy
-
-	scale = Vector2.ONE * sc
 
 func _make_slot(i: int, pos: Vector2) -> Button:
 

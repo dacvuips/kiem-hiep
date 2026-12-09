@@ -284,6 +284,8 @@ func _ready() -> void:
 			stage.layout_adapted.connect(_on_stage_layout_adapted)
 		if get_viewport():
 			get_viewport().size_changed.connect(_update_responsive_layout)
+	HudLayout.add_listener(_on_orientation_changed)   ## đổi ngang <-> dọc (GameSettings.apply_orientation báo qua đây)
+	tree_exiting.connect(func() -> void: HudLayout.remove_listener(_on_orientation_changed))
 	_update_responsive_layout.call_deferred()
 
 	refresh()
@@ -1525,6 +1527,8 @@ func _set_view(view: String) -> void:
 		_set_quick_sell_mode(false)
 	if _repair_mode and not (view in ["character", "equipment", "crafting"]):
 		_set_repair_mode(false)
+	if view != _current_view:
+		_portrait_tab = 0   ## màn dọc: đổi menu thì về tab đầu
 	_current_view = view
 	var show_char: bool = (view == "character")
 	%InfoBox.visible = show_char
@@ -1648,11 +1652,22 @@ func _show_social_view() -> void:
 		_market_view = MarketWindow.new(SocialHub.of(_profile))
 		_market_view.set_docked(true, true)
 		_market_view.close_requested.connect(func() -> void: _set_view("character"))
+		_market_view.layout_changed.connect(_update_responsive_layout, CONNECT_DEFERRED)
 		%LeftPanel.add_child(_market_view)
 	_market_view.set_docked(true, true)
 	_market_view.visible = true
 	_market_view.size = Vector2(1000, 585)
 	_market_view._refresh_money()
+
+## Lúc mới dựng, nhãn tự xuống dòng chưa có bề ngang nên báo chiều cao rất lớn, khung bị kéo dài theo. Control không tự
+## co lại khi cỡ tối thiểu giảm -> trả về chiều cao chuẩn (nội dung thật cần cao hơn thì engine tự giữ).
+func _shrink_crafting_view() -> void:
+	if _crafting_view == null or not is_instance_valid(_crafting_view):
+		return
+	## màn dọc: cao theo vùng giữa (_show_portrait_tab đặt custom_minimum_size)
+	var max_h := _crafting_view.custom_minimum_size.y if GameSettings.portrait() else 585.0
+	if _crafting_view.size.y > max_h:
+		_crafting_view.size.y = max_h
 
 func _show_crafting_view() -> void:
 	if _crafting_view == null:
@@ -1665,10 +1680,12 @@ func _show_crafting_view() -> void:
 			_refresh_inventory_view()
 			refresh()
 		%LeftPanel.add_child(_crafting_view)
+		_crafting_view.minimum_size_changed.connect(_shrink_crafting_view, CONNECT_DEFERRED)
 	_crafting_view.set_docked(true, false, 475.0, Vector2(565.0, 68.0))
 	_crafting_view.visible = true
-	_crafting_view.set_deferred("position", Vector2(565.0, 68.0))
-	_crafting_view.set_deferred("size", Vector2(475.0, 585.0))
+	if not GameSettings.portrait():
+		_crafting_view.set_deferred("position", Vector2(565.0, 68.0))
+		_crafting_view.set_deferred("size", Vector2(475.0, 585.0))
 	_refresh_inventory_view()
 
 func _show_ranking_view() -> void:
@@ -1728,7 +1745,7 @@ func _on_event_action(event_id: String) -> void:
 		"da_tau":
 			DaTauWindow.open(self, _profile, _enter_field_map)
 		"huy_hoang":
-			HuyHoangWindow.open(self, _profile)
+			HuyHoangWindow.open(self, _profile, _enter_field_map)
 		"bat_nha":
 			BatNhaWindow.open(self, _profile)
 		"viem_de":
@@ -2211,7 +2228,7 @@ func _enter_field_map(entry: Variant) -> void:
 	var is_admin := AccountApi.is_gm()
 	## Cấp 11-20 vào được map 2x, 21-30 vào 3x ... (MapCatalog.unlocked_tier), không đòi bằng cấp quái.
 	var req_lvl := MapCatalog.min_level_for_tier(MapCatalog.tier_of_level(int(map_entry.get("level", 1))))
-	if not is_admin and _profile != null and _profile.level < req_lvl:
+	if not is_admin and not map_entry.get("huy_hoang", false) and _profile != null and _profile.level < req_lvl:
 		_show_toast(tr("⚠️ Cấp độ của bạn chưa đủ (%d/%d) để vào bản đồ này!") % [_profile.level, req_lvl])
 		return
 
@@ -2425,8 +2442,15 @@ static func _format_number(value: int) -> String:
 	return format_number(value)
 
 # ================================================================ Thích ứng màn hình dài (Full 2 bên / Responsive)
-func _on_stage_layout_adapted(virtual_w: float, _virtual_h: float, extra_w: float) -> void:
+func _on_stage_layout_adapted(virtual_w: float, virtual_h: float, extra_w: float) -> void:
+	if GameSettings.portrait():
+		_apply_portrait_layout(virtual_h)
+		return
+	_restore_landscape()
 	_apply_responsive_offsets(virtual_w, extra_w)
+
+func _on_orientation_changed() -> void:
+	_update_responsive_layout.call_deferred()
 
 func _update_responsive_layout() -> void:
 	var stage := get_node_or_null("Stage") as Control
@@ -2435,6 +2459,15 @@ func _update_responsive_layout() -> void:
 	var vp_size := get_viewport_rect().size
 	if vp_size.y <= 0.0 or vp_size.x <= 0.0:
 		return
+	var want_pw := PORTRAIT_W if GameSettings.portrait() else 0.0
+	if "portrait_width" in stage and stage.portrait_width != want_pw:
+		stage.portrait_width = want_pw
+		stage.call("_fit")   ## đổi ngang <-> dọc: co lại khung, layout_adapted gọi xếp lại
+		return
+	if want_pw > 0.0:
+		_apply_portrait_layout(stage.size.y)   ## StageFit đã tính chiều cao ảo (giữ tối thiểu 1280 ở máy bè)
+		return
+	_restore_landscape()
 	var s := vp_size.y / 720.0
 	var vw := vp_size.x / s
 	var extra_w := maxf(0.0, vw - 1280.0)
@@ -2502,6 +2535,410 @@ func _apply_responsive_offsets(vw: float, extra_w: float) -> void:
 	# 7. Căn chỉnh các nút ở chế độ Offline
 	if GameModeManager.is_offline():
 		_apply_mode_ui()
+
+# ================================================================ Màn DỌC (khung 720 rộng)
+## Bố cục user chốt 2026-12-08: 6 nút chế độ chơi 1 hàng vuốt ngang (không hiện thanh cuộn); Tiền Trang / Kỳ Trân Các 1 hàng nhỏ canh phải; 2 bảng giữa
+## chia 2 TAB (Nhân vật: Trang bị | Thông tin nhân vật; Trang bị: Hành trang | Trang bị; Chế tạo: Hành trang | Chế tạo),
+## thu / phóng cho vừa chỗ; cột menu 9 nút thành thanh tab ngang dưới đáy; thanh GM / chat / Sơn Trang sát đáy.
+## Cửa sổ gắn trong Hub (Kỹ năng, Bang hội...) trải hết bề ngang. Không dựng cảnh mới: dời các khối có sẵn, nhớ giá trị
+## màn ngang (_land_snapshot) để quay lại ngang trả đúng chỗ.
+const PORTRAIT_W := 720.0
+const P_MARGIN := 8.0
+const P_MODE_SCALE := 1.15   ## ~4,6 nút trên bề ngang: nút cuối lấp ló báo còn nữa
+const P_MODE_SEP := 6.0
+const P_MODE_BUTTONS := ["ChallengeButton", "PlayButton", "SiegeButton", "DaTauButton", "PubgButton", "LonXonButton"]
+const P_TAB_H := 52.0
+const P_TABS := {"character": ["Trang bị", "Thông tin nhân vật"], "equipment": ["Hành trang", "Trang bị"],
+	"crafting": ["Hành trang", "Chế tạo"]}
+var _portrait_tab := 0
+const P_TAB_HOVER := 0.45
+var _tab_hover := -1
+const P_NAV_H := 88.0
+const P_NAV_VISIBLE := 5.5   ## số nút tab thấy cùng lúc ở màn dọc, còn lại vuốt ngang
+const P_NAV_SEP := 3.0
+const P_BOTTOM_H := 58.0
+const P_GAP := 8.0
+var _land_snapshot := {}
+
+func _snap(c: Control) -> void:
+	if c == null or _land_snapshot.has(c):
+		return
+	var d := {"o": [c.offset_left, c.offset_top, c.offset_right, c.offset_bottom], "scale": c.scale,
+		"min": c.custom_minimum_size, "flags_h": c.size_flags_horizontal}
+	if c is Button:
+		d["font"] = c.get_theme_font_size("font_size") if c.has_theme_font_size_override("font_size") else -1
+		d["icon_align"] = (c as Button).icon_alignment
+		d["v_icon_align"] = (c as Button).vertical_icon_alignment
+		d["align"] = (c as Button).alignment
+	_land_snapshot[c] = d
+
+## Cột menu (NavList là VBoxContainer — không đổi được sang ngang) -> chuyển các nút sang 1 HBox "NavRow" cùng chỗ; quay lại
+## ngang thì trả về NavList đúng thứ tự. Giữ owner để %CharacterButton / %NavButtonN vẫn tìm được.
+func _portrait_nav_row(right_panel: Control) -> HBoxContainer:
+	var col := right_panel.get_node_or_null("NavList") as Control
+	## Thanh tab ngang trong khung cuộn: thấy 5,5 nút (nửa nút cuối báo còn nữa), vuốt / kéo chuột sang ngang xem tiếp,
+	## không hiện thanh cuộn (TouchScrollHelper: chạm nhẹ vẫn bấm nút, kéo quá ngưỡng mới cuộn).
+	var scroll := right_panel.get_node_or_null("NavScroll") as ScrollContainer
+	if scroll == null:
+		scroll = ScrollContainer.new()
+		scroll.name = "NavScroll"
+		scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		right_panel.add_child(scroll)
+		TouchScrollHelper.attach(scroll)
+	var row := scroll.get_node_or_null("NavRow") as HBoxContainer
+	if row == null:
+		row = HBoxContainer.new()
+		row.name = "NavRow"
+		row.add_theme_constant_override("separation", P_NAV_SEP)
+		row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		scroll.add_child(row)
+	if col:
+		for c in col.get_children():
+			c.reparent(row, false)
+			c.owner = self
+		col.visible = false
+	row.visible = true
+	return row
+
+func _restore_nav_column() -> void:
+	var rp := get_node_or_null("Stage/RightPanel") as Control
+	if rp == null:
+		return
+	var scroll := rp.get_node_or_null("NavScroll") as Control
+	var row := scroll.get_node_or_null("NavRow") as Control if scroll else null
+	var col := rp.get_node_or_null("NavList") as Control
+	if row == null or col == null:
+		return
+	for c in row.get_children():
+		c.reparent(col, false)
+		c.owner = self
+	col.visible = true
+	scroll.queue_free()
+
+## Hàng nút chế độ chơi vuốt ngang. Nội dung là Control thường (không dùng HBox: Container sẽ đặt lại scale của nút).
+func _portrait_mode_row(top_bar: Control) -> Control:
+	var scroll := top_bar.get_node_or_null("ModeScroll") as ScrollContainer
+	if scroll == null:
+		scroll = ScrollContainer.new()
+		scroll.name = "ModeScroll"
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		var content := Control.new()
+		content.name = "ModeRow"
+		content.mouse_filter = Control.MOUSE_FILTER_PASS
+		scroll.add_child(content)
+		top_bar.add_child(scroll)
+		TouchScrollHelper.attach(scroll)
+	var row := scroll.get_node("ModeRow") as Control
+	for n in P_MODE_BUTTONS:
+		var b := top_bar.get_node_or_null(n) as Control
+		if b:
+			b.reparent(row, false)
+			b.owner = self
+	return row
+
+func _restore_mode_row() -> void:
+	var top_bar := get_node_or_null("Stage/TopBar") as Control
+	var scroll := top_bar.get_node_or_null("ModeScroll") as Control if top_bar else null
+	if scroll == null:
+		return
+	for c in scroll.get_node("ModeRow").get_children():
+		c.reparent(top_bar, false)
+		c.owner = self
+	top_bar.remove_child(scroll)
+	scroll.queue_free()
+
+## 2 tab của màn Nhân vật / Trang bị (chỉ màn dọc).
+func _portrait_tab_bar(stage: Control) -> HBoxContainer:
+	var bar := stage.get_node_or_null("PortraitTabs") as HBoxContainer
+	if bar == null:
+		bar = HBoxContainer.new()
+		bar.name = "PortraitTabs"
+		bar.add_theme_constant_override("separation", 6)
+		for i in 2:
+			var b := Button.new()
+			b.name = "Tab%d" % i
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.focus_mode = Control.FOCUS_NONE
+			b.add_theme_font_size_override("font_size", 18)
+			b.pressed.connect(func() -> void:
+				_portrait_tab = i
+				_update_responsive_layout())
+			b.set_drag_forwarding(Callable(), _can_drop_on_view_tab.bind(i), _drop_on_view_tab.bind(i))
+			bar.add_child(b)
+		stage.add_child(bar)
+		stage.move_child(bar, stage.get_node("RightPanel").get_index())   ## dưới thông báo / cửa sổ nổi
+	return bar
+
+## Kéo thả qua tab (2 bảng không cùng hiện): giữ đồ trên nút tab P_TAB_HOVER giây thì chuyển sang tab đó (vẫn đang kéo);
+## thả thẳng lên nút tab thì mặc / đặt vào lò / tháo / gỡ khỏi lò luôn.
+func _can_drop_on_view_tab(_at: Vector2, data: Variant, i: int) -> bool:
+	if not (data is Dictionary and data.get("type") == ItemRoomView.DRAG_TYPE):
+		return false
+	if i != _portrait_tab and _tab_hover != i:
+		_tab_hover = i
+		get_tree().create_timer(P_TAB_HOVER).timeout.connect(_on_tab_hover_timeout.bind(i))
+	return _view_tab_action(data, i).is_valid()
+
+func _on_tab_hover_timeout(i: int) -> void:
+	_tab_hover = -1
+	var b := get_node_or_null("Stage/PortraitTabs/Tab%d" % i) as Control
+	if b and b.is_visible_in_tree() and get_viewport().gui_is_dragging() 			and get_viewport().gui_get_hovered_control() == b:
+		_portrait_tab = i
+		_update_responsive_layout()
+
+func _drop_on_view_tab(_at: Vector2, data: Variant, i: int) -> void:
+	var action := _view_tab_action(data, i)
+	if action.is_valid():
+		action.call()
+
+## Việc làm khi thả `data` lên tab i của màn đang mở (Callable rỗng = tab đó không nhận).
+func _view_tab_action(data: Dictionary, i: int) -> Callable:
+	var item := data.get("item") as ItemInstance
+	if item == null or _profile == null or not P_TABS.has(_current_view):
+		return Callable()
+	var source := str(data.get("source", ""))
+	match P_TABS[_current_view][i]:
+		"Trang bị":
+			var index := _profile.inventory.find(item)
+			if source != "mannequin" and index >= 0 and Equipment.DETAIL_TO_PARTS.has(item.get_detail()):
+				return _equip_item_from_inv.bind(index)
+		"Hành trang":
+			if source == "mannequin":
+				return _unequip_item.bind(int(data["part"]), item)
+			if source.begins_with("craft_") and _crafting_view and is_instance_valid(_crafting_view):
+				return _crafting_view._drop_on_remove_zone.bind(Vector2.ZERO, data)
+		"Chế tạo":
+			if not source.begins_with("craft_") and _profile.inventory.has(item) and _crafting_view and is_instance_valid(_crafting_view):
+				return _crafting_view._put.bind(item)
+	return Callable()
+
+func _show_portrait_tab(stage: Control, equip_rect: Rect2, info_rect: Rect2, area: Rect2) -> void:
+	var bar := _portrait_tab_bar(stage)
+	bar.visible = true
+	for i in 2:
+		var b := bar.get_child(i) as Button
+		b.text = tr(P_TABS[_current_view][i])
+		_style_button(b, i == _portrait_tab)
+	var body := Rect2(area.position.x, area.position.y + P_TAB_H + P_GAP, area.size.x, area.size.y - P_TAB_H - P_GAP)
+	## Nhân vật: Trang bị trước; Trang bị: Hành trang trước
+	var show_equip := (_portrait_tab == 0) == (_current_view == "character")
+	var left_panel := stage.get_node("%LeftPanel") as Control
+	var center_panel := stage.get_node("%CenterPanel") as Control
+	if _current_view == "crafting":
+		## Hành trang và Chế tạo cùng nằm trong LeftPanel, cùng một chỗ
+		show_equip = false
+		%InventoryView.visible = _portrait_tab == 0
+		if _crafting_view and is_instance_valid(_crafting_view):
+			_crafting_view.visible = _portrait_tab == 1
+			if _portrait_tab == 1:
+				## Tab Chế tạo: không thu phóng (thu phóng làm mờ chữ) — LeftPanel về gốc, cửa sổ trải hết vùng dưới tab
+				_crafting_view.set_portrait_layout(true)
+				left_panel.visible = true
+				center_panel.visible = false
+				left_panel.scale = Vector2.ONE
+				_place(left_panel, 0.0, 0.0, 545.0, area.end.y)
+				_crafting_view.custom_minimum_size = body.size
+				_crafting_view.position = body.position
+				_crafting_view.size = body.size
+				_place(bar, area.position.x, area.position.y, area.size.x, P_TAB_H)
+				return
+			_crafting_view.set_portrait_layout(false)
+			_crafting_view.custom_minimum_size = Vector2(475.0, 585.0)
+			_crafting_view.position = info_rect.position
+			_crafting_view.size = info_rect.size
+	left_panel.visible = not show_equip
+	center_panel.visible = show_equip
+	## 2 tab rộng bằng nhau
+	var bw := minf(body.size.x, body.size.y * minf(equip_rect.size.x / equip_rect.size.y, info_rect.size.x / info_rect.size.y))
+	var block := equip_rect if show_equip else info_rect
+	var x := area.position.x + (area.size.x - bw) * 0.5
+	_put_block(center_panel if show_equip else left_panel, block, bw / block.size.x, Vector2(x, body.position.y))
+	_place(bar, x, area.position.y, bw, P_TAB_H)
+
+func _restore_landscape() -> void:
+	if _land_snapshot.is_empty():
+		return
+	for c in _land_snapshot:
+		if not is_instance_valid(c):
+			continue
+		var d: Dictionary = _land_snapshot[c]
+		var ctl := c as Control
+		ctl.offset_left = d["o"][0]
+		ctl.offset_top = d["o"][1]
+		ctl.offset_right = d["o"][2]
+		ctl.offset_bottom = d["o"][3]
+		ctl.scale = d["scale"]
+		ctl.custom_minimum_size = d["min"]
+		ctl.size_flags_horizontal = d["flags_h"]
+		if ctl is Button:
+			var b := ctl as Button
+			if int(d["font"]) < 0:
+				b.remove_theme_font_size_override("font_size")
+			else:
+				b.add_theme_font_size_override("font_size", int(d["font"]))
+			b.icon_alignment = d["icon_align"]
+			b.vertical_icon_alignment = d["v_icon_align"]
+			b.alignment = d["align"]
+	_land_snapshot.clear()
+	_restore_nav_column()
+	_restore_mode_row()
+	var tabs := get_node_or_null("Stage/PortraitTabs") as Control
+	if tabs:
+		tabs.visible = false
+	%LeftPanel.visible = true
+	%CenterPanel.visible = _current_view in ["character", "equipment"]
+	for win in _docked_views():
+		win.scale = Vector2.ONE
+		if win.has_method("set_portrait_layout"):
+			win.call("set_portrait_layout", false)
+	if _current_view == "crafting":
+		%InventoryView.visible = true
+	if _crafting_view and is_instance_valid(_crafting_view):
+		_crafting_view.visible = _current_view == "crafting"
+		_crafting_view.set_portrait_layout(false)
+		_crafting_view.custom_minimum_size = Vector2(475.0, 585.0)
+		_crafting_view.position = Vector2(565.0, 68.0)
+		_crafting_view.size = Vector2(475.0, 585.0)
+
+func _docked_views() -> Array[Control]:
+	var out: Array[Control] = []
+	for win in [_skills_view, _guild_view, _market_view, _ranking_view, _settings_view, _events_view]:
+		if win and is_instance_valid(win):
+			out.append(win)
+	return out
+
+## Đặt c theo toạ độ (x, y) góc trên trái, giữ cỡ gốc (offset neo trái-trên của Stage).
+static func _place(c: Control, x: float, y: float, w: float, h: float) -> void:
+	c.offset_left = x
+	c.offset_top = y
+	c.offset_right = x + w
+	c.offset_bottom = y + h
+
+func _apply_portrait_layout(h: float) -> void:
+	var stage := get_node_or_null("Stage") as Control
+	if stage == null:
+		return
+	var w := PORTRAIT_W
+	# 1. Thanh chế độ chơi: 1 hàng vuốt ngang
+	var top_bar := stage.get_node_or_null("TopBar") as Control
+	var top_h := 0.0
+	if top_bar:
+		_snap(top_bar)
+		var row := _portrait_mode_row(top_bar)
+		var bw := 130.0
+		var bh := 58.0
+		var x := 0.0
+		for n in P_MODE_BUTTONS:
+			var b := row.get_node_or_null(n) as Control
+			if b == null or not b.visible:
+				continue
+			_snap(b)
+			b.scale = Vector2.ONE * P_MODE_SCALE
+			_place(b, x, 0.0, bw, bh)
+			x += bw * P_MODE_SCALE + P_MODE_SEP
+		row.custom_minimum_size = Vector2(maxf(0.0, x - P_MODE_SEP), bh * P_MODE_SCALE)
+		_place(row.get_parent() as Control, P_MARGIN, 4.0, w - P_MARGIN * 2.0, bh * P_MODE_SCALE)
+		var row2_y := 4.0 + bh * P_MODE_SCALE + 6.0
+		## Tiền Trang / Kỳ Trân Các: 1 hàng canh phải ngay dưới
+		var ktc := top_bar.get_node_or_null("KyTranCacTopButton") as Control
+		var tt := top_bar.get_node_or_null("TienTrangTopButton") as Control
+		var x_right := w - 12.0
+		for b in [ktc, tt]:
+			if b and b.visible:
+				_snap(b)
+				_place(b, x_right - 116.0, row2_y, 116.0, 38.0)
+				x_right -= 124.0
+		top_h = row2_y + 44.0
+		_place(top_bar, 0.0, 0.0, w, top_h)
+	# 2. Thanh đáy (GM / chat / bạn / hướng dẫn ... Sơn Trang)
+	var bot_bar := stage.get_node_or_null("BottomBar") as Control
+	if bot_bar:
+		_snap(bot_bar)
+		_place(bot_bar, 0.0, h - P_BOTTOM_H, w, P_BOTTOM_H)
+		var manor := bot_bar.get_node_or_null("%ManorButton") as Control
+		if manor:
+			_snap(manor)
+			_place(manor, w - 12.0 - 154.0, -11.0, 154.0, 66.0)
+	# 3. Cột menu -> thanh tab ngang trên thanh đáy
+	var right_panel := stage.get_node_or_null("RightPanel") as Control
+	var nav_top := h - P_BOTTOM_H - P_NAV_H - 4.0
+	if right_panel:
+		_snap(right_panel)
+		_place(right_panel, 6.0, nav_top, w - 12.0, P_NAV_H)
+		var nav := _portrait_nav_row(right_panel)
+		## 5,5 nút trên bề ngang thanh: (rộng - 5 khe) / 5,5
+		var nav_btn_w := floorf((w - 12.0 - P_NAV_SEP * 5.0) / P_NAV_VISIBLE)
+		if nav:
+			for c in nav.get_children():
+				var b := c as Button
+				if b == null:
+					continue
+				_snap(b)
+				b.custom_minimum_size = Vector2(nav_btn_w, P_NAV_H)
+				b.size_flags_horizontal = Control.SIZE_FILL
+				b.add_theme_font_size_override("font_size", 12)
+				b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+				b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# 4. Vùng giữa
+	var area := Rect2(P_MARGIN, top_h + 4.0, w - P_MARGIN * 2.0, nav_top - P_GAP - top_h - 4.0)
+	var left_panel := stage.get_node_or_null("%LeftPanel") as Control
+	var center_panel := stage.get_node_or_null("%CenterPanel") as Control
+	_snap(left_panel)
+	_snap(center_panel)
+	var info_rect := Rect2(18.0, 68.0, 527.0, 585.0)   ## InfoBox / InvBox trong LeftPanel
+	var info := stage.get_node_or_null("%InfoBox") as Control
+	if info:
+		info_rect = Rect2(info.position, info.size)
+	var equip_rect := Rect2(0.0, 68.0, 475.0, 585.0)
+	var equip := center_panel.get_node_or_null("EquipBox") as Control if center_panel else null
+	if equip:
+		equip_rect = Rect2(equip.position, equip.size)
+	left_panel.visible = true
+	var tabs := stage.get_node_or_null("PortraitTabs") as Control
+	if tabs:
+		tabs.visible = false
+	match _current_view:
+		"character", "equipment":
+			_show_portrait_tab(stage, equip_rect, info_rect, area)
+		"crafting":
+			_show_portrait_tab(stage, equip_rect, info_rect, area)
+		_:
+			## Cửa sổ gắn trong Hub: LeftPanel về gốc, cửa sổ trải hết vùng giữa
+			left_panel.scale = Vector2.ONE
+			_place(left_panel, 0.0, 0.0, 545.0, h)
+			for win in _docked_views():
+				if win.visible:
+					_fit_docked(win, area)
+	# 5. Thông báo giữa màn
+	var toast := stage.get_node_or_null("%ToastLabel") as Control
+	if toast:
+		var toast_w := minf(toast.size.x if toast.size.x > 0.0 else 480.0, w - 40.0)
+		toast.offset_left = (w - toast_w) * 0.5
+		toast.offset_right = toast.offset_left + toast_w
+
+func _put_block(panel: Control, block: Rect2, k: float, at: Vector2) -> void:
+	var psize := Vector2(panel.offset_right - panel.offset_left, panel.offset_bottom - panel.offset_top)
+	panel.scale = Vector2.ONE * k
+	var pos := at - block.position * k
+	_place(panel, pos.x, pos.y, psize.x, psize.y)
+
+## Cửa sổ gắn: rộng đúng vùng giữa; nội dung cần rộng hơn thì thu nhỏ cả cửa sổ.
+func _fit_docked(win: Control, area: Rect2) -> void:
+	if win.has_method("set_portrait_layout"):
+		win.call("set_portrait_layout", true)   ## VD Kỹ năng: 3 cột xếp chồng dọc
+	win.scale = Vector2.ONE
+	win.custom_minimum_size = Vector2.ZERO
+	var cmin := win.get_combined_minimum_size()
+	## Nội dung cần rộng / cao hơn vùng giữa thì thu nhỏ cả cửa sổ (không tràn xuống thanh tab).
+	var k := minf(1.0, minf(area.size.x / maxf(cmin.x, 1.0), area.size.y / maxf(cmin.y, 1.0)))
+	win.scale = Vector2.ONE * k
+	win.custom_minimum_size = area.size / k
+	win.size = win.custom_minimum_size
+	win.position = area.position   ## LeftPanel ở gốc Stage, scale 1
 
 func _apply_mode_ui() -> void:
 	if not GameModeManager.is_offline():

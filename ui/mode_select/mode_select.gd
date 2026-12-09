@@ -60,10 +60,135 @@ func _ready() -> void:
 			_populate_language_options()
 		)
 
+	HudLayout.add_listener(_sync_portrait_layout)   ## đổi ngang <-> dọc (GameSettings.apply_orientation báo qua đây)
+	tree_exiting.connect(func() -> void: HudLayout.remove_listener(_sync_portrait_layout))
+	_sync_portrait_layout.call_deferred()
+
 	for arg in OS.get_cmdline_args():
 		if arg == "--capture-mode-select":
 			_test_capture.call_deferred()
 			break
+
+# ================================================================ Màn DỌC
+## 2 thẻ Offline / Online xếp CHỒNG dọc (cột giữa), logo + tiêu đề + trạng thái mạng ở trên, Thoát / phiên bản / ngôn ngữ
+## ở dưới. Vẫn toạ độ thiết kế 1280x720 của Stage; StageFit.portrait_focus phóng đúng cột giữa cho vừa bề ngang màn.
+## Nhớ giá trị ngang (_p_snap) để quay lại ngang trả đúng chỗ.
+const P_FOCUS := Rect2(340, -90, 600, 1300)
+const P_CARDS := Rect2(395, 146, 490, 1122)
+var _p_snap := {}
+var _p_on := false
+
+func _p_save(c: Control) -> void:
+	if c != null and not _p_snap.has(c):
+		_p_snap[c] = [c.anchor_left, c.anchor_top, c.anchor_right, c.anchor_bottom,
+			c.offset_left, c.offset_top, c.offset_right, c.offset_bottom]
+
+func _p_set(c: Control, anchors: Array, offsets: Array) -> void:
+	if c == null:
+		return
+	_p_save(c)
+	c.anchor_left = anchors[0]
+	c.anchor_top = anchors[1]
+	c.anchor_right = anchors[2]
+	c.anchor_bottom = anchors[3]
+	c.offset_left = offsets[0]
+	c.offset_top = offsets[1]
+	c.offset_right = offsets[2]
+	c.offset_bottom = offsets[3]
+
+## Thẻ có chữ tự xuống dòng nên chiều cao thật chỉ biết sau khi xếp: cột đổi cỡ thì đặt lại chân trang + vùng phóng.
+func _p_place_footer() -> void:
+	if not _p_on:
+		return
+	var stage := get_node_or_null("Stage") as Control
+	var col := stage.get_node_or_null("CardsColumn") as Control if stage else null
+	if col == null:
+		return
+	## Container chỉ tự nở chứ không tự co: lúc đầu chữ chưa biết bề rộng nên đo ra rất cao -> co lại theo cỡ tối thiểu thật
+	var want_h: float = col.get_combined_minimum_size().y
+	if absf(col.size.y - want_h) > 1.0:
+		col.set_deferred("size", Vector2(P_CARDS.size.x, want_h))
+	var foot_y: float = col.position.y + want_h + 14.0
+	var focus := Rect2(P_FOCUS.position, Vector2(P_FOCUS.size.x, foot_y + 80.0 - P_FOCUS.position.y))
+	var foot := stage.get_node_or_null("FooterBar") as Control
+	_p_set(foot, [0, 0, 0, 0], [340, foot_y, 940, foot_y + 60.0])
+	if foot:
+		_p_set(_btn_quit, [0, 0.5, 0, 0.5], [0, -19, 130, 19])
+		_p_set(foot.get_node_or_null("LanguageSelector") as Control, [1, 0.5, 1, 0.5], [-200, -19, 0, 19])
+		_p_set(foot.get_node_or_null("VersionLabel") as Control, [0.5, 0.5, 0.5, 0.5], [-250, 24, 250, 48])
+	## Lớp tối của hộp thoại phủ đúng vùng đang thấy
+	_p_set(stage.get_node_or_null("DialogOverlay") as Control, [0, 0, 1, 1],
+		[focus.position.x, focus.position.y, focus.end.x - 1280.0, focus.end.y - 720.0])
+	if stage.get("portrait_focus") != focus:
+		stage.set("portrait_focus", focus)
+		if stage.has_method("_fit"):
+			stage.call_deferred("_fit")
+
+
+func _sync_portrait_layout() -> void:
+	if not is_inside_tree():
+		return
+	var on := GameSettings.portrait()
+	if on == _p_on:
+		return
+	_p_on = on
+	var stage := get_node_or_null("Stage") as Control
+	if stage == null:
+		return
+	var row := stage.get_node_or_null("CardsContainer") as Control
+	var col := stage.get_node_or_null("CardsColumn") as VBoxContainer
+	if on:
+		if col == null:
+			col = VBoxContainer.new()
+			col.name = "CardsColumn"
+			col.add_theme_constant_override("separation", 16)
+			col.position = P_CARDS.position
+			col.size = P_CARDS.size
+			stage.add_child(col)
+			stage.move_child(col, row.get_index() + 1)
+		for c in [_card_offline, _card_online]:
+			if c and c.get_parent() == row:
+				c.reparent(col, false)
+				c.owner = self
+		row.visible = false
+		col.visible = true
+		var head := stage.get_node_or_null("HeaderBar") as Control
+		_p_set(head.get_node_or_null("Logo") as Control, [0, 0, 0, 0], [550, -84, 730, -8])
+		var net := head.get_node_or_null("NetStatusBox") as BoxContainer
+		_p_set(net, [0, 0, 0, 0], [490, 104, 790, 136])
+		if net:
+			net.alignment = BoxContainer.ALIGNMENT_CENTER
+		col.size = P_CARDS.size
+		if not col.resized.is_connected(_p_place_footer):
+			col.resized.connect(_p_place_footer)
+			col.minimum_size_changed.connect(_p_place_footer)
+		_p_place_footer()
+	else:
+		if col:
+			for c in [_card_offline, _card_online]:
+				if c and c.get_parent() == col:
+					c.reparent(row, false)
+					c.owner = self
+			col.queue_free()
+		row.visible = true
+		for c in _p_snap:
+			if is_instance_valid(c):
+				var o: Array = _p_snap[c]
+				c.anchor_left = o[0]
+				c.anchor_top = o[1]
+				c.anchor_right = o[2]
+				c.anchor_bottom = o[3]
+				c.offset_left = o[4]
+				c.offset_top = o[5]
+				c.offset_right = o[6]
+				c.offset_bottom = o[7]
+		_p_snap.clear()
+		var net := stage.get_node_or_null("HeaderBar/NetStatusBox") as BoxContainer
+		if net:
+			net.alignment = BoxContainer.ALIGNMENT_END
+		stage.set("portrait_focus", Rect2())
+	if stage.has_method("_fit"):
+		stage.call("_fit")
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSLATION_CHANGED:

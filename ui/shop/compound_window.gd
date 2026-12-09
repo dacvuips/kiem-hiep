@@ -10,6 +10,7 @@ class_name CompoundWindow
 ## Luật ép, giá trị và tỉ lệ: systems/items/compound.gd.
 
 const SLOT_SIZE := 40.0
+const CANVAS_W := 256.0   ## bề ngang khung ma pháp trận mà toạ độ ô đồ được tính theo
 const GRID_COLUMNS := 8
 const ALT_TARGET := -1
 
@@ -79,6 +80,8 @@ var _tab_buttons: Array[Button] = []
 var _refine_popup: PopupMenu
 
 var _magic_canvas: Control
+var _main_box: BoxContainer
+var _right_panel: Control
 var _slot_container: Control
 var _preview: RichTextLabel
 var _grid_title: Label
@@ -273,21 +276,22 @@ func _init() -> void:
 	add_child(_refine_popup)
 
 	# 2. Vùng Chế tạo chính (Chia đôi: Trái Ma Pháp Trận, Phải Thông tin)
-	var main_box := HBoxContainer.new()
+	var main_box := BoxContainer.new()   ## BoxContainer: màn dọc đổi sang xếp dọc (HBox không cho đổi)
 	main_box.add_theme_constant_override("separation", 6)
 	main_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(main_box)
+	_main_box = main_box
 
 	# Cột Trái (Ma Pháp Trận & Ô đồ)
 	_magic_canvas = MagicCircleCanvas.new()
 	(_magic_canvas as MagicCircleCanvas).parent_win = self
-	_magic_canvas.custom_minimum_size = Vector2(256, 290)
+	_magic_canvas.custom_minimum_size = Vector2(CANVAS_W, 290)
 	main_box.add_child(_magic_canvas)
 
 	_slot_container = Control.new()
-	_slot_container.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_slot_container.mouse_filter = Control.MOUSE_FILTER_PASS
 	_magic_canvas.add_child(_slot_container)
+	_magic_canvas.resized.connect(_center_slots)
 
 	# Cột Phải (Mô tả, nguyên liệu, nút hành động)
 	var right_panel := PanelContainer.new()
@@ -300,6 +304,7 @@ func _init() -> void:
 	r_style.set_content_margin_all(6)
 	right_panel.add_theme_stylebox_override("panel", r_style)
 	main_box.add_child(right_panel)
+	_right_panel = right_panel
 
 	var right_vbox := VBoxContainer.new()
 	right_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -369,6 +374,21 @@ func _init() -> void:
 	NetClient.server_notice.connect(_on_notice)
 	if SaveManager != null and SaveManager.has_signal("profile_changed"):
 		SaveManager.profile_changed.connect(_on_profile_changed)
+
+## Màn dọc (Hub gắn rộng ~704): không thu phóng cả cửa sổ (thu phóng làm mờ chữ) — ma pháp trận trên, khung mô tả
+## dưới trải hết bề ngang, chữ mô tả to hơn.
+func set_portrait_layout(on: bool) -> void:
+	_main_box.vertical = on
+	_right_panel.custom_minimum_size = Vector2(198, 330 if on else 290)
+	_right_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL if on else Control.SIZE_FILL
+	_main_box.size_flags_vertical = Control.SIZE_EXPAND_FILL if on else Control.SIZE_FILL
+	_preview.add_theme_font_size_override("normal_font_size", 14 if on else 11)
+
+## Ô đồ đặt theo toạ độ cứng trong khung 256 rộng -> khung ma pháp trận rộng hơn thì dời cụm ô vào giữa (hình vẽ lấy tâm
+## theo bề ngang khung).
+func _center_slots() -> void:
+	_slot_container.position = Vector2(maxf(0.0, (_magic_canvas.size.x - CANVAS_W) * 0.5), 0.0)
+	_slot_container.size = Vector2(CANVAS_W, _magic_canvas.size.y)
 
 func on_presented() -> void:
 	_on_profile_changed(null)

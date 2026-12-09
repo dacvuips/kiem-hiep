@@ -7,15 +7,18 @@ extends RefCounted
 
 const MAX_BYTES := 16384
 
-## Mọi biến script kiểu dữ liệu thuần của `o` (bỏ Object như attacker_node).
-static func _dump(o: Object) -> Dictionary:
+## Biến script kiểu dữ liệu thuần của `o` (bỏ Object như attacker_node) KHÁC giá trị mặc định `def` — máy nhận nạp lên
+## 1 đối tượng mới nên phần mặc định không cần gửi (gói 3,3 KB -> vài trăm byte).
+static func _dump(o: Object, def: Object) -> Dictionary:
 	var d := {}
 	for p in o.get_property_list():
 		if (int(p.usage) & PROPERTY_USAGE_SCRIPT_VARIABLE) == 0:
 			continue
 		var v: Variant = o.get(p.name)
 		if typeof(v) in [TYPE_INT, TYPE_FLOAT, TYPE_BOOL, TYPE_STRING, TYPE_DICTIONARY, TYPE_VECTOR2I, TYPE_ARRAY]:
-			d[p.name] = _plain(v)
+			var plain: Variant = _plain(v)
+			if plain != _plain(def.get(p.name)):
+				d[p.name] = plain
 	return d
 
 ## Bỏ mọi Object lồng trong Dictionary / Array (VD state_meta.icon là Texture2D): var_to_bytes biến Object thành
@@ -52,9 +55,9 @@ static func _load(o: Object, d: Variant) -> void:
 static func encode(attacker: CombatantStats, min_damage: int, max_damage: int, damage_type: int, element: int,
 		mods: CombatFormulas.HitModifiers) -> PackedByteArray:
 	var hit := {
-		"as": _dump(attacker) if attacker else {},
+		"as": _dump(attacker, CombatantStats.new()) if attacker else {},
 		"min": min_damage, "max": max_damage, "type": damage_type, "el": element,
-		"mods": _dump(mods) if mods else {},
+		"mods": _dump(mods, CombatFormulas.HitModifiers.new()) if mods else {},
 	}
 	return var_to_bytes(hit)
 
@@ -91,6 +94,9 @@ static func sanitize(d: Dictionary, cap: float) -> void:
 	mods["steal_mana_p"] = clampi(int(mods.get("steal_mana_p", 0)), 0, 100)
 	## Trạng thái (bùa) mang theo đòn: không cho thời gian vô lý.
 	mods["state_seconds"] = clampf(float(mods.get("state_seconds", 0.0)), 0.0, 60.0)
+	## Gói kèm chiêu (C_CAST): tỷ lệ chí mạng để máy người bị đánh roll riêng từng lần trúng.
+	if d.has("crit"):
+		d["crit"] = clampf(float(d["crit"]), 0.0, 1.0) if typeof(d["crit"]) in [TYPE_INT, TYPE_FLOAT] else 0.0
 
 static var _icon_cache: Dictionary = {}
 
@@ -117,6 +123,8 @@ static func apply(victim: Node, d: Dictionary, attacker_node: Node) -> void:
 	var mods := CombatFormulas.HitModifiers.new()
 	_load(mods, _plain(d["mods"]))
 	mods.attacker_node = attacker_node
+	if d.has("crit"):   ## gói kèm chiêu: mỗi lần đạn chạm roll chí mạng riêng (như KMissle::ProcessDamage gốc)
+		mods.is_deadly_strike = randf() < float(d["crit"])
 	## Icon trạng thái không đi qua mạng: lấy lại trên máy mình theo skill gây trạng thái (state_source_id = id skill).
 	if mods.state_source_id != "" and not mods.state_meta.is_empty():
 		var icon := _skill_icon(mods.state_source_id)

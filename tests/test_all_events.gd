@@ -24,9 +24,9 @@ func _run_tests() -> void:
 
 	# Dọn dẹp records cũ trước khi test để đảm bảo lượt ngày không bị chặn
 	for p in [
-		HuyHoangWindow.RECORD_PATH, BatNhaWindow.RECORD_PATH, ViemDeWindow.RECORD_PATH,
+		BatNhaWindow.RECORD_PATH, ViemDeWindow.RECORD_PATH,
 		LanternWindow.RECORD_PATH, EscortWindow.RECORD_PATH, SiegeWindow.RECORD_PATH,
-		HuyHoangWindow.get_record_path(profile), BatNhaWindow.get_record_path(profile),
+		BatNhaWindow.get_record_path(profile),
 		LanternWindow.get_record_path(profile),
 		ViemDeWindow.get_record_path(profile), EscortWindow.get_record_path(profile),
 		SiegeWindow.get_record_path(profile)
@@ -37,80 +37,10 @@ func _run_tests() -> void:
 	var root_node := Node2D.new()
 	add_child(root_node)
 
-	# 1. Kiểm thử HuyHoangWindow
-	print("\n[*] 1. Kiểm thử Quả Huy Hoàng (HuyHoangWindow)...")
+	# 1. Quả Huy Hoàng (luật chi tiết: tests/test_huy_hoang.gd)
 	var w_hh = HuyHoangWindow.new(profile)
 	root_node.add_child(w_hh)
-	var t_hh: Dictionary = w_hh._get_suitable_tier()
-	assert(not t_hh.is_empty(), "Phải tìm được tier phù hợp với cấp 100")
-	var lv_before: int = profile.level
-	var exp_before: int = profile.current_exp
-	w_hh._eat_fruit(t_hh, 1)
-	assert(profile.level > lv_before or profile.current_exp > exp_before, "Ăn quả Huy Hoàng phải tăng cấp hoặc EXP")
-	# Kiểm thử minigame nhảy quả Flappy Fruit
-	var flappy_win: HuyHoangFlappyWindow = HuyHoangFlappyWindow.launch(w_hh, profile, t_hh)
-	assert(flappy_win != null, "Khởi tạo HuyHoangFlappyWindow thành công")
-	assert(flappy_win._state == HuyHoangFlappyWindow.State.READY, "Trạng thái ban đầu phải là READY")
-	var ev_click := InputEventMouseButton.new()
-	ev_click.button_index = MOUSE_BUTTON_LEFT
-	ev_click.pressed = true
-	flappy_win._on_board_input(ev_click)
-	assert(flappy_win._state == HuyHoangFlappyWindow.State.PLAYING, "Nhấp chuột/chạm phải chuyển sang PLAYING")
-	assert(flappy_win._fruit_vy == HuyHoangFlappyWindow.FLAP_VELOCITY, "Quả phải nhảy với vận tốc FLAP_VELOCITY")
-	flappy_win._fruit_vy = 200.0
-	flappy_win._on_board_input(ev_click)
-	assert(flappy_win._fruit_vy == HuyHoangFlappyWindow.FLAP_VELOCITY, "Nhấp chuột tiếp theo quả phải tiếp tục nhảy lên")
-	
-	# Kiểm thử tính thưởng theo % hoàn thành màn chơi
-	# Case 1: 0% hoàn thành (0 pipes)
-	var callback_result := {}
-	var flappy_test_0: HuyHoangFlappyWindow = HuyHoangFlappyWindow.launch(w_hh, profile, t_hh, func(score, exp, gold, fuyuan):
-		callback_result["score"] = score
-		callback_result["exp"] = exp
-		callback_result["gold"] = gold
-		callback_result["fuyuan"] = fuyuan
-	)
-	flappy_test_0._raw_pipes_passed = 0
-	flappy_test_0._score = 0
-	flappy_test_0._trigger_game_over()
-	assert(callback_result.get("exp", -1) == 0, "0% hoàn thành phải nhận đúng 0 EXP")
-	assert(callback_result.get("gold", -1) == 0, "0% hoàn thành phải nhận đúng 0 Lượng")
-	assert(callback_result.get("fuyuan", -1) == 0, "0% hoàn thành phải nhận đúng 0 Phúc Duyên")
-	flappy_test_0.queue_free()
-
-	# Case 2: 50% hoàn thành (5 pipes)
-	callback_result.clear()
-	var flappy_test_50: HuyHoangFlappyWindow = HuyHoangFlappyWindow.launch(w_hh, profile, t_hh, func(score, exp, gold, fuyuan):
-		callback_result["score"] = score
-		callback_result["exp"] = exp
-		callback_result["gold"] = gold
-		callback_result["fuyuan"] = fuyuan
-	)
-	flappy_test_50._raw_pipes_passed = 5
-	flappy_test_50._score = 5 * flappy_test_50._multiplier
-	flappy_test_50._trigger_game_over()
-	var base_fuyuan: int = int(t_hh.get("reward_fuyuan", 10))
-	assert(callback_result.get("fuyuan", -1) == int(round(base_fuyuan * 0.5)), "50% hoàn thành phải nhận đúng 50% Phúc Duyên")
-	assert(callback_result.get("exp", 0) > 0, "50% hoàn thành phải nhận EXP tỷ lệ thuận")
-	flappy_test_50.queue_free()
-
-	# Case 3: 100% hoàn thành (10 pipes)
-	callback_result.clear()
-	var flappy_test_100: HuyHoangFlappyWindow = HuyHoangFlappyWindow.launch(w_hh, profile, t_hh, func(score, exp, gold, fuyuan):
-		callback_result["score"] = score
-		callback_result["exp"] = exp
-		callback_result["gold"] = gold
-		callback_result["fuyuan"] = fuyuan
-	)
-	flappy_test_100._raw_pipes_passed = 10
-	flappy_test_100._score = 10 * flappy_test_100._multiplier
-	flappy_test_100._trigger_victory()
-	assert(callback_result.get("fuyuan", -1) == base_fuyuan, "100% hoàn thành phải nhận đủ 100% Phúc Duyên")
-	flappy_test_100.queue_free()
-
-	flappy_win.queue_free()
-
-	print("  -> HuyHoangWindow & Flappy Fruit Jump & Phần thưởng theo % hoàn thành: PASS!")
+	assert(not w_hh._cards.is_empty(), "Phải có danh sách bản đồ hái quả")
 	w_hh.queue_free()
 
 	# 2. Kiểm thử BatNhaWindow
@@ -128,8 +58,8 @@ func _run_tests() -> void:
 	assert(profile.jade == jade_before - 5, "Tưới Nước Thần phải trừ đúng 5 KNB")
 	# Speedup and harvest
 	w_bn._speedup_plot(0)
-	lv_before = profile.level
-	exp_before = profile.current_exp
+	var lv_before: int = profile.level
+	var exp_before: int = profile.current_exp
 	w_bn._harvest_plot(0, seed_cfg)
 	assert(profile.level > lv_before or profile.current_exp > exp_before, "Thu hoạch Bát Nhã phải tăng cấp hoặc EXP")
 	print("  -> BatNhaWindow (Gieo hạt, Tưới Nước Thần 5 KNB, Hoàn thành ngay 10 KNB, Thu hoạch): PASS!")

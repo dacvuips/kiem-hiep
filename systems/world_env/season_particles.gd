@@ -251,6 +251,8 @@ func _step(delta: float) -> void:
 				p["h"] = float(p["h"]) - float(p["fv"]) * delta
 				p["rot"] += float(p["spin"]) * delta
 				if float(p["h"]) <= 0.0:
+					if WorldAmbience.current != null and WorldAmbience.current.autumn_leaves != null:
+						WorldAmbience.current.autumn_leaves.add_fallen_leaf(p["g"], p.get("tex"), float(p.get("sc", 0.35)), float(p.get("rot", 0.0)))
 					_place_air(p, false)
 				elif not _in_view(_scr(p["g"], float(p["h"])), 140.0):
 					_place_air(p, true)

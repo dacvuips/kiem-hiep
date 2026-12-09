@@ -6,9 +6,14 @@ var _keyboard_bar: Node = null
 
 func _enter_tree() -> void:
 	GameUi.apply()
+	GameSettings.apply_orientation()   ## hướng ngang / dọc đã lưu, trước màn đầu tiên
+	GameSettings.apply_orientation.call_deferred()   ## màn đầu tiên (không qua scene_changed) cũng được áp dọc
 	get_tree().scene_changed.connect(_sync_font)
+	get_tree().scene_changed.connect(GameSettings.apply_orientation.bind(false))   ## màn dọc chỉ trong map chơi
 	_sync_font.call_deferred()
 	_init_keyboard_bar.call_deferred()
+	add_child(preload("res://ui/common/portrait_popup_fit.gd").new())   ## màn dọc: popup rộng hơn màn tự thu nhỏ vừa khung
+	add_child(preload("res://ui/common/portrait_font_bump.gd").new())   ## chữ to thêm 2 px (ngang + dọc, trừ màn trước game)
 
 func _init_keyboard_bar() -> void:
 	if _keyboard_bar == null:

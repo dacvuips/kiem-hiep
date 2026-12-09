@@ -35,6 +35,7 @@ func run_tests() -> bool:
 	FarmTimeSystem.set_weather(FarmTimeSystem.Weather.SUNNY)
 	var sunny_info := FarmTimeSystem.get_weather_info()
 	assert(sunny_info.get("crop_bonus", 0.0) == 0.15, "Nắng đẹp tăng +15% sản lượng quang hợp")
+	FarmTimeSystem.clear_test_weather()
 	print("[PASS] Hệ thống 6 trạng thái Thời Tiết và Buff Nông Nghiệp hoạt động chính xác (100%)")
 	
 	# 2. Test PlantData
@@ -321,58 +322,23 @@ func run_tests() -> bool:
 	vfx.free()
 	print("[PASS] Kiểm tra WeatherVFX: 17 sprite Sương Mù & 12 sprite Lá Mùa Thu nạp đầy đủ, cơ chế FOGGY và WINDY hoạt động chính xác (100%)")
 
-	# 12. Test Hệ Thống Ngày & Đêm Sơn Trang (FarmDayNightController & Ánh Sáng Đống Lửa Ban Đêm)
-	# Kiểm tra chuyển đổi các buổi trong ngày (DayPhase)
-	FarmTimeSystem.set_day_phase(FarmTimeSystem.DayPhase.DAY)
-	assert(FarmTimeSystem.get_current_day_phase() == FarmTimeSystem.DayPhase.DAY, "Phải chuyển được sang Ban Ngày")
-	assert(FarmTimeSystem.get_day_phase_darkness() == 0.0, "Ban ngày độ tối phải = 0.0 (sáng rạng rỡ)")
-	assert(FarmTimeSystem.is_night() == false, "Ban ngày không phải là ban đêm")
-
-	FarmTimeSystem.set_day_phase(FarmTimeSystem.DayPhase.SUNSET)
-	assert(FarmTimeSystem.get_current_day_phase() == FarmTimeSystem.DayPhase.SUNSET, "Phải chuyển được sang Hoàng Hôn")
-	assert(FarmTimeSystem.get_day_phase_darkness() > 0.35, "Hoàng hôn độ tối phải > 0.35")
-
+	# 12. Ngày đêm + thời tiết Sơn Trang = thời tiết THẾ GIỚI (WorldClock), không còn bộ riêng
+	assert(not ResourceLoader.exists("res://systems/son_trang/farm_day_night_controller.gd"), "Đã bỏ ngày đêm riêng của Sơn Trang")
 	FarmTimeSystem.set_day_phase(FarmTimeSystem.DayPhase.NIGHT)
-	assert(FarmTimeSystem.get_current_day_phase() == FarmTimeSystem.DayPhase.NIGHT, "Phải chuyển được sang Ban Đêm")
-	assert(FarmTimeSystem.is_night() == true, "is_night() phải trả về true khi ở pha Ban Đêm")
-	assert(FarmTimeSystem.get_day_phase_darkness() >= 0.85, "Ban đêm độ tối phải >= 0.85 (màn đêm bao phủ)")
-	assert(FarmTimeSystem.get_day_phase_name().contains("Ban Đêm"), "Tên hiển thị phải chứa 'Ban Đêm'")
-
-	# Khôi phục giờ thực tế
+	assert(FarmTimeSystem.is_night() == true, "Ép test ban đêm được")
 	FarmTimeSystem.reset_day_phase_to_realtime()
-	assert(FarmTimeSystem.custom_day_phase == -1, "reset_day_phase_to_realtime phải đưa custom_day_phase về -1")
-
-	# Kiểm tra FarmDayNightController và Shader ánh sáng Đống Lửa
-	var dn_script: GDScript = load("res://systems/son_trang/farm_day_night_controller.gd")
-	assert(dn_script != null, "Phải nạp được farm_day_night_controller.gd")
-	var dn_inst = dn_script.new()
-	assert(dn_inst != null, "Khởi tạo FarmDayNightController thành công")
-	assert(dn_inst.layer == 1, "FarmDayNightController phải ở layer 1 (dưới CanvasLayer UI layer 10)")
-	assert(dn_inst.night_overlay != null, "FarmDayNightController phải có NightOverlay ColorRect")
-	assert(dn_inst.overlay_material != null, "FarmDayNightController phải có ShaderMaterial")
-	
-	# Giả lập ban đêm để kiểm tra shader parameters
-	FarmTimeSystem.set_day_phase(FarmTimeSystem.DayPhase.NIGHT)
-	dn_inst._process(0.1)
-	var mat := dn_inst.overlay_material as ShaderMaterial
-	assert(mat != null, "overlay_material phải là ShaderMaterial hợp lệ")
-	var dark_val = mat.get_shader_parameter("darkness_intensity")
-	assert(dark_val > 0.0, "Khi ban đêm, shader parameter darkness_intensity phải > 0.0")
-	var cf_count = mat.get_shader_parameter("campfire_count")
-	assert(int(cf_count) >= 4, "Shader phải nhận ít nhất 4 Đống Lửa Sơn Trang (Nông Trại, Chuồng Trại, Bến Hồ, Bờ Biển)")
-	
-	var cf_radii = mat.get_shader_parameter("campfire_radii")
-	assert(cf_radii != null and cf_radii.size() >= 4, "Shader parameter campfire_radii phải chứa mảng bán kính ánh sáng")
-	assert(dn_script.CAMPFIRE_LIGHT_RADIUS_PX == 600.0, "Bán kính ánh sáng đống lửa phải là 600px")
-	assert(float(cf_radii[0]) > 0.50, "Ban đêm đống lửa đang cháy phải tỏa sáng một vùng rộng tầm 600px xung quanh (radius_uv > 0.50)")
-	
-	var cf_intensities = mat.get_shader_parameter("campfire_intensities")
-	assert(cf_intensities != null and cf_intensities.size() >= 4, "Shader parameter campfire_intensities phải chứa mảng cường độ sáng")
-	assert(float(cf_intensities[0]) > 0.80, "Ban đêm đống lửa đang cháy phải có cường độ ánh sáng rực rỡ (intensity > 0.80)")
-
-	FarmTimeSystem.reset_day_phase_to_realtime()
-	dn_inst.free()
-	print("[PASS] Kiểm tra Hệ Thống Ngày & Đêm và Ánh Sáng Đống Lửa Sơn Trang Ban Đêm hoàn hảo (100%)")
+	var wp := WorldClock.phase()
+	var fp := FarmTimeSystem.get_current_day_phase()
+	assert((wp == WorldClock.Phase.NIGHT) == (fp == FarmTimeSystem.DayPhase.NIGHT), "Đêm Sơn Trang trùng đêm thế giới")
+	assert((wp == WorldClock.Phase.DAWN) == (fp == FarmTimeSystem.DayPhase.DAWN), "Bình minh Sơn Trang trùng thế giới")
+	FarmTimeSystem.clear_test_weather()
+	assert(FarmTimeSystem.get_current_weather() == FarmTimeSystem.from_world_weather(WorldClock.weather()), "Thời tiết Sơn Trang theo thế giới")
+	assert(FarmTimeSystem.get_weather_info()["name"] == WorldClock.weather_name(), "Tên thời tiết hiển thị = tên thế giới")
+	assert(FarmTimeSystem.from_world_weather(WorldClock.Weather.MUA_SAM) == FarmTimeSystem.Weather.STORM, "Mưa sấm chớp -> luật Mưa Giông")
+	assert(FarmTimeSystem.from_world_weather(WorldClock.Weather.MUA_NHO) == FarmTimeSystem.Weather.RAINY, "Mưa nhỏ -> luật Mưa Rào (tưới tự động)")
+	assert(FarmTimeSystem.from_world_weather(WorldClock.Weather.DONG) == FarmTimeSystem.Weather.SNOWY, "Mùa Đông -> luật Tuyết (lửa x2)")
+	assert(FarmTimeSystem.from_world_weather(WorldClock.Weather.TROI_QUANG) == FarmTimeSystem.Weather.SUNNY, "Trời quang -> Nắng")
+	print("[PASS] Sơn Trang dùng ngày đêm + thời tiết thế giới, luật nông trại quy đổi đúng")
 
 	# 13. Test Hệ Thống Đổi Thịt Lấy Thưởng & Mở Rương Bách Thú Sơn Trang
 	assert(fw_script.has_method("open_meat_exchange"), "FarmWindows phải có hàm open_meat_exchange")

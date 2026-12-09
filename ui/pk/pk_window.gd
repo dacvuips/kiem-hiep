@@ -14,8 +14,9 @@ const PkStakeWindow = preload("res://ui/pk/pk_stake_window.gd")
 ## xem / tự tìm đều vào thẳng arena server (ArenaServer kiểm tra mật khẩu, cấp, phái; ArenaClient lo phần còn lại). Chưa đăng nhập /
 ## arena server chưa mở: chạy cục bộ như trên (PkLobby + bot).
 
-const WIN_W: float = 1200.0
-const LIST_SIZE := Vector2(1160, 360)
+## Ngang 1200 / danh sách 1160x360. Dọc (SocialWindow.portrait_on lúc mở): khung 700, danh sách hẹp + cao hơn.
+var WIN_W: float = 1200.0
+var LIST_SIZE := Vector2(1160, 360)
 const FOUND_DELAY := 2.0           ## tìm được đối thủ: hiện tên đối thủ chừng này giây rồi mới vào trận
 const POLL_SEC := 2.0
 const MODE_ALL := -1
@@ -51,6 +52,9 @@ static func open(host: Node, profile: PlayerProfile, on_play: Callable) -> PkWin
 	return SocialWindow.present(host, win, &"pk") as PkWindow
 
 func _init(profile: PlayerProfile = null, on_play: Callable = Callable()) -> void:
+	if SocialWindow.portrait_on():
+		WIN_W = SocialWindow.PORTRAIT_W
+		LIST_SIZE = Vector2(WIN_W - 70.0, 640.0)
 	super._init("PK", "Võ Lâm Minh Chủ triệu tập anh hùng thiên hạ so tài", WIN_W)
 	custom_minimum_size = Vector2(WIN_W, 660.0)
 	_opened_at = Time.get_ticks_msec()
@@ -209,7 +213,13 @@ func _show_lobby() -> void:
 	_search_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_search_box.text = prev_search
 	_search_box.text_changed.connect(func(_t: String) -> void: _refresh_lists())
-	filter_row.add_child(_search_box)
+	if SocialWindow.portrait_on():
+		## Màn dọc: ô tìm riêng 1 dòng trên, 2 bộ lọc + làm mới ở dòng dưới (cùng dòng thì ô tìm bị ép còn vài chữ)
+		_content.add_child(_search_box)
+		_content.move_child(_search_box, filter_row.get_index())
+		filter_row.alignment = BoxContainer.ALIGNMENT_END
+	else:
+		filter_row.add_child(_search_box)
 
 	_mode_filter_btn = OptionButton.new()
 	_mode_filter_btn.focus_mode = Control.FOCUS_NONE

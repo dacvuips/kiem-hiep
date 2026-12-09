@@ -13,7 +13,11 @@ const ICON_GOLD_BOX := "res://assets/items/icons/baoxiang_jin.png"
 const ICON_EXP := "res://assets/items/icons/dahumaidan.png"
 
 const XUANJING_ID := "6_1_147"
-const XIANCAOLU_ID := "6_1_71"       ## Tiên Thảo Lộ
+const XIANCAOLU_ID := "6_1_71"       ## Tiên Thảo Lộ (1 giờ)
+const XIANCAOLU_8H_ID := "6_1_1181"  ## Tiên Thảo Lộ đặc biệt (8 giờ)
+const FUYUAN_SMALL_ID := "6_1_122"   ## Phúc Duyên Lộ (Tiểu) +10
+const FUYUAN_MID_ID := "6_1_123"     ## Phúc Duyên Lộ (Trung) +20
+const FUYUAN_BIG_ID := "6_1_124"     ## Phúc Duyên Lộ (Đại) +50
 const KILLER_TOKEN_ID := "6_1_399"   ## Sát Thủ Lệnh
 const GOLD_BOX_ID := "6_1_1476"      ## Bao Hoàng Kim
 
@@ -149,14 +153,14 @@ static func get_previews_for_stage(stage: StageData, stage_index: int = -1) -> A
 		"tooltip": "Huyền Tinh Khoáng Thạch (Cấp %d - %d)\nNguyên liệu quý dùng để luyện chế, tách khoáng và khảm nạm trang bị Tím/Hoàng Kim." % [ht_range.x, ht_range.y]
 	})
 
-	# 2. Trang Bị theo cấp
+	# 3. Thuốc (Tiên Thảo Lộ / Phúc Duyên Lộ), ngẫu nhiên theo bậc
 	list.append({
-		"id": "equip",
-		"title": "Trang Bị",
-		"badge": "%dx" % tier,
-		"icon_path": ICON_EQUIP,
+		"id": "potion",
+		"title": "Thuốc",
+		"badge": "Ngẫu nhiên",
+		"icon_path": "res://assets/items/icons/xiancaolu.png",
 		"border_color": Color(0.4, 0.8, 1.0),
-		"tooltip": "Trang Bị Cấp %dx (Ngẫu nhiên)\nTrang bị trắng hoặc xanh với từ 1 đến 6 dòng thuộc tính ngũ hành nguyên bản VLTK." % tier
+		"tooltip": "Thuốc ngẫu nhiên: %s." % potion_pool_text(tier)
 	})
 
 	# 3. Ngân Lượng
@@ -182,6 +186,36 @@ static func get_previews_for_stage(stage: StageData, stage_index: int = -1) -> A
 
 	return list
 
+## Bảng thuốc theo bậc: [id, trọng số]. Ải thấp ra thuốc nhỏ, ải cao ra thuốc lớn.
+static func potion_pool(tier: int) -> Array:
+	var t := clampi(tier, 1, 12)
+	if t <= 3:
+		return [[XIANCAOLU_ID, 60], [FUYUAN_SMALL_ID, 40]]
+	if t <= 6:
+		return [[XIANCAOLU_ID, 40], [XIANCAOLU_8H_ID, 15], [FUYUAN_SMALL_ID, 25], [FUYUAN_MID_ID, 20]]
+	if t <= 9:
+		return [[XIANCAOLU_ID, 20], [XIANCAOLU_8H_ID, 30], [FUYUAN_MID_ID, 30], [FUYUAN_BIG_ID, 20]]
+	return [[XIANCAOLU_8H_ID, 45], [FUYUAN_MID_ID, 20], [FUYUAN_BIG_ID, 35]]
+
+static func potion_pool_text(tier: int) -> String:
+	var names: Array[String] = []
+	for e in potion_pool(tier):
+		var rec := ItemDatabase.get_misc(str(e[0]))
+		names.append(str(rec.get("name", e[0])))
+	return ", ".join(names)
+
+static func roll_potion(tier: int) -> ItemInstance:
+	var pool := potion_pool(tier)
+	var total := 0
+	for e in pool:
+		total += int(e[1])
+	var r := randi_range(1, total)
+	for e in pool:
+		r -= int(e[1])
+		if r <= 0:
+			return ItemGenerator.generate_misc(str(e[0]), 1, 0, 1)
+	return ItemGenerator.generate_misc(XIANCAOLU_ID, 1, 0, 1)
+
 ## Thực hiện quay phần thưởng ngẫu nhiên và trao vào túi/ví của profile
 static func roll_stage_rewards(stage: StageData, profile: PlayerProfile, stage_index: int = -1) -> Dictionary:
 	var tier := get_stage_tier(stage, stage_index)
@@ -206,9 +240,8 @@ static func roll_stage_rewards(stage: StageData, profile: PlayerProfile, stage_i
 	var gold_amount := randi_range(gold_range.x, gold_range.y)
 	gold_amount = maxi(100, (gold_amount / 100) * 100)
 
-	# 3. Roll Trang bị:
-	var luck: int = profile.luck if profile and "luck" in profile else 0
-	var equip_item := ItemGenerator.random_equipment(tier * 10, luck)
+	# 3. Roll Thuốc (Tiên Thảo Lộ / Phúc Duyên Lộ):
+	var potion_item := roll_potion(tier)
 
 	# 4. Roll Vật phẩm quý (tuỳ may mắn theo bậc):
 	var extra_item: ItemInstance = null
@@ -217,8 +250,6 @@ static func roll_stage_rewards(stage: StageData, profile: PlayerProfile, stage_i
 		extra_item = ItemGenerator.generate_misc(GOLD_BOX_ID, 1, 0, 1)
 	elif tier >= 7 and roll_val < 0.40:
 		extra_item = ItemGenerator.generate_misc(KILLER_TOKEN_ID, tier * 10, randi_range(0, 4), 1)
-	elif tier >= 4 and roll_val < 0.35:
-		extra_item = ItemGenerator.generate_misc(XIANCAOLU_ID, 1, 0, 1)
 
 	# 5. Trao vào Profile nhân vật:
 	var bag_full := false
@@ -229,8 +260,8 @@ static func roll_stage_rewards(stage: StageData, profile: PlayerProfile, stage_i
 		if ht_item != null:
 			if not profile.add_item(ht_item):
 				bag_full = true
-		if equip_item != null:
-			if not profile.add_item(equip_item):
+		if potion_item != null:
+			if not profile.add_item(potion_item):
 				bag_full = true
 		if extra_item != null:
 			if not profile.add_item(extra_item):
@@ -248,7 +279,7 @@ static func roll_stage_rewards(stage: StageData, profile: PlayerProfile, stage_i
 		"levels_gained": (profile.level - old_level) if profile else 0,
 		"huyen_tinh": ht_item,
 		"gold": gold_amount,
-		"equipment": equip_item,
+		"potion": potion_item,
 		"extra_item": extra_item,
 		"bag_full": bag_full
 	}

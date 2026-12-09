@@ -3,8 +3,8 @@ extends Node2D
 class_name FarmCampfireController
 ## Điều khiển trực quan các Đống Lửa Sơn Trang trên bản đồ Nguyệt Ca Đảo (Map 1041).
 ## - Mỗi vị trí NPC (Trồng trọt, Chăn nuôi, Cá nước ngọt, Cá biển) đều có 1 đống lửa riêng biệt.
-## - Sử dụng ngọn lửa VLTK chuẩn gốc (tan_lua_sheet.png - 20 frames hoạt họa bập bùng).
-## - Tầng mặt đất (quầng sáng, củi, vòng đá bảo vệ) ở z_index = -1 để không che khuất nhân vật / thú cưỡi.
+## - Sử dụng hoạt ảnh đống lửa VLTK (d544e1dd_0..8.png - 7 frames có sẵn củi, than, lửa, khói).
+## - Tầng mặt đất (quầng sáng ấm) ở z_index = -1 để không che khuất nhân vật / thú cưỡi.
 ## - Tự động đồng bộ vào objects_root của map để hệ thống Y-sorting sắp xếp độ sâu chính xác (người đứng trước lửa hiện trước, đứng sau lửa hiện sau).
 ## - Bảng tên, thanh nhiên liệu mini được nâng cao (-112px) để không che mặt người chơi.
 ## - Nhấp chuột vào đống lửa -> Di chuyển lại gần và mở Bảng Giao Diện Lửa Trại chuẩn Kiếm Hiệp VLTK (Campfire UI).
@@ -14,7 +14,18 @@ const CAMPFIRE_POS_WORLD := Vector2(49280.0, 48000.0) # Vị trí fallback tươ
 const WARMTH_RADIUS: float = 750.0 # Bán kính sưởi ấm bao phủ toàn khu vực
 const CLICK_RADIUS: float = 75.0
 const FRAME_DURATION: float = 0.08 # ~12.5 fps animation VLTK mượt mà
-const TOTAL_FRAMES: int = 20
+const TOTAL_FRAMES: int = 7
+const CAMPFIRE_LIGHT_PX := 420.0   ## bán kính quầng sáng đống lửa ban đêm (px màn hình 2D)
+const CAMPFIRE_LIGHT_COLOR := Color(1.0, 0.72, 0.38)
+const CAMPFIRE_SPRITE_FRAMES := [
+	"res://world/maps/shared_sprites/d544e1dd_0.png",
+	"res://world/maps/shared_sprites/d544e1dd_2.png",
+	"res://world/maps/shared_sprites/d544e1dd_4.png",
+	"res://world/maps/shared_sprites/d544e1dd_5.png",
+	"res://world/maps/shared_sprites/d544e1dd_6.png",
+	"res://world/maps/shared_sprites/d544e1dd_7.png",
+	"res://world/maps/shared_sprites/d544e1dd_8.png"
+]
 
 ## Danh sách 4 Đống Lửa tương ứng các vị trí NPC và khu vực làm việc trên Nguyệt Ca Đảo
 const CAMPFIRE_CONFIGS := [
@@ -69,6 +80,7 @@ class SingleCampfire extends Node2D:
 	
 	var ground_layer: CampfireGroundLayer = null
 	var flame_sprite: Sprite2D = null
+	var flame_textures: Array[Texture2D] = []
 	var ember_particles: CPUParticles2D = null
 	var smoke_particles: CPUParticles2D = null
 	var info_overlay: Node2D = null
@@ -81,8 +93,8 @@ class SingleCampfire extends Node2D:
 	var glow_phase: float = 0.0
 	var is_hovered: bool = false
 	var flame_frames: int = TOTAL_FRAMES
-	var base_flame_scale: float = 0.42
-	var base_flame_pos_y: float = -30.0
+	var base_flame_scale: float = 1.25
+	var base_flame_pos_y: float = 0.0
 	
 	func _init(config: Dictionary = {}, p_farm_mgr: FarmManager = null) -> void:
 		cfg = config
@@ -105,62 +117,61 @@ class SingleCampfire extends Node2D:
 		ground_layer = CampfireGroundLayer.new(self)
 		add_child(ground_layer)
 	
+	func _load_texture(path: String) -> Texture2D:
+		if ResourceLoader.exists(path):
+			return load(path) as Texture2D
+		if FileAccess.file_exists(path):
+			var img := Image.load_from_file(ProjectSettings.globalize_path(path))
+			if img != null:
+				return ImageTexture.create_from_image(img)
+		return null
+
+	func _apply_flame_frame(idx: int) -> void:
+		if flame_sprite == null or flame_textures.is_empty():
+			return
+		var safe_idx: int = clampi(idx, 0, flame_textures.size() - 1)
+		var tex: Texture2D = flame_textures[safe_idx]
+		flame_sprite.texture = tex
+		var sz: Vector2 = tex.get_size()
+		# Neo đáy đống củi tại mốc y = 0 để các frame khói cao khác nhau không làm giật phần củi
+		flame_sprite.offset = Vector2(-sz.x * 0.5, -sz.y + 14.0)
+
 	func _setup_flame_sprite() -> void:
-		# Ưu tiên số 1: Tàn Lửa VLTK gốc (tan_lua_sheet.png - 20 frames)
-		var path_tanlua := "res://assets/campfire/tan_lua_sheet.png"
-		var path_holua := "res://assets/campfire/ho_lua_sheet.png"
-		var path_sjzh := "res://assets/campfire/sjzh_huo_sheet.png"
-		var path_fallback := "res://assets/skill_fx/sjzh_huo_7ac0.png"
+		flame_textures.clear()
+		for frame_path in CAMPFIRE_SPRITE_FRAMES:
+			var frame_tex := _load_texture(frame_path)
+			if frame_tex != null:
+				flame_textures.append(frame_tex)
 		
-		var chosen_path := ""
-		if ResourceLoader.exists(path_tanlua) or FileAccess.file_exists(path_tanlua):
-			chosen_path = path_tanlua
+		if not flame_textures.is_empty():
+			flame_frames = flame_textures.size()
+			base_flame_scale = 1.25
+			base_flame_pos_y = 0.0
+			flame_sprite = Sprite2D.new()
+			flame_sprite.centered = false
+			flame_sprite.z_index = 0
+			flame_sprite.scale = Vector2(base_flame_scale, base_flame_scale)
+			flame_sprite.position = Vector2(0, base_flame_pos_y)
+			_apply_flame_frame(0)
+			add_child(flame_sprite)
+			return
+		
+		# Fallback nếu thiếu bộ ảnh d544e1dd
+		var path_tanlua := "res://assets/campfire/tan_lua_sheet.png"
+		var tex := _load_texture(path_tanlua)
+		if tex != null:
 			flame_frames = 20
 			base_flame_scale = 0.42
-		elif ResourceLoader.exists(path_holua) or FileAccess.file_exists(path_holua):
-			chosen_path = path_holua
-			flame_frames = 20
-			base_flame_scale = 0.40
-		elif ResourceLoader.exists(path_sjzh) or FileAccess.file_exists(path_sjzh):
-			chosen_path = path_sjzh
-			flame_frames = 10
-			base_flame_scale = 1.6
-		elif ResourceLoader.exists(path_fallback) or FileAccess.file_exists(path_fallback):
-			chosen_path = path_fallback
-			flame_frames = 10
-			base_flame_scale = 1.6
-		
-		if chosen_path != "":
-			var tex: Texture2D = null
-			if ResourceLoader.exists(chosen_path):
-				tex = load(chosen_path) as Texture2D
-			elif FileAccess.file_exists(chosen_path):
-				var img := Image.load_from_file(ProjectSettings.globalize_path(chosen_path))
-				if img != null:
-					tex = ImageTexture.create_from_image(img)
-			
-			if tex != null:
-				flame_sprite = Sprite2D.new()
-				flame_sprite.texture = tex
-				flame_sprite.hframes = flame_frames
-				flame_sprite.frame = 0
-				flame_sprite.centered = true
-				flame_sprite.z_index = 0
-				if chosen_path == path_tanlua:
-					# Tàn Lửa VLTK chuẩn: 20 frames, hạ thấp y=-30 để ngọn lửa ôm trọn đống củi và than hồng
-					base_flame_pos_y = -30.0
-					flame_sprite.scale = Vector2(base_flame_scale, base_flame_scale)
-					flame_sprite.position = Vector2(0, base_flame_pos_y)
-				elif chosen_path == path_holua:
-					# Hố Lửa VLTK: hạ thấp y=-12 để miệng hố khớp trực tiếp với đống củi
-					base_flame_pos_y = -12.0
-					flame_sprite.scale = Vector2(base_flame_scale, base_flame_scale)
-					flame_sprite.position = Vector2(0, base_flame_pos_y)
-				else:
-					base_flame_pos_y = -16.0
-					flame_sprite.scale = Vector2(base_flame_scale, base_flame_scale)
-					flame_sprite.position = Vector2(0, base_flame_pos_y)
-				add_child(flame_sprite)
+			base_flame_pos_y = -30.0
+			flame_sprite = Sprite2D.new()
+			flame_sprite.texture = tex
+			flame_sprite.hframes = flame_frames
+			flame_sprite.frame = 0
+			flame_sprite.centered = true
+			flame_sprite.z_index = 0
+			flame_sprite.scale = Vector2(base_flame_scale, base_flame_scale)
+			flame_sprite.position = Vector2(0, base_flame_pos_y)
+			add_child(flame_sprite)
 	
 	func _get_fuel() -> float:
 		if farm_mgr != null:
@@ -269,7 +280,10 @@ class SingleCampfire extends Node2D:
 			if anim_frame_timer >= FRAME_DURATION:
 				anim_frame_timer = 0.0
 				current_frame = (current_frame + 1) % flame_frames
-				flame_sprite.frame = current_frame
+				if not flame_textures.is_empty():
+					_apply_flame_frame(current_frame)
+				else:
+					flame_sprite.frame = current_frame
 	
 	func update_visual() -> void:
 		_update_visual_state()
@@ -277,12 +291,29 @@ class SingleCampfire extends Node2D:
 	func _update_visual_state() -> void:
 		var fuel: float = _get_fuel()
 		var is_lit: bool = fuel > 0.001
+		## Đêm tối (thời tiết thế giới WorldAmbience): đống lửa đang cháy soi sáng 1 vùng rộng quanh nó.
+		if is_lit and not is_in_group("fx_light"):
+			add_to_group("fx_light")
+		elif not is_lit and is_in_group("fx_light"):
+			remove_from_group("fx_light")
+		set_meta("light_px", CAMPFIRE_LIGHT_PX)
+		set_meta("light_color", CAMPFIRE_LIGHT_COLOR)
 		
 		if flame_sprite != null:
-			flame_sprite.visible = is_lit
-			var s: float = lerp(base_flame_scale * 0.90, base_flame_scale * 1.12, clampf(fuel, 0.0, 1.0))
-			flame_sprite.scale = Vector2(s, s)
-			flame_sprite.position = Vector2(0, round(base_flame_pos_y * (s / base_flame_scale)))
+			if not flame_textures.is_empty():
+				flame_sprite.visible = true
+				flame_sprite.modulate = Color.WHITE if is_lit else Color(0.45, 0.42, 0.42, 0.9)
+				var s: float = lerp(base_flame_scale * 0.92, base_flame_scale * 1.08, clampf(fuel, 0.0, 1.0)) if is_lit else base_flame_scale * 0.92
+				flame_sprite.scale = Vector2(s, s)
+				flame_sprite.position = Vector2(0, base_flame_pos_y)
+				if not is_lit:
+					current_frame = 0
+					_apply_flame_frame(0)
+			else:
+				flame_sprite.visible = is_lit
+				var s: float = lerp(base_flame_scale * 0.90, base_flame_scale * 1.12, clampf(fuel, 0.0, 1.0))
+				flame_sprite.scale = Vector2(s, s)
+				flame_sprite.position = Vector2(0, round(base_flame_pos_y * (s / base_flame_scale)))
 		
 		if ember_particles != null:
 			ember_particles.emitting = is_lit
@@ -317,37 +348,18 @@ class SingleCampfire extends Node2D:
 		var fuel: float = _get_fuel()
 		var is_lit: bool = fuel > 0.001
 		
-		# 1. Quầng sáng ấm áp trên mặt đất sát gốc đống lửa
+		# Quầng sáng ấm áp trên mặt đất sát gốc đống lửa (củi, đá và than đã có sẵn trong sprite d544e1dd)
 		if is_lit:
 			var pulse: float = 1.0 + sin(glow_phase) * 0.08
 			var glow_rad: float = 65.0 * pulse
 			var glow_col := Color(1.0, 0.65, 0.20, 0.18 + sin(glow_phase) * 0.03)
 			target.draw_circle(Vector2(0, -6), glow_rad, glow_col)
-		
-		# 2. Vòng đá xếp tròn bảo vệ đống lửa trên mặt đất
-		var stones_count := 12
-		var ring_r := 30.0
-		for i in range(stones_count):
-			var angle: float = (float(i) / float(stones_count)) * TAU
-			var stone_pos := Vector2(cos(angle) * ring_r, sin(angle) * (ring_r * 0.58) - 2.0)
-			var stone_col := Color(0.38, 0.36, 0.34) if (i % 2 == 0) else Color(0.48, 0.46, 0.42)
-			target.draw_circle(stone_pos, 6.0, stone_col)
-			target.draw_circle(stone_pos, 3.5, stone_col.lightened(0.15))
-		
-		# 3. Đống củi gỗ đan chéo trên mặt đất
-		var log_color := Color(0.32, 0.20, 0.10)
-		var log_highlight := Color(0.48, 0.32, 0.16)
-		target.draw_line(Vector2(-24, -12), Vector2(24, 6), log_color, 6.0, true)
-		target.draw_line(Vector2(-22, -12), Vector2(22, 6), log_highlight, 3.0, true)
-		target.draw_line(Vector2(-24, 6), Vector2(24, -12), log_color, 6.0, true)
-		target.draw_line(Vector2(-22, 6), Vector2(22, -12), log_highlight, 3.0, true)
-		target.draw_line(Vector2(-20, -3), Vector2(20, -3), log_color, 5.0, true)
-		
-		# 4. Than hồng âm ỉ bên dưới
-		var ember_core := Color(1.0, 0.35, 0.05, 0.85) if is_lit else Color(0.25, 0.22, 0.22, 0.7)
-		target.draw_circle(Vector2(0, -4), 14.0, ember_core)
-		if is_lit:
-			target.draw_circle(Vector2(0, -4), 8.0, Color(1.0, 0.85, 0.2, 0.9))
+		elif flame_textures.is_empty():
+			# Chỉ vẽ vòng đá/củi thủ công nếu đang dùng fallback không có sprite d544e1dd
+			var log_color := Color(0.32, 0.20, 0.10)
+			target.draw_line(Vector2(-24, -12), Vector2(24, 6), log_color, 6.0, true)
+			target.draw_line(Vector2(-24, 6), Vector2(24, -12), log_color, 6.0, true)
+			target.draw_circle(Vector2(0, -4), 14.0, Color(0.25, 0.22, 0.22, 0.7))
 	
 	func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton:

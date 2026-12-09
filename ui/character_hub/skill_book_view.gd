@@ -115,6 +115,52 @@ func _init(profile: PlayerProfile, skills: Array[SkillDefinition]) -> void:
 	if SaveManager != null and SaveManager.has_signal("profile_changed"):
 		SaveManager.profile_changed.connect(_on_profile_changed)
 
+## Màn DỌC (Hub gọi): 3 cột xếp CHỒNG theo chiều dọc — lưới kỹ năng (8 ô / hàng) trên, chi tiết giữa, tuỳ chỉnh + bố
+## cục phím dưới; mỗi khối trải hết bề ngang. false = trả 3 cột ngang như cũ. Chỉ dời node, không dựng lại.
+const GRID_COLS := 5
+const GRID_COLS_PORTRAIT := 8
+var _portrait_layout := false
+
+func set_portrait_layout(on: bool) -> void:
+	if on == _portrait_layout:
+		return
+	_portrait_layout = on
+	var row := body.get_node_or_null("BodyRow") as Control
+	if row == null:
+		return
+	var col_box := body.get_node_or_null("BodyCol") as VBoxContainer
+	if col_box == null:
+		col_box = VBoxContainer.new()
+		col_box.name = "BodyCol"
+		col_box.add_theme_constant_override("separation", 8)
+		col_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		body.add_child(col_box)
+	var src: Control = row if on else col_box
+	var dst: Control = col_box if on else row
+	for n in ["ColSkills", "ColDetail", "ColRight"]:
+		var c := src.get_node_or_null(n) as Control
+		if c == null:
+			continue
+		c.reparent(dst, false)
+		match n:
+			"ColSkills":
+				c.custom_minimum_size = Vector2(0, 0) if on else Vector2(296, 0)
+				c.size_flags_horizontal = Control.SIZE_EXPAND_FILL if on else Control.SIZE_FILL
+				c.size_flags_vertical = Control.SIZE_EXPAND_FILL
+				c.size_flags_stretch_ratio = 1.25 if on else 1.0
+				for g in c.find_children("*", "GridContainer", true, false):
+					(g as GridContainer).columns = GRID_COLS_PORTRAIT if on else GRID_COLS
+			"ColDetail":
+				c.size_flags_vertical = Control.SIZE_EXPAND_FILL
+				c.size_flags_stretch_ratio = 0.75 if on else 1.0
+			"ColRight":
+				c.custom_minimum_size = Vector2(0, 0) if on else Vector2(340, 0)
+				c.size_flags_horizontal = Control.SIZE_EXPAND_FILL if on else Control.SIZE_FILL
+				c.size_flags_vertical = Control.SIZE_SHRINK_END if on else Control.SIZE_EXPAND_FILL
+	row.visible = not on
+	col_box.visible = on
+
 func _on_profile_changed(p: PlayerProfile) -> void:
 	if not is_instance_valid(self):
 		return
@@ -175,7 +221,7 @@ func _build_col_skills(parent: HBoxContainer) -> void:
 	box.add_child(scroll)
 
 	var grid := GridContainer.new()
-	grid.columns = 5
+	grid.columns = GRID_COLS
 	grid.add_theme_constant_override("h_separation", 4)
 	grid.add_theme_constant_override("v_separation", 4)
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

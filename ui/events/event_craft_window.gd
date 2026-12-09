@@ -297,6 +297,8 @@ func _refresh() -> void:
 			lines.append("• Ép %d lần: %s%s" % [int(s[1]), r.get("name", ""), rate])
 		if int(p["money"]) > 0:
 			lines.append("Tốn %s lượng." % SeasonalEvents._fmt(int(p["money"])))
+		if int(p.get("xu", 0)) > 0:
+			lines.append("Tốn %s Xu." % SeasonalEvents._fmt(int(p["xu"])))
 		var left: Dictionary = p["left"]
 		if not left.is_empty():
 			var parts: Array = []

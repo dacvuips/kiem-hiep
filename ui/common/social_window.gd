@@ -5,6 +5,18 @@ const TouchScrollHelperScript = preload("res://ui/common/touch_scroll_helper.gd"
 ## Cửa sổ xã hội theo ảnh mẫu: khung tối bo góc viền mảnh, tiêu đề vàng + phụ đề xám ở giữa, nút ✕ góc phải, kéo được bằng chỗ trống.
 ## Nội dung đặt vào `body` (VBoxContainer). Đóng: phát `close_requested` (người gọi tự queue_free khung / CanvasLayer cha).
 
+## Màn DỌC: bề ngang tối đa của 1 khung (khung 720 trừ lề) + phần cao dùng được. Khung dựng cho màn ngang (900-1300 rộng) đọc
+## các số này lúc dựng để xếp lại nội dung thay vì bị PortraitPopupFit thu nhỏ cả khung (chữ bé không đọc được).
+const PORTRAIT_W := 700.0
+const PORTRAIT_H := 1180.0
+
+static func portrait_on() -> bool:
+	return GameSettings.portrait()
+
+## Bề ngang khung: giữ nguyên ở màn ngang, màn dọc thì không quá PORTRAIT_W.
+static func pw(w: float) -> float:
+	return minf(w, PORTRAIT_W) if GameSettings.portrait() else w
+
 var subtitle_label: Label
 var header_panel: Panel
 var title_label: Label

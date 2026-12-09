@@ -103,7 +103,7 @@ func _refresh_display() -> void:
 		var s_name: String = SERIES_NAMES[s_idx]
 		if is_boss:
 			var b_data: Dictionary = curr_info.get("boss", {})
-			_current_info_label.text = "👑 ĐẠI BOSS: %s (Lv %d · Hệ %s) — Máu x10 · Đồ rớt x5" % [
+			_current_info_label.text = "👑 ĐẠI BOSS: %s (Lv %d · Hệ %s) — Máu x10 · Không rớt đồ" % [
 				str(b_data.get("name", "Đại Boss")),
 				int(curr_info.get("level", 1)),
 				s_name

@@ -19,6 +19,8 @@ enum Tab { MARKET, AUCTION, MINE, TRADE }
 
 var _hub: SocialHub
 var _profile: PlayerProfile
+signal layout_changed   ## đổi trang khi đang gắn ở màn dọc
+
 var _tab: int = Tab.MARKET
 var _tab_buttons: Array[Button] = []
 var _pages: Array[Control] = []
@@ -82,6 +84,7 @@ func _init(hub: SocialHub = null) -> void:
 	if SaveManager != null and SaveManager.has_signal("profile_changed"):
 		SaveManager.profile_changed.connect(_on_save_profile_changed)
 	_hub.notice.connect(_on_notice)
+	minimum_size_changed.connect(_clamp_docked, CONNECT_DEFERRED)
 	_show_tab(Tab.MARKET)
 
 func on_presented() -> void:
@@ -115,10 +118,12 @@ func _show_tab(t: int) -> void:
 		_pages[i].visible = i == t
 		GameUi.set_active(_tab_buttons[i], i == t)
 	_msg.visible = false
-	if is_docked:
-		var target_w: float = 1000.0 if is_full_width else (docked_width if docked_width > 0.0 else 500.0)
-		size = Vector2(target_w, 585.0)
-		custom_minimum_size = Vector2(target_w, 585.0)
+	if is_docked and GameSettings.portrait():
+		## Màn dọc: Hub tính lại cỡ / thu phóng theo trang mới (mỗi trang cần bề ngang khác nhau)
+		layout_changed.emit()
+	elif is_docked:
+		_clamp_docked()
+		_clamp_docked.call_deferred()   ## nhãn tự xuống dòng đo lần đầu rất cao -> co lại sau khi đã có bề ngang
 	_refresh_money()
 	match t:
 		Tab.MARKET:
@@ -130,6 +135,14 @@ func _show_tab(t: int) -> void:
 			_refresh_bag()
 		Tab.TRADE:
 			_refresh_nearby()
+
+## Gắn trong Hub màn ngang: giữ đúng khung 585 cao (Control không tự co lại khi cỡ tối thiểu giảm).
+func _clamp_docked() -> void:
+	if not is_docked or GameSettings.portrait():
+		return
+	var target_w: float = 1000.0 if is_full_width else (docked_width if docked_width > 0.0 else 500.0)
+	custom_minimum_size = Vector2(target_w, 585.0)
+	size = Vector2(target_w, 585.0)
 
 func _refresh_money() -> void:
 	pass
@@ -503,7 +516,7 @@ func _build_mine() -> Control:
 		_bag_tabs.append(b)
 	var bag_scroll := ScrollContainer.new()
 	bag_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	bag_scroll.custom_minimum_size = Vector2(PlayerProfile.ROOM_WIDTH * 37 + 10, 320)
+	bag_scroll.custom_minimum_size = Vector2(PlayerProfile.ROOM_WIDTH * 37 + 10, 250)   ## vừa khung 585 ở Hub
 	bag_scroll.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	bag_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_bag_view = ItemRoomView.new()
@@ -723,7 +736,7 @@ func _build_trade() -> Control:
 	near[0].size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size = Vector2(0, 260)
+	scroll.custom_minimum_size = Vector2(0, 240)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_near_box = VBoxContainer.new()
 	_near_box.add_theme_constant_override("separation", 6)
@@ -746,6 +759,7 @@ func _my_id_row() -> Control:
 	if my_id <= 0:
 		var none := SocialUi.label(tr("— chơi một mình chưa có ID (đăng nhập tài khoản để có)"), SocialUi.MUTED, 13)
 		none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		none.size_flags_horizontal = Control.SIZE_EXPAND_FILL   ## nhãn tự xuống dòng cần bề ngang, không thì vỡ từng chữ
 		none.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(none)
 		return row
@@ -791,47 +805,51 @@ func _refresh_nearby() -> void:
 			_near_box.add_child(SocialUi.label(tr("Không có ai ở gần."), SocialUi.MUTED, 13))
 			return
 		for m in players:
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 8)
-			var l := SocialUi.label(m.name, Camp.get_color(m.camp), 14)
-			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			row.add_child(l)
 			var state := "%s %d · %s" % [tr("Cấp"), m.level, tr(m.sect_name)]
 			if m.trade_open:
 				state += " · %s" % tr("mở giao dịch")
-			row.add_child(SocialUi.label(state, SocialUi.SUBTITLE, 12))
-			var eq := SocialUi.small_button(tr("Xem trang bị"))
-			eq.pressed.connect(func() -> void: _view_equip(m))
-			row.add_child(eq)
-			var t := SocialUi.small_button(tr("Giao dịch"))
-			t.disabled = not m.trade_open
-			t.pressed.connect(func() -> void: _trade_near(m))
-			row.add_child(t)
-			_near_box.add_child(row)
+			_near_box.add_child(_near_row(m, state))
 		return
 	var players := SocialDirectory.players(_profile)
 	if players.is_empty():
 		_near_box.add_child(SocialUi.label(tr("Không có ai ở gần."), SocialUi.MUTED, 13))
 	for m in players:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		var l := SocialUi.label(m.name, Camp.get_color(m.camp), 14)
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(l)
 		var state := "%s %d · %s" % [tr("Cấp"), m.level, tr(m.sect_name)]
 		if not NetClient.is_in_world():
 			state = "ID %d · " % m.id + state
 		if m.trade_open:
 			state += " · %s" % tr("mở giao dịch")
-		row.add_child(SocialUi.label(state, SocialUi.SUBTITLE, 12))
-		var eq := SocialUi.small_button(tr("Xem trang bị"))
-		eq.pressed.connect(func() -> void: _view_equip(m))
-		row.add_child(eq)
-		var t := SocialUi.small_button(tr("Giao dịch"))
-		t.disabled = not m.trade_open
-		t.pressed.connect(func() -> void: _trade_near(m))
-		row.add_child(t)
-		_near_box.add_child(row)
+		_near_box.add_child(_near_row(m, state))
+
+## 1 dòng người chơi gần: tên · trạng thái · Xem trang bị · Giao dịch. Màn dọc: tên trên, trạng thái dưới (1 hàng ngang quá
+## rộng làm cả cửa sổ bị thu nhỏ).
+func _near_row(m: MockPlayer, state: String) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var l := SocialUi.label(m.name, Camp.get_color(m.camp), 14)
+	var st := SocialUi.label(state, SocialUi.SUBTITLE, 12)
+	if GameSettings.portrait():
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 0)
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		st.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(l)
+		col.add_child(st)
+		row.add_child(col)
+	else:
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(l)
+		row.add_child(st)
+	var eq := SocialUi.small_button(tr("Xem trang bị"))
+	eq.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	eq.pressed.connect(func() -> void: _view_equip(m))
+	row.add_child(eq)
+	var t := SocialUi.small_button(tr("Giao dịch"))
+	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	t.disabled = not m.trade_open
+	t.pressed.connect(func() -> void: _trade_near(m))
+	row.add_child(t)
+	return row
 
 func _view_equip(m: MockPlayer) -> void:
 	var err := []

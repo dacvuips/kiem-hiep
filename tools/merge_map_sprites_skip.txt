@@ -1,0 +1,34 @@
+# Mã ảnh map KHÔNG ráp (tools/merge_map_sprites.py) - 1 mã crc32 / dòng, sau # là ghi chú.
+# Thêm vào khi thấy ảnh ráp ra là tường / cây / đá... rồi chạy lại tool.
+
+# --- Tường / thành / rào (đặt nguyên bộ nên lọt bộ lọc lặp mảnh) ---
+0d85135e  # vách tường đá
+1913c5f8  # tường thành
+5a8fc269  # khối tường thành
+71600dc6  # tường hoa văn
+7b6422f6  # lan can
+7f3220bc  # tường hoa văn
+80f041c3  # tường thành
+9097a3b6  # đầu tường đá
+9e092f04  # góc tường thành
+b01d88ab  # hàng rào
+b23c93d7  # đầu tường đá
+d475e80f  # hàng rào cọc
+e90fa265  # mảnh tường gỗ
+# --- Vách núi dạng dải (ghép như tường) ---
+031219be
+44b2636e
+4a25698e
+7745403e
+8c52ec1e
+8cd6a47a
+c6e2f4bf
+f805b59e
+# --- Cây / cỏ / hoa / nước ---
+ca92e621  # cỏ
+e2a85452  # cây tuyết
+f4d62643  # hoa
+ff82aebb  # thác nước
+884d6277  # đồ lẻ rời nhau
+53a24586  # lan can / rào cọc
+df10f2ca  # đá rời rải rác

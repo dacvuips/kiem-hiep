@@ -121,6 +121,10 @@ offset_bottom = 720.0
 mouse_filter = 2
 script = ExtResource("sf")
 design_size = Vector2(1280, 720)
+portrait_focus = Rect2(540, 40, 600, 650)
+portrait_pins = {
+"BackModeButton": "tl"
+}
 
 [node name="FormShadow" type="TextureRect" parent="Stage"]
 layout_mode = 0

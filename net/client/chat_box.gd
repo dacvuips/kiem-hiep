@@ -165,6 +165,7 @@ func dock_input_strip(strip: Control) -> void:
 	_strip_box.name = "ChatStripBox"
 	_strip_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_strip_box.size = strip.size * s
+	_strip_box.set_meta("native", strip.size)
 	strip.position = Vector2.ZERO
 	strip.scale = Vector2(s, s)
 	_strip_box.add_child(strip)
@@ -201,6 +202,52 @@ func _place_strip(bottom_y: float) -> void:
 	_strip_box.offset_right = offset_left + sz.x
 	_strip_box.offset_top = bottom_y - sz.y
 	_strip_box.offset_bottom = bottom_y
+
+## Kích thước gốc của dải ô nhập (trước khi thu / phóng).
+func _strip_native() -> Vector2:
+	if _strip_box == null or not is_instance_valid(_strip_box):
+		return Vector2.ZERO
+	return _strip_box.get_meta("native", _strip_box.size)
+
+## Thu / phóng dải ô nhập theo hệ số k (đổi ngang <-> dọc thì bề ngang dải đổi theo).
+func _fit_strip(k: float) -> void:
+	if _strip_box == null or not is_instance_valid(_strip_box) or _strip_box.get_child_count() == 0:
+		return
+	_strip_box.size = _strip_native() * k
+	(_strip_box.get_child(0) as Control).scale = Vector2(k, k)
+
+## Màn dọc (theo ảnh mẫu): dải ô nhập trải gần hết bề ngang, sát đáy; khung tin nằm giữa màn, ngay trên hàng skill
+## (SkillBarUI.PORTRAIT_TOP_Y), bề ngang khoảng nửa màn.
+const PORTRAIT_STRIP_MAX_W := 640.0
+const PORTRAIT_STRIP_MAX_H := 52.0
+
+func _apply_portrait_layout(w: float, sc: float, ox: float, oy: float) -> void:
+	var vw := get_viewport_rect().size.x
+	var native := _strip_native()
+	if native.x > 0.0:
+		var k := minf((vw - 16.0) / native.x, PORTRAIT_STRIP_MAX_W / native.x)
+		k = minf(k, PORTRAIT_STRIP_MAX_H / maxf(native.y, 1.0))
+		_fit_strip(k)
+		var sz := _strip_box.size
+		_strip_box.anchor_left = 0.5
+		_strip_box.anchor_right = 0.5
+		_strip_box.anchor_top = 1.0
+		_strip_box.anchor_bottom = 1.0
+		_strip_box.offset_left = -sz.x * 0.5
+		_strip_box.offset_right = sz.x * 0.5
+		_strip_box.offset_bottom = -8.0
+		_strip_box.offset_top = -8.0 - sz.y
+	## Khung tin nằm GIỮA màn (user chốt 2026-12-08), ngay trên hàng skill — nút đánh chính cũng ở giữa nên khung đặt trên nó.
+	var bw := minf(w, vw * 0.5 + 40.0)
+	custom_minimum_size = Vector2(bw, 0)
+	size.x = bw
+	anchor_left = 0.5
+	anchor_right = 0.5
+	grow_horizontal = Control.GROW_DIRECTION_BOTH
+	offset_left = -bw * 0.5 + ox
+	offset_right = offset_left + bw
+	offset_top = SkillBarUI.PORTRAIT_TOP_Y - 12.0 + oy
+	offset_bottom = offset_top
 
 ## Kênh gửi đang chọn (ChatServer.NEAR ...).
 func send_channel() -> int:
@@ -257,6 +304,11 @@ func _apply_hud_layout_now() -> void:
 	scale = Vector2.ONE * sc
 
 	var icons_x := _icons_left_x()
+
+	if GameSettings.portrait() and not WebHudBar.enabled():
+		_apply_portrait_layout(w, sc, ox, oy)
+		return
+	_fit_strip(minf(1.0, w * sc / maxf(_strip_native().x, 1.0)))
 
 	if WebHudBar.enabled():
 		## Bản web: khung tin nằm ngay trên thanh dưới, mép trái màn hình.
@@ -531,7 +583,9 @@ func _process(delta: float) -> void:
 		if _strip_box.visible != is_visible_in_tree():
 			_strip_box.visible = is_visible_in_tree()   ## dải ô nhập ẩn / hiện theo khung chat
 		var lx := get_global_rect().position.x   ## bám đúng mép trái thật của khung (neo giữa có thể nới 1 px)
-		if absf(_strip_box.global_position.x - lx) > 0.5:
+		## Màn dọc: dải có chỗ riêng (giữa màn, sát đáy — _apply_portrait_layout), không bám theo khung tin.
+		var own_place := GameSettings.portrait() and not WebHudBar.enabled()
+		if not own_place and absf(_strip_box.global_position.x - lx) > 0.5:
 			_strip_box.global_position.x = lx
 	if _afk_label == null or not is_instance_valid(_afk_label):
 		return

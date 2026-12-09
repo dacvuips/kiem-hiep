@@ -150,10 +150,13 @@ static func open_campfire(parent: Node, campfire_info: Dictionary = {}) -> void:
 	bhbox.add_theme_constant_override("separation", 14)
 	banner.add_child(bhbox)
 
-	var fire_ico := Label.new()
-	fire_ico.text = "🔥"
-	fire_ico.add_theme_font_size_override("font_size", 38)
-	fire_ico.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var fire_ico := TextureRect.new()
+	var fire_tex: Texture2D = load("res://world/maps/shared_sprites/d544e1dd_4.png") as Texture2D
+	if fire_tex != null:
+		fire_ico.texture = fire_tex
+	fire_ico.custom_minimum_size = Vector2(56, 56)
+	fire_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fire_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	bhbox.add_child(fire_ico)
 
 	var bvbox := VBoxContainer.new()

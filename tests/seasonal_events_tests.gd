@@ -95,13 +95,13 @@ func test_plan_and_craft() -> void:
 	var pl := SeasonalEvents.plan(p, noel, "c18", placed)
 	check("Hộp quà GS: 5 áo + 3 quần -> ép 2 lần", pl["ok"] and pl["total"] == 2)
 	check("Hộp quà GS: dư 1 áo + 1 quần", pl["left"].get("6_1_3074", 0) == 1 and pl["left"].get("6_1_3075", 0) == 1)
-	check("Hộp quà GS: tốn 100.000 lượng", pl["money"] == 100000)
+	check("Hộp quà GS: tốn 10.000 lượng", pl["money"] == 10000)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var r := SeasonalEvents.craft(p, "giang_sinh", "c18", placed, -1, rng, _at(2026, 12, 10))
 	check("ép thành công trong đợt", r["ok"])
 	check("đã trừ 4 áo, 2 quần (dư trả lại hành trang)", _count(p, "6_1_3074") == 1 and _count(p, "6_1_3075") == 1)
-	check("đã trừ tiền", p.gold == 900000)
+	check("đã trừ tiền", p.gold == 990000)
 	check("tỷ lệ 70%: thành công + thất bại = 2", int(r["success"]) + int(r["fail"]) == 2)
 	check("thành phẩm vào hành trang", _count(p, "6_1_3080") == int(r["success"]))
 	check("đồ sự kiện hết hạn cuối đợt", p.inventory.filter(func(x): return x.misc_id == "6_1_3080").all(
@@ -155,7 +155,7 @@ func test_auto_optimal() -> void:
 func test_buy_and_out_of_period() -> void:
 	var p := _profile()
 	var r := SeasonalEvents.craft(p, "giang_sinh", "c37", {}, 3, null, _at(2026, 12, 20))
-	check("Mua 3 Gà Quay (10.000 lượng/con)", r["ok"] and _count(p, "6_1_30167") == 3 and p.gold == 970000)
+	check("Mua 3 Gà Quay (1.000 lượng/con)", r["ok"] and _count(p, "6_1_30167") == 3 and p.gold == 997000)
 	var r2 := SeasonalEvents.craft(p, "giang_sinh", "c37", {}, 1, null, _at(2026, 11, 26))
 	check("ngoài đợt -> không ép được", not r2["ok"])
 	var r3 := SeasonalEvents.craft(p, "giang_sinh", "c37", {}, -1, null, _at(2026, 12, 20))
@@ -172,15 +172,37 @@ func test_open_items() -> void:
 	check("nhận kinh nghiệm", p.get("exp") != exp_before or p.level != lv_before)
 	var low := _profile(10)
 	var b2 := _give(low, "6_1_3080", 1)
-	check("cấp 10 không mở được (gốc cần 150)", not SeasonalEvents.open_item(low, b2.uid, null, _at(2026, 12, 10))["ok"])
-	## Ông Già Noel (đại): mốc 50 lần +20.000.000 kinh nghiệm
+	check("cấp 10 vẫn mở được (đã bỏ giới hạn cấp)", SeasonalEvents.open_item(low, b2.uid, null, _at(2026, 12, 10))["ok"])
+	## Giới hạn riêng từng vật phẩm kết quả: tối đa "limit" lần / tài khoản / đợt
 	var p3 := _profile(150)
 	var big := _give(p3, "6_1_3079", 1)
 	var key := "giang_sinh:2026:use:6_1_3079"
-	p3.event_counters[key] = 49
+	var lim_big := SeasonalEvents.use_limit_of("6_1_3079")
+	check("mỗi vật phẩm có giới hạn riêng (Noel đại 50, Noel hồng 30)", lim_big == 50 and SeasonalEvents.use_limit_of("6_1_30168") == 30)
+	p3.event_counters[key] = lim_big - 1
 	var r3 := SeasonalEvents.open_item(p3, big.uid, null, _at(2026, 12, 10))
-	check("Ông Già Noel đại lần 50 có thưởng mốc", r3["ok"] and str(r3["message"]).contains("Mốc dùng 50"))
-	check("bộ đếm tăng lên 50", int(p3.event_counters[key]) == 50)
+	check("Ông Già Noel đại lần cuối trong giới hạn vẫn mở được", r3["ok"])
+	check("bộ đếm chạm giới hạn riêng", int(p3.event_counters[key]) == lim_big)
+	## GM chỉnh giới hạn riêng từng vật phẩm
+	check("GM đặt giới hạn Noel đại = 5", SeasonalEvents.set_use_limit("6_1_3079", 5, false) == "" and SeasonalEvents.use_limit_of("6_1_3079") == 5)
+	check("GM đặt giới hạn không ảnh hưởng món khác", SeasonalEvents.use_limit_of("6_1_30168") == 30)
+	check("giới hạn ngoài khoảng bị từ chối", SeasonalEvents.set_use_limit("6_1_3079", -1, false) != "" and SeasonalEvents.set_use_limit("6_1_3079", 999999, false) != "")
+	check("vật phẩm không thuộc sự kiện bị từ chối", SeasonalEvents.set_use_limit("6_1_147", 5, false) != "")
+	var big3 := _give(p3, "6_1_3079", 1)
+	check("đã dùng 50 > giới hạn GM 5 -> chặn", not SeasonalEvents.open_item(p3, big3.uid, null, _at(2026, 12, 10))["ok"])
+	SeasonalEvents.clear_use_limit("6_1_3079", false)
+	check("về mặc định = 50", SeasonalEvents.use_limit_of("6_1_3079") == 50)
+	## Online: server tài khoản gửi giới hạn (kèm trong gói lịch sự kiện), thay hẳn bản trên máy, ngoài khoảng / lạ bị bỏ
+	SeasonalEvents.apply_remote_overrides({SeasonalEvents.USE_LIMITS_KEY: {"6_1_3079": 7, "6_1_147": 3, "6_1_3080": 9999999}})
+	check("nhận giới hạn từ server: Noel đại = 7", SeasonalEvents.use_limit_of("6_1_3079") == 7)
+	check("giới hạn cho món lạ bị bỏ, quá lớn bị cắt", SeasonalEvents.use_limit_override("6_1_147") == -1 and SeasonalEvents.use_limit_override("6_1_3080") == SeasonalEvents.LIMIT_MAX)
+	SeasonalEvents.apply_remote_overrides({})
+	check("gói lịch không kèm giới hạn thì không đụng", SeasonalEvents.use_limit_of("6_1_3079") == 7)
+	SeasonalEvents.apply_remote_use_limits({})
+	check("server xoá hết -> về mặc định", SeasonalEvents.use_limit_of("6_1_3079") == 50)
+	SeasonalEvents.use_local_overrides()
+	var big2 := _give(p3, "6_1_3079", 1)
+	check("quá giới hạn riêng -> không mở được", not SeasonalEvents.open_item(p3, big2.uid, null, _at(2026, 12, 10))["ok"])
 	## Giỏ hoa 8/3: quay ngẫu nhiên 1 món -> vật phẩm thật vào hành trang
 	var p4 := _profile(150)
 	var basket := _give(p4, "6_1_3127", 1)
@@ -245,6 +267,7 @@ func test_tet_2008() -> void:
 	var tet := SeasonalEvents.get_event("tet_nguyen_dan")
 	check("Tết 2027 đang diễn ra mùng 1", SeasonalEvents.is_active(tet, at))
 	var p := _profile()
+	p.xu = 1000
 	var placed := {}
 	for pair in [["6_1_1653", 9], ["6_1_1654", 6], ["6_1_1655", 4], ["6_1_1656", 2], ["6_1_1660", 1]]:
 		var it := _give(p, pair[0], pair[1])
@@ -254,15 +277,15 @@ func test_tet_2008() -> void:
 	check("tự động: 2 bánh, dùng Bí quyết làm thượng hạng + 1 thường", pl["ok"] and pl["total"] == 2 and ids.has("tt08_1") and ids.has("tt08_3"))
 	check("dư 1 Lá bánh", int(pl["left"].get("6_1_1653", 0)) == 1)
 	var r := SeasonalEvents.craft(p, "tet_nguyen_dan", SeasonalEvents.AUTO, placed, -1, null, at)
-	check("gói xong: 1 thượng hạng + 1 thường, tốn 20.000", r["ok"] and _count(p, "6_1_1662") == 1 and _count(p, "6_1_1664") == 1 and p.gold == 980000)
-	## ăn bánh thượng hạng: 2 triệu kinh nghiệm + 1 món ngẫu nhiên; cấp < 50 không ăn được
+	check("gói xong: 1 thượng hạng + 1 thường, tốn 13.000 lượng + 3 Xu", r["ok"] and _count(p, "6_1_1662") == 1 and _count(p, "6_1_1664") == 1 and p.gold == 987000 and p.xu == 997)
+	## ăn bánh thượng hạng: 2 triệu kinh nghiệm + 1 món ngẫu nhiên; không còn giới hạn cấp
 	var cake: ItemInstance = p.inventory.filter(func(x): return x.misc_id == "6_1_1662")[0]
 	var before := p.inventory.size()
 	var r2 := SeasonalEvents.open_item(p, cake.uid, null, at)
 	check("ăn Bánh chưng thượng hạng: có kinh nghiệm + quà", r2["ok"] and int(r2["gains"].get("exp", 0)) == 2000000 and p.inventory.size() >= before)
 	var low := _profile(40)
 	var c2 := _give(low, "6_1_1664", 1)
-	check("cấp 40 không ăn được (gốc cần 50)", not SeasonalEvents.open_item(low, c2.uid, null, at)["ok"])
+	check("cấp 40 vẫn ăn được (đã bỏ giới hạn cấp)", SeasonalEvents.open_item(low, c2.uid, null, at)["ok"])
 	## Túi mừng xuân mở ra 1 nguyên liệu
 	var bag := _give(p, "6_1_1652", 1)
 	var r3 := SeasonalEvents.open_item(p, bag.uid, null, at)
@@ -278,7 +301,7 @@ func test_tet_2008() -> void:
 		lp[it.uid] = 3
 	q.event_counters["tet_nguyen_dan:2027:craft:tt08_lien"] = 19
 	var pl2 := SeasonalEvents.plan(q, tet, "tt08_lien", lp, -1, at)
-	check("treo liễn: còn 1 lần dù đủ 3 bộ", pl2["ok"] and pl2["total"] == 1 and pl2["money"] == 9999)
+	check("treo liễn: còn 1 lần dù đủ 3 bộ", pl2["ok"] and pl2["total"] == 1 and pl2["money"] == 3000)
 	q.event_counters["tet_nguyen_dan:2027:craft:tt08_lien"] = 20
 	check("treo liễn đủ 20 lần -> chặn", not SeasonalEvents.plan(q, tet, "tt08_lien", lp, -1, at)["ok"])
 	var r4 := SeasonalEvents.plan(q, tet, SeasonalEvents.AUTO, lp, -1, at)
@@ -326,7 +349,8 @@ func test_doan_ngo() -> void:
 	var kn := _give(w, "6_1_68", 2)
 	var r3 := SeasonalEvents.open_item(w, kn.uid, null, at)
 	check("ăn Khuất Nguyên: 200 triệu kinh nghiệm", r3["ok"] and int(r3["gains"].get("exp", 0)) == 200000000)
-	check("Khuất Nguyên chỉ ăn được 1 lần", not SeasonalEvents.open_item(w, kn.uid, null, at)["ok"])
+	w.event_counters["doan_ngo:%d:use:6_1_68" % int(SeasonalEvents.last_period(SeasonalEvents.get_event("doan_ngo"), at)["year"])] = 1
+	check("Khuất Nguyên chạm giới hạn riêng (1) thì không ăn được", not SeasonalEvents.open_item(w, kn.uid, null, at)["ok"])
 
 ## Lịch GM: đặt đợt mới (thử theo giờ thật), áp cho đang diễn ra / sắp tới / ép, "Mặc định" về lịch gốc; bản online thay hẳn.
 func test_gm_override() -> void:

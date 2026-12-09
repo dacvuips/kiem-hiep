@@ -384,6 +384,12 @@ func _build() -> void:
 	globe.position = Vector2(-WorldGlobe.SIZE - 3.0, 46.0)   ## dưới nút bánh răng Cài đặt
 
 	add_child(globe)
+	## Nút mục tiêu người chơi [Chân dung][Tên]: phía trên, bên trái mini map (bên trái nút bánh răng Cài đặt).
+	var target_btn := TargetPlayerButton.new()
+	target_btn.name = "TargetPlayerButton"
+	add_child(target_btn)
+	target_btn.setup(_player)
+	target_btn.position = Vector2(-6.0 - SideMenu.SLOT - TargetPlayerButton.GAP - target_btn.size.x, 0.0)
 
 	## Dải tên map (NameShadow trong ini gốc: nền nâu sẫm trong suốt) + tên màu xanh lá.
 

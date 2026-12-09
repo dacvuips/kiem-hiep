@@ -1,9 +1,9 @@
 extends RefCounted
 class_name FarmTimeSystem
 ## Hệ thống tính thời gian & Thời Tiết Sơn Trang:
-## - Chu kỳ ngày / đêm theo giờ thực của máy (hoặc server).
-## - Chu kỳ 4 mùa theo tháng thực trong năm.
-## - Hệ thống Thời Tiết động (Nắng, Mưa, Bão, Sương mù, Tuyết rơi, Gió mát) tác động trực tiếp tới nông nghiệp, chăn nuôi và câu cá.
+## - Ngày / đêm + thời tiết: theo thời tiết THẾ GIỚI (WorldClock), không còn bộ riêng.
+## - Chu kỳ 4 mùa trồng trọt theo tháng thực trong năm.
+## - Thời tiết tác động trực tiếp tới nông nghiệp, chăn nuôi và câu cá (bảng luật get_weather_info).
 
 enum Season {
 	SPRING = 0, # Xuân (Tháng 3, 4, 5)
@@ -35,12 +35,11 @@ const SEASON_NAMES := {
 	Season.WINTER: "Mùa Đông (Giá Lạnh)"
 }
 
-## Trạng thái thời tiết hiện tại trong phiên chơi
-static var current_weather: Weather = Weather.SUNNY
-static var _weather_initialized: bool = false
-static var _last_weather_roll_time: int = 0
-
-## Giai đoạn ngày / đêm tùy chỉnh (-1: tự động theo giờ thực tế)
+## THỜI TIẾT + NGÀY ĐÊM: Sơn Trang KHÔNG còn bộ riêng - đọc thời tiết thế giới (WorldClock, cùng mọi map / mọi người
+## chơi: mưa sấm chớp + vũng nước, tuyết đọng, lá thu rụng, sương mù... do WorldAmbience vẽ). Enum Weather ở đây chỉ còn là
+## nhóm LUẬT NÔNG TRẠI (tưới tự động, cá cắn câu, đống lửa x2...) quy đổi từ thời tiết thế giới, và cho PUBG.
+## test_weather / custom_day_phase: CHỈ để test ép trạng thái (-1 = theo thế giới). Người chơi không đổi được.
+static var test_weather: int = -1
 static var custom_day_phase: int = -1
 
 ## Trả về mùa hiện tại dựa theo tháng thực
@@ -66,22 +65,17 @@ static func get_season_name(season: int = -1) -> String:
 static func get_current_day_phase() -> DayPhase:
 	if custom_day_phase >= 0:
 		return custom_day_phase as DayPhase
-	var dt := Time.get_datetime_dict_from_system()
-	var hour := int(dt.get("hour", 12))
-	if hour >= 6 and hour < 18:
-		return DayPhase.DAY
-	elif hour >= 18 and hour < 20:
-		return DayPhase.SUNSET
-	elif hour >= 5 and hour < 6:
-		return DayPhase.DAWN
-	else:
-		return DayPhase.NIGHT
+	match WorldClock.phase():
+		WorldClock.Phase.DAWN: return DayPhase.DAWN
+		WorldClock.Phase.AFTERNOON: return DayPhase.SUNSET
+		WorldClock.Phase.NIGHT: return DayPhase.NIGHT
+	return DayPhase.DAY
 
-## Thiết lập giai đoạn ngày / đêm thủ công (DAY, SUNSET, NIGHT, DAWN)
+## CHỈ cho test: ép giai đoạn ngày / đêm (DAY, SUNSET, NIGHT, DAWN)
 static func set_day_phase(phase: int) -> void:
 	custom_day_phase = phase
 
-## Đặt lại chu kỳ ngày / đêm theo giờ thực tế hệ thống
+## Đặt lại: theo ngày đêm thế giới (WorldClock)
 static func reset_day_phase_to_realtime() -> void:
 	custom_day_phase = -1
 
@@ -133,53 +127,33 @@ static func is_night() -> bool:
 
 ## ======================= HỆ THỐNG THỜI TIẾT =======================
 
-## Khởi tạo hoặc lấy thời tiết hiện tại (tự động luân chuyển hợp lý theo mùa sau mỗi 10 phút)
+## Thời tiết thế giới -> nhóm luật nông trại.
+static func from_world_weather(w: int) -> Weather:
+	match w:
+		WorldClock.Weather.MUA_NHO: return Weather.RAINY
+		WorldClock.Weather.MUA_SAM: return Weather.STORM
+		WorldClock.Weather.SUONG_MU: return Weather.FOGGY
+		WorldClock.Weather.DONG: return Weather.SNOWY
+		WorldClock.Weather.THU: return Weather.WINDY
+	return Weather.SUNNY   ## Xuân / Hạ / Trời quang
+
 static func get_current_weather() -> Weather:
-	var now := int(Time.get_unix_time_from_system())
-	if not _weather_initialized:
-		_weather_initialized = true
-		_last_weather_roll_time = now
-		current_weather = roll_weather_for_season(get_current_season())
-	elif now - _last_weather_roll_time > 600: # 10 phút đổi 1 lần
-		_last_weather_roll_time = now
-		current_weather = roll_weather_for_season(get_current_season())
-	return current_weather
+	if test_weather >= 0:
+		return test_weather as Weather
+	return from_world_weather(WorldClock.weather())
 
-## Thiết lập thời tiết thủ công (Dùng cho UI Điều khiển hoặc Sự Kiện Thời Tiết)
+## CHỈ cho test: ép nhóm thời tiết (bỏ ép: clear_test_weather).
 static func set_weather(w: Weather) -> void:
-	current_weather = w
-	_weather_initialized = true
-	_last_weather_roll_time = int(Time.get_unix_time_from_system())
+	test_weather = int(w)
 
-## Xúc xắc thời tiết ngẫu nhiên có trọng số phù hợp với từng mùa
-static func roll_weather_for_season(season: Season) -> Weather:
-	var roll := randf()
-	match season:
-		Season.SPRING:
-			# Xuân: Mưa xuân lất phất, nắng ấm, gió mát
-			if roll < 0.40: return Weather.SUNNY
-			elif roll < 0.70: return Weather.RAINY
-			elif roll < 0.85: return Weather.WINDY
-			else: return Weather.FOGGY
-		Season.SUMMER:
-			# Hạ: Nắng gắt, mưa giông nhiệt đới
-			if roll < 0.50: return Weather.SUNNY
-			elif roll < 0.75: return Weather.STORM
-			elif roll < 0.90: return Weather.RAINY
-			else: return Weather.WINDY
-		Season.AUTUMN:
-			# Thu: Gió heo may, sương thu, nắng vàng
-			if roll < 0.35: return Weather.WINDY
-			elif roll < 0.65: return Weather.FOGGY
-			elif roll < 0.85: return Weather.SUNNY
-			else: return Weather.RAINY
-		Season.WINTER:
-			# Đông: Tuyết trắng buốt giá, sương giá lạnh
-			if roll < 0.50: return Weather.SNOWY
-			elif roll < 0.75: return Weather.FOGGY
-			elif roll < 0.90: return Weather.WINDY
-			else: return Weather.SUNNY
-	return Weather.SUNNY
+static func clear_test_weather() -> void:
+	test_weather = -1
+
+const WORLD_WEATHER_ICON := {
+	WorldClock.Weather.XUAN: "🌸", WorldClock.Weather.HA: "☀️", WorldClock.Weather.THU: "🍁", WorldClock.Weather.DONG: "❄️",
+	WorldClock.Weather.SUONG_MU: "🌫️", WorldClock.Weather.MUA_NHO: "🌦️", WorldClock.Weather.MUA_SAM: "⛈️",
+	WorldClock.Weather.TROI_QUANG: "🌤️",
+}
 
 ## Lấy thông tin chi tiết đầy đủ của thời tiết
 static func get_weather_info(w: int = -1) -> Dictionary:
@@ -280,6 +254,11 @@ static func get_weather_info(w: int = -1) -> Dictionary:
 			campfire_bonus = 1.0
 			theme_color = Color(0.4, 0.95, 0.6)
 
+	if w < 0 and test_weather < 0:
+		## Tên hiển thị theo thời tiết thế giới (cùng tên thông báo trên các map khác), luật vẫn theo nhóm ở trên.
+		var ww := WorldClock.weather()
+		name_str = WorldClock.weather_name(ww)
+		icon_str = WORLD_WEATHER_ICON.get(ww, icon_str)
 	return {
 		"id": int(target_w),
 		"name": name_str,

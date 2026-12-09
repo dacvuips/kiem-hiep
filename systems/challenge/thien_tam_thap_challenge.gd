@@ -4,7 +4,9 @@ class_name ThienTamThapChallenge
 ## HỆ THỐNG ĐIỀU KHIỂN "HIỆP PHONG LUẬN KIẾM"
 ## Vượt ải liên hoàn từng đợt quái từ heo, nai, nhím, heo rừng... cho đến hết danh sách (hơn 740 ải).
 ## Quái thường: Máu x2, Dame giữ nguyên, Rớt đồ x3, EXP x2.
-## Mỗi 10 ải xuất hiện 1 Đại Boss: Máu x10 quái tiếp theo, Dame bằng quái tiếp theo, Rớt đồ x5.
+## Mỗi 10 ải xuất hiện 1 Đại Boss: Máu x10 quái tiếp theo, Dame bằng quái tiếp theo, KHÔNG rớt đồ (chỉ quái thường rớt).
+## Chết / thoát ở ải nào thì lượt sau bắt đầu lại đúng ải đó (không quay về ải 1; vượt hết thì mới về ải 1).
+## Trong ải KHÔNG hồi máu người chơi (thuốc, hồi phục tự động, Mộng Điệp hộ thể, hút máu, chiêu hồi máu...).
 ## Tối đa 3 lượt đi mỗi ngày. Cấp tham gia: 30 trở lên.
 ## Timeline lượt quái và thông tin ải hiện tại.
 
@@ -25,7 +27,8 @@ const ThienTamThapTrackerHudScript = preload("res://ui/battle/thien_tam_thap_tra
 var waves_data: Array = []
 var current_wave: int = 1
 var total_waves: int = 744
-var stages_cleared: int = 0
+var stages_cleared: int = 0     ## số ải đã vượt (tính từ ải 1, gồm cả phần đã vượt ở lượt trước khi bắt đầu giữa chừng)
+var start_wave: int = 1         ## ải bắt đầu của lượt này
 var wave_timer: float = WAVE_TIMEOUT
 var is_active: bool = false
 var is_game_over: bool = false
@@ -89,6 +92,17 @@ static func add_run(profile: PlayerProfile) -> void:
 static func best_stage(profile: PlayerProfile) -> int:
 	var r: Dictionary = records().get(_key(profile), {})
 	return int(r.get("best_stage", 0))
+
+## Ải sẽ bắt đầu ở lượt sau (mặc định 1): chết / thoát ở ải nào thì tiếp tục ở ải đó.
+static func resume_wave(profile: PlayerProfile) -> int:
+	var r: Dictionary = records().get(_key(profile), {})
+	return maxi(1, int(r.get("resume_wave", 1)))
+
+static func set_resume_wave(profile: PlayerProfile, wave: int) -> void:
+	var rec := records()
+	var p: Dictionary = rec.get_or_add(_key(profile), {})
+	p["resume_wave"] = maxi(1, wave)
+	save_records(rec)
 
 static func update_best_stage(profile: PlayerProfile, stage: int) -> void:
 	var rec := records()
@@ -221,6 +235,15 @@ func _setup_arena() -> void:
 		if _player.has_signal("died"):
 			_player.died.connect(_on_player_died)
 
+	## Không hồi máu người chơi trong ải (thuốc, hồi tự động, Mộng Điệp...): cờ no_heal của Player chặn mọi đường hồi máu.
+	if _player != null and "no_heal" in _player:
+		_player.no_heal = true
+
+	## Bắt đầu đúng ải đã chết / thoát ở lượt trước
+	start_wave = clampi(resume_wave(profile), 1, maxi(total_waves, 1))
+	current_wave = start_wave
+	stages_cleared = start_wave - 1
+
 	# Dựng Tracker HUD
 	var best_rec := best_stage(profile)
 	_hud = ThienTamThapTrackerHudScript.new()
@@ -231,7 +254,9 @@ func _setup_arena() -> void:
 	add_child(_hud)
 
 	is_active = true
-	_start_wave(1)
+	if start_wave > 1:
+		ChatBox.push_system("[color=#00ffff][Hiệp Phong Luận Kiếm][/color] Tiếp tục từ [b]Ải %d[/b] (ải lần trước đại hiệp dừng lại)." % start_wave)
+	_start_wave(start_wave)
 
 func _open_leaderboard() -> void:
 	var lb_script: GDScript = load("res://ui/ranking/thien_tam_thap_leaderboard_window.gd")
@@ -380,8 +405,8 @@ func _spawn_boss(boss_id: int, lvl: int, element: int, spawn_pos: Vector2, boss_
 	b.health = boss_hp
 	b.damage_range_override = boss_dmg_range
 
-	# Đồ rớt nhiều gấp 5 lần bình thường
-	b.drop_multiplier = 5
+	# Đại Boss không rớt đồ (chỉ quái thường rớt)
+	b.disable_drops = true
 	b.exp_multiplier = 2.0
 
 	b.died.connect(_on_monster_died)
@@ -426,28 +451,35 @@ func _on_exit_requested() -> void:
 
 func _exit_tree() -> void:
 	Engine.time_scale = 1.0
+	if is_instance_valid(_player) and "no_heal" in _player:
+		_player.no_heal = false
 
 func _finish_game(success: bool) -> void:
 	Engine.time_scale = 1.0
 	is_game_over = true
 	is_active = false
 
-	# Thưởng EXP & Vàng theo số ải đã vượt
-	var exp_gained := stages_cleared * 20000
-	var gold_gained := stages_cleared * 25000
+	## Thưởng chỉ tính phần ải vượt thêm trong lượt này (không tính lại phần đã vượt ở lượt trước)
+	var run_cleared := maxi(stages_cleared - (start_wave - 1), 0)
+	var exp_gained := run_cleared * 20000
+	var gold_gained := run_cleared * 25000
 
 	var profile: PlayerProfile = _get_profile()
 	if profile != null:
+		## Lượt sau tiếp tục ở ải đang đánh (đã vượt xong ải đang nghỉ thì sang ải kế); vượt hết mọi ải mới về ải 1
+		var next_wave := current_wave + (1 if is_resting else 0)
+		set_resume_wave(profile, 1 if (success and current_wave >= total_waves) or next_wave > total_waves else next_wave)
 		if profile.has_method("gain_exp"):
 			profile.gain_exp(exp_gained)
 		profile.gold += gold_gained
 
 		# Quà tặng theo mốc ải vượt qua
-		if stages_cleared >= 50:
+		var prev_cleared := start_wave - 1   ## mỗi mốc chỉ thưởng 1 lần, ở lượt vượt qua mốc
+		if prev_cleared < 50 and stages_cleared >= 50:
 			_award_misc_item(profile, "6_1_400", 1)  # Sát thủ giản
-		if stages_cleared >= 100:
+		if prev_cleared < 100 and stages_cleared >= 100:
 			_award_misc_item(profile, "4_489_1", 1)  # Lệnh bài Phong Lăng Độ
-		if stages_cleared >= 200:
+		if prev_cleared < 200 and stages_cleared >= 200:
 			_award_misc_item(profile, "6_1_2416", 1) # Lâm An Huyết Chiến Lệnh
 
 		_save_profile(profile)

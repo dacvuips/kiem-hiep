@@ -121,6 +121,11 @@ static func recipe_row(r: Dictionary) -> HFlowContainer:
 		if not first:
 			f.add_child(_sym("+"))
 		f.add_child(_sym("%s lượng" % SeasonalEvents._fmt(money), GameUi.LABEL_GREEN, 14))
+	var xu := SeasonalEvents.xu_cost(r)
+	if xu > 0:
+		if not first or money > 0:
+			f.add_child(_sym("+"))
+		f.add_child(_sym("%s Xu" % SeasonalEvents._fmt(xu), GameUi.GOLD, 14))
 	f.add_child(_sym("→", GameUi.TITLE, 20))
 	var res: Variant = r.get("result", {})
 	var items := SeasonalEvents.result_items(res)
@@ -245,10 +250,7 @@ static func open_guide(host: Node, ev: Dictionary) -> SocialWindow:
 			col.custom_minimum_size.x = 1
 			var head := SeasonalEvents.item_name(str(mid))
 			var cond: Array = []
-			if int(u.get("min_level", 0)) > 0:
-				cond.append("cấp %d+" % int(u["min_level"]))
-			if int(u.get("limit", 0)) > 0:
-				cond.append("tối đa %d lần / đợt" % int(u["limit"]))
+			cond.append("tối đa %d lần / tài khoản / đợt" % SeasonalEvents.use_limit_of(str(mid)))
 			if not cond.is_empty():
 				head += "  (" + ", ".join(cond) + ")"
 			col.add_child(SocialUi.label(head, GameUi.TITLE, 14))

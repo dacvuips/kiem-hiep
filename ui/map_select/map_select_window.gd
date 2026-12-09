@@ -23,9 +23,10 @@ static func get_tabs() -> Array:
 	if GameModeManager.is_offline():
 		return ["Luyện", "Thủ Thành", "Tinh anh", "Ải"]
 	return ["Luyện", "Thủ Thành", "Tinh anh", "Ải", "Boss"]
-const WIN_W: float = 1200.0
+## Ngang: 1200 rộng, danh sách 1040x500. Dọc (SocialWindow.portrait_on lúc mở): khung 700, danh sách hẹp + cao hơn.
+var WIN_W: float = 1200.0
 const THUMB_SIZE := Vector2(168, 104)
-const LIST_SIZE := Vector2(1040, 500)
+var LIST_SIZE := Vector2(1040, 500)
 const LinhLungThapScript = preload("res://systems/challenge/linh_lung_thap_challenge.gd")
 const ThienTamThapScript = preload("res://systems/challenge/thien_tam_thap_challenge.gd")
 const TuQuaNhaiScript = preload("res://systems/challenge/tu_qua_nhai_challenge.gd")
@@ -97,6 +98,9 @@ static func open(host: Node, profile: PlayerProfile, on_play: Callable) -> MapSe
 	return presented
 
 func _init(profile: PlayerProfile = null, on_play: Callable = Callable(), host: Node = null) -> void:
+	if SocialWindow.portrait_on():
+		WIN_W = SocialWindow.PORTRAIT_W
+		LIST_SIZE = Vector2(WIN_W - 44.0 - _tier_w() - 10.0, 820.0)
 	super._init("Vượt Ải", "", WIN_W)
 	custom_minimum_size = Vector2(WIN_W, 660.0)
 	_profile = profile
@@ -127,6 +131,10 @@ func _init(profile: PlayerProfile = null, on_play: Callable = Callable(), host: 
 	body.add_child(_content)
 	_build_join_row()
 	_select_tab(0)
+
+## Bề ngang cột mốc 1x..12x: màn dọc hẹp lại nhường chỗ cho danh sách map.
+func _tier_w() -> float:
+	return 74.0 if SocialWindow.portrait_on() else 110.0
 
 func _setup_tabs() -> void:
 	if _tabs_container == null:
@@ -1096,7 +1104,7 @@ func _build_battle(parent: Control) -> Control:
 ## Khung ảnh mini map của 1 map (entry có "dir") — dùng chung cho thẻ map luyện công, Thách Thức Thời Gian, Tống Kim.
 static func _minimap_frame(entry: Dictionary) -> Control:
 	var thumb := TextureRect.new()
-	thumb.custom_minimum_size = THUMB_SIZE
+	thumb.custom_minimum_size = THUMB_SIZE * (0.68 if SocialWindow.portrait_on() else 1.0)
 	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	var tex := _crop_dark(MapCatalog.minimap_texture(entry))
@@ -1253,7 +1261,7 @@ func _enter_battle(side: String) -> void:
 func _build_normal() -> void:
 	var tier_scroll := ScrollContainer.new()
 	tier_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	tier_scroll.custom_minimum_size = Vector2(110, LIST_SIZE.y)
+	tier_scroll.custom_minimum_size = Vector2(_tier_w(), LIST_SIZE.y)
 	var tiers := VBoxContainer.new()
 	tiers.add_theme_constant_override("separation", 6)
 	tiers.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1353,7 +1361,7 @@ func _map_card(m: Dictionary) -> Control:
 	var has_level := is_admin or (prof != null and prof.level >= req_lvl)
 
 	var btn_txt := tr("Vào")
-	var play := SocialUi.stone_button(btn_txt if playable else tr("Chưa có"), Vector2(140, 40))
+	var play := SocialUi.stone_button(btn_txt if playable else tr("Chưa có"), Vector2(70.0 if SocialWindow.portrait_on() else 140.0, 40))
 	if not playable:
 		play.disabled = true
 		play.tooltip_text = tr("Bản đồ này chưa được xuất (tools/export_training_maps.py)")
@@ -1400,7 +1408,7 @@ func _build_thu_thanh() -> void:
 	# Cột mốc cấp độ 1x..12x
 	var tier_scroll := ScrollContainer.new()
 	tier_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	tier_scroll.custom_minimum_size = Vector2(110, LIST_SIZE.y - 70)
+	tier_scroll.custom_minimum_size = Vector2(_tier_w(), LIST_SIZE.y - 70)
 	var tiers := VBoxContainer.new()
 	tiers.add_theme_constant_override("separation", 6)
 	tiers.size_flags_horizontal = Control.SIZE_EXPAND_FILL

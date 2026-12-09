@@ -7,7 +7,7 @@ func _init() -> void:
 	var ok := _test_spawn()
 	if ok:
 		print("==================================================")
-		print(">>> KIỂM TRA THÀNH CÔNG: TỌA ĐỘ CHÍNH XÁC 209/196!")
+		print(">>> KIỂM TRA THÀNH CÔNG: TỌA ĐỘ CHÍNH XÁC 208/198!")
 		print("==================================================")
 		quit(0)
 	else:
@@ -27,8 +27,8 @@ func _test_spawn() -> bool:
 	print("   start = ", cat_entry.get("start"))
 
 	var ac: Array = cat_entry.get("arena_center", [])
-	if ac.size() < 2 or int(ac[0]) != 53632 or int(ac[1]) != 50304:
-		push_error("MapCatalog arena_center không đúng [53632, 50304]")
+	if ac.size() < 2 or int(ac[0]) != 53456 or int(ac[1]) != 50888:
+		push_error("MapCatalog arena_center không đúng [53456, 50888]")
 		return false
 
 	# 2. Kiểm tra map.json
@@ -39,8 +39,8 @@ func _test_spawn() -> bool:
 
 	var def_c: Vector2 = grid.default_center()
 	print("2. MapGrid default_center = ", def_c)
-	if int(def_c.x) != 53632 or int(def_c.y) != 50304:
-		push_error("default_center không khớp (53632, 50304)")
+	if int(def_c.x) != 53456 or int(def_c.y) != 50888:
+		push_error("default_center không khớp (53456, 50888)")
 		return false
 
 	# 3. Tính điểm spawn thông thoáng
@@ -50,8 +50,8 @@ func _test_spawn() -> bool:
 	print("3. Điểm spawn thực tế = ", spawn_pos)
 	print("   Tọa độ hiển thị trên MiniMap = %d/%d" % [coord_x, coord_y])
 
-	if coord_x != 209 or coord_y != 196:
-		push_error("Tọa độ spawn không đúng 209/196! Thực tế: %d/%d" % [coord_x, coord_y])
+	if coord_x != 208 or coord_y != 198:
+		push_error("Tọa độ spawn không đúng 208/198! Thực tế: %d/%d" % [coord_x, coord_y])
 		return false
 
 	# 4. Kiểm tra ô đó có bị chặn không

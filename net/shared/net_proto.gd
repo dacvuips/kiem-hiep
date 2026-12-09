@@ -6,13 +6,15 @@ class_name NetProto
 ## 1 = không tin cậy (vị trí server gửi xuống, gói sau ghi đè gói trước).
 ## WebSocket luôn tin cậy — vẫn chạy đúng, chỉ tốn hơn chút.
 
-const VERSION := 10              ## 4: C_MOVE kèm dấu giờ, S_STATE kèm tuổi mẫu; 5: ngoại hình kèm skill + cấp hào quang (buff đồng đội);
+const VERSION := 12              ## 4: C_MOVE kèm dấu giờ, S_STATE kèm tuổi mẫu; 5: ngoại hình kèm skill + cấp hào quang (buff đồng đội);
                                   ## 6: cờ trạng thái u16 trong S_SPAWN / S_STATE (thêm FLAG_HIDE)
                                   ## 7: C_DAMAGE_BATCH flags thêm bit1 = rút độc (server không chặn trần max_hit), số đòn từ bit2;
                                   ##    C_MSTATE_BATCH (bùa áp lên quái gom theo nhịp)
                                   ## 8: Đấu Giá (C_AUCTION / S_AUCTION)
                                   ## 9: ngoại hình thêm mã phi phong (LOOK_RES_KEYS 5 mã)
                                   ## 10: PUBG / Lộn Xộn chơi trên map ngẫu nhiên (tin "match" kèm "map" = SurvivalMaps id)
+                                  ## 11: C_CAST / S_CAST kèm gói đòn PvP (máy người bị đánh tự tính trúng theo đạn vẽ lại)
+                                  ## 12: chiêu gom theo nhịp (S_CASTS), gói đòn PvP gửi riêng khi đổi (S_CAST_TPL), C_PVP_FROM
 const TICK_RATE := 18             ## mô phỏng server (khớp GAME_FPS VLTK gốc)
 const SNAPSHOT_EVERY := 1         ## gửi vị trí MỖI tick = 18 lần/giây (9 lần/giây cách 111ms -> bộ đệm nội suy hay rỗng, khựng)
 const SNAPSHOT_MS := 1000.0 * SNAPSHOT_EVERY / TICK_RATE   ## khoảng cách 2 lượt gửi vị trí (~55.6ms)
@@ -120,7 +122,11 @@ const S_TRADE_END := 22   ## u8 success, str message
 const S_TEAM_STATE := 24  ## u8 in_team; nếu có: u32 captain_eid, u8 open, u8 pick, u8 turn_index, u8 n, n x thành viên
                           ## (u32 eid, str name, u16 level, i8 camp, u8 lead_level, str sect_name) [0 = đội trưởng],
                           ## u8 n_apply, n x (u32 eid, str name, u16 level)
-const S_CAST := 30        ## u32 caster_eid + thân C_CAST — người khác vừa ra chiêu: CHỈ VẼ lại, không tính sát thương
+const S_CASTS := 30       ## u16 n, n x (u32 caster_eid, u16 skill, u8 level, u8 cast_flags, u32 target_eid, u24 x*2, u24 y*2, u8 fire_cs,
+                          ## u8 tpl) — chiêu người quanh mình ra trong 1 nhịp (gồm cả của chính mình, máy tự bỏ). tpl > 0: gói đòn
+                          ## S_CAST_TPL của người ra chiêu; máy người xem chỉ áp khi người đó là đối thủ PK của mình.
+const S_CAST_TPL := 54    ## u32 caster_eid, u8 tpl, u32 n, n byte PvpHit — gói đòn của 1 chiêu, gửi khi đổi và khi người mới thấy
+const C_PVP_FROM := 44    ## u32 attacker_eid — máy bị đánh báo ai vừa đánh mình (đạn vẽ lại) để server tính công giết
 const S_FRIEND_INVITE := 31 ## u32 from_eid, str name — có người xin kết giao
 const S_FRIEND_LIST := 32   ## str json [{name, online, level}]
 const S_VIEW_EQUIP := 33    ## json snapshot (ViewEquipService.snapshot_of_profile)
@@ -195,11 +201,14 @@ static func monster_action_name(i: int) -> String:
 
 # ---------------------------------------------------------------- ghi
 
-## Cờ của C_CAST / S_CAST.
+## Cờ của C_CAST / S_CASTS.
 const CAST_SUPPORT := 1   ## skill hỗ trợ (buff / bùa / hào quang): không bám mục tiêu
-## Byte cuối C_CAST / S_CAST: máy người ra chiêu chờ bao lâu mới bắn đạn (1/100 giây, 60% động tác) — máy người xem chờ
+## fire_cs (C_CAST / S_CASTS): máy người ra chiêu chờ bao lâu mới bắn đạn (1/100 giây, 60% động tác) — máy người xem chờ
 ## đúng chừng đó rồi mới vẽ đạn. Trần 2 giây (động tác chậm nhất do Băng sát ~1,6 giây).
 const CAST_FIRE_DELAY_MAX_CS := 200
+## Sau byte thời gian chờ: u32 n + n byte PvpHit (n = 0: không kèm). C_CAST: máy người đánh gửi khi quanh mình có đối thủ PK
+## và chiêu là đạn (VltkSkillRunner). S_CAST_TPL: server gửi lại cho người quanh đó khi gói đổi
+## -> máy người đó tự trừ máu ĐÚNG LÚC đạn vẽ lại chạm nhân vật mình (không chờ đạn bên máy người đánh trúng hình cũ của mình).
 
 ## Toạ độ trong S_STATE: 24 bit mỗi trục theo nửa pixel (toạ độ thế giới tới ~4 triệu px; map chính nằm ở 71680..84992 px).
 const POS_SCALE := 2.0

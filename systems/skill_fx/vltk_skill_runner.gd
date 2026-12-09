@@ -52,11 +52,27 @@ static func supports(skill: SkillDefinition, level: int) -> bool:
 
 ## Lần execute gần nhất chờ bao lâu mới bắn đạn / ra đòn (giây) — gửi kèm C_CAST để máy người xem vẽ đạn cùng lúc.
 static var last_fire_delay := 0.0
+## Lần execute gần nhất: gói đòn PvP gửi kèm C_CAST (rỗng = không kèm) — xem VltkCastContext.pvp_payload.
+static var last_pvp_payload := PackedByteArray()
+
+## Online: chiêu đạn của chính nhân vật mình khi quanh mình có đối thủ PK -> gửi kèm gói đòn, máy đối thủ tự tính trúng
+## theo đạn vẽ lại (máu tụt đúng lúc thấy đạn chạm). Cận chiến không kèm (máy người xem chỉ diễn 1 đòn, không lao tới).
+static func _pvp_armable(caster: Node2D, stats: ResolvedSkillStats) -> bool:
+	if stats == null or caster == null or not caster.is_in_group("player") or not NetClient.is_in_world():
+		return false
+	var sync := NetWorldSync.current
+	if sync == null or not is_instance_valid(sync):
+		return false
+	for r in sync.remotes():
+		if is_instance_valid(r) and r.pk_enemy:
+			return true
+	return false
 
 static func execute(caster: Node2D, target: Node2D, stats: ResolvedSkillStats, skill: SkillDefinition, level: int) -> void:
 	var s := VltkSkillData.skill(skill.vltk_skill_id, level)
 	## Cận chiến: ước theo động tác (lao tới xa thì còn trễ thêm, máy người xem thấy người đánh chạy tới qua S_STATE).
 	last_fire_delay = stats.action_time * ATTACK_EFFECT_PERCENT if stats != null else 0.0
+	last_pvp_payload = PackedByteArray()
 	var ctx := VltkCastContext.new()
 	ctx.launcher = caster
 	ctx.world = caster.get_parent()
@@ -87,6 +103,9 @@ static func execute(caster: Node2D, target: Node2D, stats: ResolvedSkillStats, s
 	if caster.has_method("begin_skill_action"):
 		delay = caster.begin_skill_action(int(s.get("physical", 0)) == 1, target.global_position) * ATTACK_EFFECT_PERCENT
 	last_fire_delay = delay
+	if _pvp_armable(caster, stats):
+		ctx.pvp_armed = true
+		last_pvp_payload = ctx.pvp_payload()
 	var shadow := needs_shadow(s)
 	if shadow:
 		set_blur(caster, true)
@@ -384,8 +403,12 @@ static func play_support(caster: Node2D, target: Node2D, skill: SkillDefinition,
 ## gây sát thương (máy người ra chiêu tính đòn thật). Skill cận chiến chỉ diễn 1 đòn skill con vào mục tiêu (không lao tới).
 ## `fire_delay` (giây): máy người ra chiêu chờ tới 60% động tác mới bắn đạn (execute) — máy mình cũng chờ đúng chừng đó,
 ## không thì đạn vẽ trúng mình trước rồi máu mới bị trừ (S_PVP_HIT chỉ tới sau khi đạn bên họ trúng).
-static func replay(caster: Node2D, vltk_skill_id: int, level: int, aim_node: Node2D, aim_logic: Vector2, fire_delay := 0.0) -> void:
+## `pvp_hit` (không rỗng): gói đòn server gửi kèm — đạn vẽ lại chạm `victim` (nhân vật mình) thì trừ máu ngay. Chiêu không vẽ
+## được đạn thì áp 1 lần sau thời gian chờ bắn (khỏi mất đòn: server đã bỏ C_PVP_HIT của chiêu này).
+static func replay(caster: Node2D, vltk_skill_id: int, level: int, aim_node: Node2D, aim_logic: Vector2, fire_delay := 0.0,
+		pvp_hit: Dictionary = {}, victim: Node2D = null) -> void:
 	if vltk_skill_id <= 0 or not VltkSkillData.has_skill(vltk_skill_id):
+		_pvp_fallback(caster, pvp_hit, victim, fire_delay)
 		return
 	var s := VltkSkillData.skill(vltk_skill_id, level)
 	play_precast(caster, s)
@@ -395,11 +418,14 @@ static func replay(caster: Node2D, vltk_skill_id: int, level: int, aim_node: Nod
 	if is_melee_supported(s):
 		fire_id = int(s.get("child", 0))
 	elif int(s.get("style", 0)) != VltkSkillCaster.STYLE_MISSILES and int(s.get("child", 0)) <= 0:
+		_pvp_fallback(caster, pvp_hit, victim, fire_delay)
 		return
 	if fire_id <= 0:
+		_pvp_fallback(caster, pvp_hit, victim, fire_delay)
 		return
+	var victim_id: int = victim.get_instance_id() if victim != null and not pvp_hit.is_empty() else 0
 	if fire_delay <= 0.0:
-		_replay_fire(caster, fire_id, level, aim_node, aim_logic)
+		_replay_fire(caster, fire_id, level, aim_node, aim_logic, pvp_hit, victim if victim_id != 0 else null)
 		return
 	## Lambda chỉ giữ ID (người ra chiêu / mục tiêu có thể rời tầm nhìn trong lúc chờ).
 	var caster_id := caster.get_instance_id()
@@ -411,17 +437,39 @@ static func replay(caster: Node2D, vltk_skill_id: int, level: int, aim_node: Nod
 		var a: Node2D = instance_from_id(aim_id) as Node2D if aim_id != 0 else null
 		if a != null and not a.is_inside_tree():
 			a = null
-		_replay_fire(c, fire_id, level, a, aim_logic))
+		var v: Node2D = instance_from_id(victim_id) as Node2D if victim_id != 0 else null
+		_replay_fire(c, fire_id, level, a, aim_logic, pvp_hit, v if v != null and v.is_inside_tree() else null))
 
-static func _replay_fire(caster: Node2D, fire_id: int, level: int, aim_node: Node2D, aim_logic: Vector2) -> void:
+static func _replay_fire(caster: Node2D, fire_id: int, level: int, aim_node: Node2D, aim_logic: Vector2,
+		pvp_hit: Dictionary = {}, victim: Node2D = null) -> void:
 	var ctx := VltkCastContext.new()
 	ctx.launcher = caster
 	ctx.world = caster.get_parent()
 	ctx.stats = null
-	if (caster != null and (caster.get("pk_enemy") == true or caster.is_in_group(&"enemies"))) or (aim_node != null and aim_node.is_in_group(&"player")):
+	if victim != null and not pvp_hit.is_empty():
+		ctx.pvp_hit = pvp_hit
+		ctx.pvp_victim = victim
+	if caster is RemotePlayer and (caster as RemotePlayer).pk_enemy:
+		## Đối thủ PK bắn: đạn vẽ lại va đúng những ai nó va được trên máy người bắn (mình, đồng đội mình, quái) —
+		## đồng đội của người bắn không chắn đạn.
+		ctx.target_group = &"foes_of_caster"
+	elif (caster != null and (caster.get("pk_enemy") == true or caster.is_in_group(&"enemies"))) or (aim_node != null and aim_node.is_in_group(&"player")):
 		ctx.target_group = &"moba_all"
 	var des := VltkMath.logic_of(aim_node) if aim_node != null else aim_logic
 	VltkSkillCaster.cast(ctx, fire_id, level, des, aim_node)
+
+## Chiêu có gói đòn PvP nhưng máy mình không vẽ được đạn: áp đòn 1 lần sau thời gian chờ bắn đạn.
+static func _pvp_fallback(caster: Node2D, pvp_hit: Dictionary, victim: Node2D, fire_delay: float) -> void:
+	if pvp_hit.is_empty() or victim == null or caster == null or not caster.is_inside_tree():
+		return
+	var victim_id := victim.get_instance_id()
+	var caster_id := caster.get_instance_id()
+	caster.get_tree().create_timer(maxf(fire_delay, 0.05), false).timeout.connect(func() -> void:
+		var v := instance_from_id(victim_id) as Node
+		if v != null and v.is_inside_tree():
+			var attacker := instance_from_id(caster_id) as Node
+			PvpHit.apply(v, pvp_hit, attacker)
+			VltkCastContext.report_attacker(v, attacker))
 
 ## Online: bóng mờ cho chiêu người khác (chỉ vẽ) — cận chiến: suốt chuỗi đòn; skill NeedShadow: tới 60% động tác.
 static func _replay_blur(caster: Node2D, s: Dictionary) -> void:

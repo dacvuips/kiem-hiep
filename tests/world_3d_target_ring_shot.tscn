@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/world_3d_target_ring_shot.gd" id="1"]
+
+[node name="World3DTargetRingShot" type="Node"]
+script = ExtResource("1")

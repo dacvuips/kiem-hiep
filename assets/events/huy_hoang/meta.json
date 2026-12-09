@@ -1,0 +1,58 @@
+{
+ "bud": {
+  "cols": 20,
+  "frames": 20,
+  "dirs": 1,
+  "interval": 100,
+  "size": [
+   75,
+   77
+  ],
+  "offset": [
+   -37,
+   -93
+  ]
+ },
+ "fruit": {
+  "cols": 8,
+  "frames": 8,
+  "dirs": 1,
+  "interval": 187,
+  "size": [
+   19,
+   18
+  ],
+  "offset": [
+   -24,
+   -21
+  ]
+ },
+ "gold_bud": {
+  "cols": 20,
+  "frames": 20,
+  "dirs": 1,
+  "interval": 100,
+  "size": [
+   75,
+   77
+  ],
+  "offset": [
+   -36,
+   -104
+  ]
+ },
+ "gold_fruit": {
+  "cols": 8,
+  "frames": 8,
+  "dirs": 1,
+  "interval": 187,
+  "size": [
+   19,
+   18
+  ],
+  "offset": [
+   -8,
+   -60
+  ]
+ }
+}

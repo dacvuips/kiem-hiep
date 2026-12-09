@@ -455,6 +455,37 @@ func _apply_frame() -> void:
 			_body.move_child(_layers[id], next)
 			next += 1
 
+## Vẽ CHÂN DUNG nhỏ (phần đầu + vai, frame đang hiện, đúng thứ tự lớp) lên `canvas` trong ô `rect` — dùng cho nút mục
+## tiêu cạnh mini map. Không tạo node / texture mới: chỉ vẽ lại các vùng ảnh các lớp đang dùng.
+func draw_portrait(canvas: CanvasItem, rect: Rect2) -> void:
+	if _body == null:
+		return
+	var bounds := Rect2()
+	var has := false
+	for c in _body.get_children():
+		var s := c as Sprite2D
+		if s == null or not s.visible or s.texture == null:
+			continue
+		var r := Rect2(s.position, s.region_rect.size)
+		bounds = r if not has else bounds.merge(r)
+		has = true
+	if not has:
+		return
+	## Ô vuông phía trên cùng của hình (đầu + vai), canh giữa theo trục nhân vật (x = 0).
+	var side := clampf(bounds.size.x * 0.75, 36.0, 64.0)
+	var src := Rect2(-side * 0.5, bounds.position.y + 2.0, side, side)
+	var k := minf(rect.size.x, rect.size.y) / side
+	for c in _body.get_children():
+		var s := c as Sprite2D
+		if s == null or not s.visible or s.texture == null:
+			continue
+		var r := Rect2(s.position, s.region_rect.size).intersection(src)
+		if r.size.x <= 0.0 or r.size.y <= 0.0:
+			continue
+		var sub := Rect2(s.region_rect.position + (r.position - s.position), r.size)
+		var dst := Rect2(rect.position + (r.position - src.position) * k, r.size * k)
+		canvas.draw_texture_rect_region(s.texture, dst, sub, s.modulate)
+
 func _update_region(sprite: Sprite2D, file: Dictionary, frame: int) -> void:
 	if file.is_empty() or not sprite.visible:
 		return

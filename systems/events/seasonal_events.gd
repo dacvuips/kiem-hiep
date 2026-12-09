@@ -229,6 +229,8 @@ static func save_overrides() -> void:
 
 ## Online: lịch GM do server gửi (S_EVENT_TIMES) — thay hẳn bản trên máy, không ghi file.
 static func apply_remote_overrides(raw: Variant) -> void:
+	if raw is Dictionary and (raw as Dictionary).has(USE_LIMITS_KEY):   ## gói S_EVENT_TIMES kèm giới hạn dùng vật phẩm
+		apply_remote_use_limits(raw[USE_LIMITS_KEY])
 	_override_remote = true
 	_override_loaded = true
 	_override = _clean_overrides(raw)
@@ -236,6 +238,7 @@ static func apply_remote_overrides(raw: Variant) -> void:
 
 ## Rời online: dùng lại lịch GM của máy (offline).
 static func use_local_overrides() -> void:
+	use_local_limits()
 	_override_remote = false
 	_override_loaded = false
 	_active_until = -1
@@ -316,6 +319,11 @@ static func item_name(mid: String) -> String:
 static func item_icon(mid: String, small := true) -> Texture2D:
 	var rec := ItemDatabase.get_misc(mid)
 	return ItemDatabase.get_icon(rec, small) if not rec.is_empty() else null
+
+## Bảng dùng / mở của 1 vật phẩm sự kiện ({} nếu không phải).
+static func usable_spec(mid: String) -> Dictionary:
+	is_usable(mid)
+	return (_usable[mid][1] as Dictionary) if _usable.has(mid) else {}
 
 static func is_usable(mid: String) -> bool:
 	_ensure()
@@ -447,7 +455,97 @@ static func collect_placed(profile: PlayerProfile, placed: Dictionary, now: int 
 	return {"ok": true, "message": "", "avail": avail, "items": items}
 
 ## Số lần ép tối đa của 1 công thức với nguyên liệu + tiền hiện có (`cap` = trần số lần, -1 = không trần).
-static func max_times(recipe: Dictionary, avail: Dictionary, gold: int, cap: int = -1) -> int:
+## Tiền Xu 1 lần ép của công thức (mặc định 0). Tiền lượng ("money") và Xu ("xu") đều tính trên 1 lần ép = 1 thành phẩm (nếu ép hỏng
+## vẫn mất — như nguyên liệu); ép N lần thì trừ N × giá.
+## Giới hạn dùng / mở: mỗi vật phẩm kết quả có "limit" RIÊNG trong data (tối đa N lần / tài khoản / kỳ sự kiện, đếm theo năm của kỳ);
+## vật phẩm không ghi "limit" thì dùng mức mặc định này.
+const DEFAULT_USE_LIMIT := 100
+
+## GM chỉnh giới hạn từng vật phẩm (ưu tiên hơn "limit" trong data). Offline lưu user://, game server giữ file riêng của nó.
+const USE_LIMITS_KEY := "_use_limits"   ## khoá phụ trong gói S_EVENT_TIMES (máy cũ bỏ qua vì không phải {start,end})
+const LIMIT_PATH := "user://seasonal_use_limit_override.json"
+const LIMIT_MAX := 100000
+static var _limit_override: Dictionary = {}   ## misc_id -> số lần
+static var _limit_loaded := false
+static var _limit_remote := false   ## true = số do server tài khoản gửi (S_EVENT_TIMES / heartbeat): không đọc / ghi file
+
+static func _ensure_limits() -> void:
+	if _limit_loaded:
+		return
+	_limit_loaded = true
+	_limit_override = {}
+	if not FileAccess.file_exists(LIMIT_PATH):
+		return
+	var f := FileAccess.open(LIMIT_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var raw: Variant = JSON.parse_string(f.get_as_text())
+	if raw is Dictionary:
+		for k in raw:
+			if is_usable(str(k)):
+				_limit_override[str(k)] = clampi(int(raw[k]), 0, LIMIT_MAX)
+
+static func save_use_limits() -> void:
+	if _limit_remote or OS.get_environment("KIEMHIEP_NO_SAVE") != "":
+		return
+	var f := FileAccess.open(LIMIT_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(_limit_override))
+
+## Online: giới hạn GM do server tài khoản gửi — thay hẳn bản trên máy, không ghi file.
+static func apply_remote_use_limits(raw: Variant) -> void:
+	_limit_remote = true
+	_limit_loaded = true
+	_limit_override = {}
+	if raw is Dictionary:
+		for k in raw:
+			if is_usable(str(k)):
+				_limit_override[str(k)] = clampi(int(raw[k]), 0, LIMIT_MAX)
+
+static func use_limits() -> Dictionary:
+	_ensure_limits()
+	return _limit_override
+
+## Rời online: dùng lại giới hạn GM của máy (offline).
+static func use_local_limits() -> void:
+	_limit_remote = false
+	_limit_loaded = false
+
+## Số GM đặt cho 1 vật phẩm, -1 nếu chưa đặt.
+static func use_limit_override(mid: String) -> int:
+	_ensure_limits()
+	return int(_limit_override.get(mid, -1))
+
+## GM đặt giới hạn (0 = khoá không cho dùng). Trả "" nếu được, khác = lý do từ chối.
+static func set_use_limit(mid: String, n: int, persist := true) -> String:
+	if not is_usable(mid):
+		return "Vật phẩm này không thuộc sự kiện năm."
+	if n < 0 or n > LIMIT_MAX:
+		return "Giới hạn phải từ 0 đến %d." % LIMIT_MAX
+	_ensure_limits()
+	_limit_override[mid] = n
+	if persist:
+		save_use_limits()
+	return ""
+
+static func clear_use_limit(mid: String, persist := true) -> void:
+	_ensure_limits()
+	_limit_override.erase(mid)
+	if persist:
+		save_use_limits()
+
+## Giới hạn hiệu lực của 1 vật phẩm: GM đặt > "limit" trong data > mặc định.
+static func use_limit_of(mid: String) -> int:
+	var o := use_limit_override(mid)
+	if o >= 0:
+		return o
+	return int(usable_spec(mid).get("limit", DEFAULT_USE_LIMIT))
+
+static func xu_cost(recipe: Dictionary) -> int:
+	return maxi(int(recipe.get("xu", 0)), 0)
+
+## `xu` = số Xu hiện có (-1 = không giới hạn, dùng cho phần chỉ tính nguyên liệu).
+static func max_times(recipe: Dictionary, avail: Dictionary, gold: int, cap: int = -1, xu: int = -1) -> int:
 	var t := MAX_BATCH if cap < 0 else mini(cap, MAX_BATCH)
 	var mats: Array = recipe.get("materials", [])
 	var has_any := false
@@ -460,6 +558,8 @@ static func max_times(recipe: Dictionary, avail: Dictionary, gold: int, cap: int
 	var money := int(recipe.get("money", 0))
 	if money > 0:
 		t = mini(t, gold / money)
+	if xu >= 0 and xu_cost(recipe) > 0:
+		t = mini(t, xu / xu_cost(recipe))
 	if mats.is_empty() and cap < 0:
 		return 0   ## công thức chỉ cần tiền (mua) phải nói rõ số lần
 	## nhóm "bất kỳ" có thể trùng món cụ thể của cùng công thức -> lùi tới khi trừ thử vừa đủ
@@ -534,7 +634,7 @@ static func plan(profile: PlayerProfile, ev: Dictionary, recipe_id: String, plac
 			return {"ok": false, "message": "Công thức không tồn tại."}
 		if limit_left(profile, ev, r, now) == 0:
 			return {"ok": false, "message": "%s đã đủ %d lần trong đợt này." % [r.get("name", ""), int(r["limit"])]}
-		var t := max_times(r, avail, profile.gold, _cap_for(profile, ev, r, times_cap, now))
+		var t := max_times(r, avail, profile.gold, _cap_for(profile, ev, r, times_cap, now), profile.xu)
 		if t > 0:
 			steps.append([r, t])
 	else:
@@ -542,16 +642,18 @@ static func plan(profile: PlayerProfile, ev: Dictionary, recipe_id: String, plac
 		var caps := {}
 		for r in ev.get("recipes", []):
 			var c := _cap_for(profile, ev, r, -1, now)
-			if not (r.get("materials", []) as Array).is_empty() and max_times(r, avail, profile.gold, c) > 0:
+			if not (r.get("materials", []) as Array).is_empty() and max_times(r, avail, profile.gold, c, profile.xu) > 0:
 				cands.append(r)
 				caps[str(r["id"])] = c
-		steps = _best_order(cands, avail, profile.gold, caps)
+		steps = _best_order(cands, avail, profile.gold, caps, profile.xu)
 	var total := 0
 	var money := 0
+	var xu_total := 0
 	var left := avail.duplicate()
 	for s in steps:
 		total += int(s[1])
 		money += _apply_use(s[0], int(s[1]), left)
+		xu_total += xu_cost(s[0]) * int(s[1])
 	var used := {}
 	for mid in avail:
 		var u := int(avail[mid]) - int(left.get(mid, 0))
@@ -561,12 +663,12 @@ static func plan(profile: PlayerProfile, ev: Dictionary, recipe_id: String, plac
 		if int(left[mid]) <= 0:
 			left.erase(mid)
 	if total <= 0:
-		return {"ok": false, "message": _missing_text(ev, recipe_id, avail, profile.gold, times_cap), "steps": [], "total": 0,
-			"money": 0, "used": {}, "left": left}
-	return {"ok": true, "message": "", "steps": steps, "total": total, "money": money, "used": used, "left": left}
+		return {"ok": false, "message": _missing_text(ev, recipe_id, avail, profile.gold, times_cap, profile.xu), "steps": [], "total": 0,
+			"money": 0, "xu": 0, "used": {}, "left": left}
+	return {"ok": true, "message": "", "steps": steps, "total": total, "money": money, "xu": xu_total, "used": used, "left": left}
 
 ## Thử mọi thứ tự các công thức (≤ 6 công thức có thể ép) — lấy thứ tự ép được nhiều thành phẩm nhất, hoà thì thừa ít nguyên liệu hơn.
-static func _best_order(cands: Array, avail: Dictionary, gold: int, caps: Dictionary = {}) -> Array:
+static func _best_order(cands: Array, avail: Dictionary, gold: int, caps: Dictionary = {}, xu: int = -1) -> Array:
 	if cands.is_empty():
 		return []
 	var orders: Array = [cands]
@@ -578,13 +680,16 @@ static func _best_order(cands: Array, avail: Dictionary, gold: int, caps: Dictio
 	for order in orders:
 		var a := avail.duplicate()
 		var g := gold
+		var x := xu
 		var steps: Array = []
 		var total := 0
 		for r in order:
-			var t := max_times(r, a, g, int(caps.get(str(r["id"]), -1)))
+			var t := max_times(r, a, g, int(caps.get(str(r["id"]), -1)), x)
 			if t <= 0:
 				continue
 			g -= _apply_use(r, t, a)
+			if x >= 0:
+				x -= xu_cost(r) * t
 			steps.append([r, t])
 			total += t
 		var left := 0
@@ -607,7 +712,7 @@ static func _permutations(arr: Array) -> Array:
 			out.append([head] + p)
 	return out
 
-static func _missing_text(ev: Dictionary, recipe_id: String, avail: Dictionary, gold: int, times_cap: int) -> String:
+static func _missing_text(ev: Dictionary, recipe_id: String, avail: Dictionary, gold: int, times_cap: int, xu: int = -1) -> String:
 	if recipe_id == AUTO:
 		return "Nguyên liệu đặt vào chưa đủ cho công thức nào của %s." % ev.get("name", "")
 	var r := get_recipe(ev, recipe_id)
@@ -625,6 +730,8 @@ static func _missing_text(ev: Dictionary, recipe_id: String, avail: Dictionary, 
 			lack.append("%s (%d/%d)" % [nm, have, int(m["count"])])
 	if int(r.get("money", 0)) > gold:
 		lack.append("%s lượng" % _fmt(int(r["money"])))
+	if xu >= 0 and xu_cost(r) > xu:
+		lack.append("%s Xu" % _fmt(xu_cost(r)))
 	return "Thiếu: " + ", ".join(lack) if not lack.is_empty() else "Không ép được."
 
 # ---------------------------------------------------------------- kiểm tra chỗ trống
@@ -706,6 +813,7 @@ static func craft(profile: PlayerProfile, event_id: String, recipe_id: String, p
 			_take(profile, it, take)
 			need_n -= take
 	profile.gold -= int(p["money"])
+	profile.xu -= int(p.get("xu", 0))
 	var ctx := _ctx(profile, ev, per, now)
 	var ok_n := 0
 	var fail_n := 0
@@ -728,7 +836,9 @@ static func craft(profile: PlayerProfile, event_id: String, recipe_id: String, p
 	if fail_n > 0:
 		msg += " — thành công %d, thất bại %d" % [ok_n, fail_n]
 	if int(p["money"]) > 0:
-		msg += " (−%s lượng)" % _fmt(int(p["money"]))
+		msg += " (−%s lượng%s)" % [_fmt(int(p["money"])), (", −%s Xu" % _fmt(int(p["xu"]))) if int(p.get("xu", 0)) > 0 else ""]
+	elif int(p.get("xu", 0)) > 0:
+		msg += " (−%s Xu)" % _fmt(int(p["xu"]))
 	var g := gains_text(ctx)
 	if g != "":
 		msg += ".\nNhận: " + g
@@ -750,10 +860,8 @@ static func use_block_reason(profile: PlayerProfile, item: ItemInstance, now: in
 		var per_box := current_period(ev, now)
 		return "Ngoài thời gian sự kiện %s (%s – %s), không thể mở %s." % [
 			ev["name"], format_date(int(per_box["start"])), format_date(int(per_box["end"])), item.get_display_name()]
-	if profile.level < int(spec.get("min_level", 0)):
-		return "Cần đạt cấp %d mới dùng được %s." % [int(spec["min_level"]), item.get_display_name()]
-	var lim := int(spec.get("limit", 0))
-	if lim > 0:
+	var lim := use_limit_of(item.misc_id)
+	if lim >= 0:
 		var per := last_period(ev, now)
 		if get_counter(profile, str(ev["id"]), int(per["year"]), "use:" + item.misc_id) >= lim:
 			return "Đã dùng đủ %d lần %s trong đợt này." % [lim, item.get_display_name()]

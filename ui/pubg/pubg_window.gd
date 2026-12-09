@@ -61,7 +61,8 @@ var _edit_eng: LineEdit
 var _lbl_build_status: Label
 
 # Modal rộng hơn (màn 1280x720) để đủ chỗ 4 thẻ thành viên + khung chat
-const WIN_W: float = 1200.0
+## Ngang 1200. Dọc (SocialWindow.portrait_on lúc mở): 700, vùng nội dung cao hơn.
+var WIN_W: float = 1200.0
 const CHAT_W: float = 300.0
 const CARDS_W: float = 830.0
 
@@ -84,6 +85,8 @@ static func open(host: Node, profile: PlayerProfile, on_play: Callable = Callabl
 	return SocialWindow.present(host, win, &"pubg")
 
 func _init(profile: PlayerProfile = null, on_play: Callable = Callable()) -> void:
+	if SocialWindow.portrait_on():
+		WIN_W = SocialWindow.PORTRAIT_W
 	super._init("⚔️ CHIẾN TRƯỜNG SINH TỒN (PUBG VÕ LÂM)", "", WIN_W)
 	_profile = profile
 	_on_play = on_play
@@ -101,19 +104,19 @@ func _init(profile: PlayerProfile = null, on_play: Callable = Callable()) -> voi
 	body.add_child(_tabs_header)
 
 	var t1 := GameUi.button("⚔️ Vào Trận", GameUi.TAB)
-	t1.custom_minimum_size = Vector2(210, 36)
+	t1.custom_minimum_size = Vector2(196 if SocialWindow.portrait_on() else 210, 36)
 	t1.pressed.connect(_select_tab.bind(0))
 	_tabs_header.add_child(t1)
 	_tab_buttons.append(t1)
 
 	var t2 := GameUi.button("⚡ Phân Bổ Điểm Cấp 200", GameUi.TAB)
-	t2.custom_minimum_size = Vector2(210, 36)
+	t2.custom_minimum_size = Vector2(196 if SocialWindow.portrait_on() else 210, 36)
 	t2.pressed.connect(_select_tab.bind(1))
 	_tabs_header.add_child(t2)
 	_tab_buttons.append(t2)
 
 	var t3 := GameUi.button("📜 Luật Chơi & Bản Đồ", GameUi.TAB)
-	t3.custom_minimum_size = Vector2(210, 36)
+	t3.custom_minimum_size = Vector2(196 if SocialWindow.portrait_on() else 210, 36)
 	t3.pressed.connect(_select_tab.bind(2))
 	_tabs_header.add_child(t3)
 	_tab_buttons.append(t3)
@@ -121,7 +124,9 @@ func _init(profile: PlayerProfile = null, on_play: Callable = Callable()) -> voi
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_scroll.custom_minimum_size = Vector2(0, 540.0)
+	_scroll.custom_minimum_size = Vector2(0, 900.0 if SocialWindow.portrait_on() else 540.0)
+	if SocialWindow.portrait_on():
+		_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED   ## dọc: nội dung xếp lại cho vừa, không cuộn ngang
 	body.add_child(_scroll)
 
 	_content_box = VBoxContainer.new()

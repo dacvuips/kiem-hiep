@@ -875,15 +875,10 @@ func setup_main_map() -> void:
 		center = safe_pos
 	else:
 		if GameManager.field_map.has("boss") and not (GameManager.field_map.get("survivor_mode", false) == true):
-			# Người chơi xuất hiện ở góc/rìa map để an toàn, không bị Boss đánh khi vừa vào
+			# Boss: thả tại bãi quái (không sát Boss), cùng cách tính với phòng Boss trên server
 			var boss_target := _boss_spawn_target(GameManager.field_map.get("boss", {}), center)
-			var corners := get_corner_spawn_positions(center)
-			var safe_corners: Array[Vector2] = []
-			for c in corners:
-				if c.distance_to(boss_target) >= 500.0:
-					safe_corners.append(c)
-			var pool: Array[Vector2] = safe_corners if not safe_corners.is_empty() else corners
-			var pick: Vector2 = pool.pick_random() if not pool.is_empty() else (center + Vector2(-1600.0, -1000.0))
+			var boss_grid := MapGrid.load_from(map_dir)
+			var pick: Vector2 = FieldServer.boss_player_spawn(boss_grid, boss_target) if boss_grid != null else center
 			map.prepare_around(pick)
 			safe_pos = _open_position_near(pick)
 			if safe_pos == Vector2.ZERO:

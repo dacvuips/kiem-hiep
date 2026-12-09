@@ -618,9 +618,8 @@ func _on_map_press(event: InputEventMouseButton) -> void:
 		## Bản web: bấm trái vào quái = đuổi theo và đánh LIÊN TỤC bằng skill chuột trái (ô T) — gốc Npc::m_nPeopleIdx.
 		if WebHudBar.enabled() and picked.is_in_group("enemies"):
 			start_left_attack(picked)
-		## Bấm vào người chơi khác: hiện menu (Tán gẫu / Hảo hữu / Tổ đội / Theo sau / Tin tức / Cừu sát / Sổ đen).
-		if picked is RemotePlayer:
-			PlayerMenu.open(self, picked as RemotePlayer, get_viewport().get_mouse_position())
+		## Bấm vào người chơi khác: chỉ chọn họ — nút [Chân dung][Tên] hiện bên trái mini map (TargetPlayerButton), bấm nút đó
+		## mới mở menu tương tác (Xem thông tin / Tán gẫu / Tổ đội / Theo sau / Cừu sát / Sổ đen...).
 		get_viewport().set_input_as_handled()
 		return
 	## Bấm 1 lần = TỰ TÌM ĐƯỜNG vòng vật cản (có map chính); giữ chuột quá HOLD_FOLLOW_TIME thì bám theo con trỏ.
@@ -1739,7 +1738,12 @@ func get_nearest_enemy(radius: float = -1.0) -> Node2D:
 			nearest = enemy
 	return nearest
 
+## Ải cấm hồi máu (Hiệp Phong Luận Kiếm): true = mọi đường hồi máu (thuốc, hồi tự động, Mộng Điệp, hút máu, chiêu hồi) đều không có tác dụng.
+var no_heal: bool = false
+
 func heal(amount: float) -> void:
+	if no_heal:
+		return
 	health = min(max_health, health + amount)
 
 func restore_mana(amount: float) -> void:

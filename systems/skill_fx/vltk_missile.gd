@@ -452,6 +452,10 @@ func _is_target(t: Node) -> bool:
 					t_side = TongKimLolState.current.team_side
 			if t_side == l_side:
 				return false
+	## Đạn vẽ lại của đối thủ: người cùng phe màu với người bắn (đứng ngoài cuộc) không chắn đạn.
+	if ctx != null and ctx.target_group == &"foes_of_caster" and t is RemotePlayer and ctx.launcher is RemotePlayer \
+			and (t as RemotePlayer).get_effective_camp() == (ctx.launcher as RemotePlayer).get_effective_camp():
+		return false
 	return true
 
 ## KMissle::ProcessCollision: mọi mục tiêu trong ±range/2 ô quanh tâm — hiệu ứng trúng đòn + sát thương.
@@ -586,6 +590,8 @@ func _spawn_effect(phase: int, at_logic: Vector2, follow: Node2D = null, target:
 			if e["target"] == target and e["end"] >= _cur_life:
 				return
 
+	if target != null and not CrowdLod.allow_hit_fx(target):
+		return
 	_play_sound(phase, at_logic)  ## KMissle::CreateSpecialEffect gọi PlaySound(trạng thái) sau khi qua kiểm tra trùng
 	var fx := VltkEffect.spawn(ctx.world, phase_data, at_logic - Vector2(0, 5), _z, dir, follow)
 	if fx:

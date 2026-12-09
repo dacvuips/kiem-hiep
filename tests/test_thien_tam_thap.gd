@@ -75,6 +75,13 @@ func _init() -> void:
 	assert(ThienTamThapChallenge.best_stage(valid_profile) == 201, "Cập nhật vượt 201 ải")
 	print("✓ PASS: 6. Tính năng đếm và lưu kỷ lục qua ải (vượt 200 ải, vượt 201 ải) thành công.")
 
+	# 6b. Chết / thoát ở ải nào thì lượt sau bắt đầu ở ải đó (không quay về ải 1)
+	assert(ThienTamThapChallenge.resume_wave(valid_profile) == 1, "Mặc định bắt đầu ải 1")
+	ThienTamThapChallenge.set_resume_wave(valid_profile, 37)
+	assert(ThienTamThapChallenge.resume_wave(valid_profile) == 37, "Chết ở ải 37 thì lượt sau bắt đầu ải 37")
+	ThienTamThapChallenge.set_resume_wave(valid_profile, 1)
+	print("✓ PASS: 6b. Lưu ải đang đánh để lượt sau tiếp tục.")
+
 	# 7. Test Tracker HUD
 	var hud := ThienTamThapTrackerHud.new()
 	hud.setup(waves, 201)

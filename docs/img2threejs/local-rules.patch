@@ -1,0 +1,486 @@
+diff --git a/SKILL.md b/SKILL.md
+index dfec522..c0b68a9 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -74,6 +74,158 @@ Sculpt from a photo, in order — never one-shot a mesh:
+ State explicitly when output is approximate/stylized/low-poly. A single image cannot reveal
+ hidden sides or guarantee exact geometry — say so instead of faking confidence.
+ 
++## LOCAL HARD RULE — 100% reference match: colour + sharpness + cast shadow (kiem-hiep user requirement)
++
++Yêu cầu của người dùng: **model phải giống ảnh tham chiếu 100%, giống 100% về màu sắc, ảnh model 3D phải có
++độ nét (không mờ hơn ảnh gốc), và có đổ bóng.**
++(Đổ bóng do engine lo; model chỉ cần là vật đổ bóng được — quy tắc 4.)
++This section is a local addition (not upstream). It applies to EVERY run and OVERRIDES any line
++elsewhere in this skill or its grimoire that conflicts with it (stylization, procedural
++approximation of a surface, "never a texture", mandatory de-lighting).
++
++1. **Colour = the reference's own pixels.** Every visible surface takes its colour from the
++   reference image (projection → bake into UVs, `stage3_build/bake_projected_texture.py`), never a
++   procedural or hand-picked approximation — flat regions included. Faces the reference cannot see
++   take the mirrored pixels of their visible twin (rule 7). Hand-picked `color:` values are allowed
++   only where no visible twin exists (e.g. the underside), sampled from the nearest visible pixels of
++   the same part, and listed in the report as "không thấy trong ảnh".
++2. **Do NOT de-light game/sprite art by default.** Painted 2D game art has its shading baked in
++   and that IS the colour the user wants. Skip `delight_albedo.py` unless the user asks for a
++   real-time-lit look. To keep colours identical under any scene light, emit an **unlit** material
++   (`MeshBasicMaterial` → glTF `KHR_materials_unlit` → Godot imports it unshaded), or ask the user
++   before using a lit material.
++3. **The painted ground shadow is not the model.** A shadow drawn under the object in the reference
++   (dark ellipse / smear on the ground) must not be baked onto the mesh; mask it out of the projection
++   crop. The engine casts the real shadow instead (rule 4).
++4. **Shadow belongs to the ENGINE, not the model (bóng do engine lo, model chỉ là vật).** The GLB carries
++   no shadow at all: the game's sun (Godot `DirectionalLight3D`, shadows on) casts it from the mesh.
++   The model's only job is to cast a correct shadow when lit:
++   - **No baked shadow:** no painted/baked shadow in textures or vertex colours, no fake shadow quad,
++     no ambient-occlusion blob under the base (rule 3).
++   - **Solid volume:** walls, houses, rocks are closed meshes with real thickness. A single flat card
++     casts a line-thin shadow when the sun or camera turns.
++   - **Cut-out transparency, never blended:** leaves, fences, lattices, hair cards use alpha clip
++     (`alphaTest` ~0.5 in Three.js → glTF `alphaMode: MASK` → Godot alpha scissor). Godot does NOT
++     cast shadows from alpha-BLEND materials: a whole canopy would lose its shadow. `alphaMode: BLEND`
++     is allowed only for genuinely see-through, shadowless parts (glass, smoke), and must be listed in
++     the report.
++   - **Shadow flags stay on:** do not export or script anything that turns shadow casting off.
++   Evidence: (a) Three.js preview — `castShadow` on every mesh, a ground plane with `receiveShadow`,
++   a shadow-casting `DirectionalLight`, `renderer.shadowMap.enabled` (preview only; these flags do not
++   go into the GLB); (b) for game assets, a screenshot in the game's 3D mode showing the model's
++   shadow on the ground with the right shape (leaves as leaves, not a solid block or nothing).
++5. **Measured gate before `continue` / export** — render from the solved reference camera, same
++   framing, transparent background, then:
++   `python3 forge/stage4_review/color_match_gate.py --reference <ref.png> --render <shot.png> --out color_match.json --heatmap color_diff.png [--ignore-below <painted-shadow fraction>]`
++   Pass = mean ΔE00 ≤ 2.0, p95 ΔE00 ≤ 5.0, silhouette IoU ≥ 0.90 (exit 0). A fail is a hard
++   stop for export: fix (re-project / re-bake / UV seams / material) and re-measure. Do not lower
++   thresholds yourself; if the image genuinely cannot reach them (blur, occlusion, hidden sides),
++   report the numbers and the heat-map and ask the user.
++6. **Sharpness — ảnh model 3D phải có độ nét.** The model seen in-game must be as crisp as the
++   reference sprite: same detail, hard edges, no smear. A blurry model is a fail even when its colours
++   match (the colour gate averages over a coarse lattice and cannot see blur).
++   - **Texel density ≥ reference pixels.** Bake at a texture size where every visible face gets at least
++     1 texel per reference pixel it covers — never fewer. `bake_projected_texture.py --texture-size`
++     defaults to 1024: raise it (2048 / 4096, or split into several atlases / one texture per large
++     face) whenever the reference crop is bigger than the UV island it lands on. Never bake small and
++     upscale.
++   - **No blur in the chain:** project and resample with nearest / LANCZOS, never repeated bilinear
++     passes; no blur / denoise / smoothing filter on the texture; no `delight_albedo.py` (rule 2).
++   - **Lossless textures in the GLB:** PNG (or WebP lossless), never JPEG / lossy WebP / KTX2 at a
++     visible quality loss. Godot import: mipmaps ON + anisotropic filtering (sharp at grazing angles),
++     VRAM compression only if `sharpness_gate.py` still passes on the in-game screenshot — otherwise
++     import as Lossless.
++   - **Sharp geometry edges:** silhouettes and painted boundaries follow the reference outline; do not
++     soften them with bevels / smoothed normals the reference does not show.
++   - **Measured gate before `continue` / export** — render from the solved reference camera at
++     **≥ the reference's pixel size** (same framing, transparent background), then:
++     `python3 forge/stage4_review/sharpness_gate.py --reference <ref.png> --render <shot.png> --out sharpness.json`
++     Pass = Laplacian ratio ≥ 0.70 AND gradient ratio ≥ 0.90 (render vs reference, inside the shared
++     silhouette; exit 0). A render smaller than the reference fails without measuring. A fail is a hard
++     stop for export: raise the texture size / fix the resampling / re-bake, then re-measure. Do not
++     lower thresholds yourself; if the reference itself is the limit, report the numbers and ask.
++7. **Hidden-face completion by symmetry — mặt khuất = bản đối xứng của mặt thấy.**
++   Yêu cầu của người dùng: *các mặt phía sau không thấy trong ảnh phải giống các mặt phía trước đang thấy rõ
++   chi tiết.* A single reference view (game camera: orthographic, pitch 30°, yaw 0) shows at most the top
++   plus the two front faces. Front projection alone smears those front pixels straight through the volume,
++   so the back faces come out as stretched streaks or a flat card. This is the failure this rule removes.
++   Each hidden face is authored as the **symmetric counterpart of a visible face**. That covers both
++   geometry and texture. It is never left as a projected smear, a flat colour or an empty face.
++   - **Pick one symmetry per component**, from its footprint and form, and record it (spec, below):
++     | `hiddenFaceStrategy` | When | Transform `S` |
++     |---|---|---|
++     | `point-mirror` | box / diamond footprint (tower, house, crate, wall block) | 180° yaw about the footprint centre's vertical axis: back-right ← front-left, back-left ← front-right, back railing/posts/braces ← front ones |
++     | `plane-mirror` | object with a clear facade and a depth axis (gate, cart, bench) | reflect across the vertical plane through the centre, perpendicular to the depth axis |
++     | `radial` | round or near-round form (round tower, brazier, mound, barrel, rock) | rotate the visible arc about the vertical axis until it closes the full 360° |
++     | `unique-plain` | a feature that exists once (door, stair, sign, banner text, single chimney, one-off damage) | do NOT duplicate it; the hidden side gets the plain surface of the same face, taken from a feature-free patch of its visible counterpart |
++     | `none` | the hidden side truly does not exist (object against a wall, half-buried) | leave closed but unseen; must be justified |
++   - **Geometry:** build the visible half, then instance the hidden half as `S(visible)`. This repeats
++     posts, braces, railings, windows, planks and roof slopes on the back.
++     The result must stay one closed, watertight volume (rule 4): the mirrored halves share their seam
++     vertices, with no gap or double wall.
++   - **Texture — mirrored UVs, never a smear:** for every vertex `p` on a hidden face, take
++     `UV(p) = project(S(p))`. This is the reference pixel its visible twin shows. In practice, clone the
++     visible half's UVs onto the transformed copy. The back then shows the same painted planks, ropes,
++     stains and edges, at the same texel density (rule 6). Pixel colour still comes from the reference
++     (rule 1), only re-addressed.
++   - **Front projection must not reach hidden faces:** a face whose normal points away from the
++     reference camera (`n · viewDir ≥ 0`) never takes straight projected UVs. It takes mirrored UVs from
++     `S`, or the `unique-plain` patch.
++     The same applies to the "leftover" card for pixels not covered by solid parts. Its back side shows
++     the mirrored texture of the visible side, not the front pixels seen through backwards.
++   - **Mirrored hidden faces need single-sided solids:** a closed volume whose hidden faces carry
++     mirrored UVs must be wound outward and use a single-sided material (`side: FrontSide` → glTF
++     `doubleSided: false` → Godot cull back). If it is double-sided, the front camera sees the inside
++     of the back faces through every transparent pixel of the front faces (pointed post tips, gaps
++     between rails). Those faces now carry mirrored opaque pixels, so the silhouette grows and the
++     colour-gate IoU drops. Thin cut-out cards (lattices, braces) stay double-sided: the back of
++     the card already is the plane-mirror. Every render used for a gate (pass shots, coverage,
++     gate, back view) must keep each mesh's own side setting, never force `DoubleSide`.
++   - **Do not mirror evident asymmetry:** if the reference itself shows that a component exists on one
++     side only (a stair on the right, a lean-to on the left), that component is `unique-plain` or
++     `none`. Mirroring is for the repeated structure, not for the object's unique identity marks.
++   - **Painted light travels with the copy:** the reference has its lighting painted in (rule 2), so a
++     mirrored face carries the lit or shaded tone of its twin. With `point-mirror`, the back-right face
++     is as bright as the front-left one. Accept it (the material is unlit) and say so in the report;
++     do not re-shade by hand.
++   - **Spec:** every component records its `hiddenFaceStrategy` and, for `unique-plain`, the source
++     patch. Put this in the component's notes / `localFeatures` and in `assumptions`. Each entry reads
++     like "mặt sau = đối xứng điểm của mặt trước-trái" so the guess stays visible.
++   - **Measured back-view check before `continue` / export:** render from the same game camera at
++     **yaw 180°** (transparent background, same framing and pixel size).
++     - For a `point-mirror` / `radial` object, this view should look like the reference itself. Run
++       `color_match_gate.py --reference ref.png --render back_yaw180.png --out back_match.json --heatmap back_diff.png`.
++       Mask out the `unique-plain` features, since they rightly differ.
++     - Report mean ΔE00 and IoU. The silhouette IoU should be ≥ 0.85, and there must be no visible
++       streaks, holes or flat cards in `back_diff.png`.
++     - For `plane-mirror` / mixed objects, record the yaw-90/180/270 turntable sheet and review it by
++       eye instead of measuring it.
++     - A smeared back is a hard stop: fix `S` / the UV clone and re-render. Do not lower thresholds
++       yourself.
++8. **No stray specks / smears — không có phần lem nhem thừa.** Seen from ANY game camera (rotated, zoomed),
++   the model shows only the object: no floating dots, no thin edge lines detached from a part, no grey
++   haze in the old shadow area. Cause seen on 82d4c9a3_0 (timber gate): (a) the painted shadow was only
++   removed where it was near-black, so its lighter fringe survived as tiny islands on the texture;
++   (b) pixels no part covered (1-2 px rims where a post is painted wider than its cylinder) went onto one
++   flat "leftover" card at mid depth. Both line up from the reference camera, so every colour/IoU gate
++   passes. Turn the camera and they float off the model. The game draws alpha-clip materials with
++   soft alpha (`World3DView._soft_alpha_display`), so ANY texel with alpha > 0 is visible.
++   - **Clean the texture before baking:** remove the painted shadow, then every isolated alpha island
++     < 30 px (`tools/structure3d.py ref` does both: `clean_texture`, `SPECK_MAX_PX`).
++   - **Leftover card = real details only:** drop leftover islands < 40 px and thin rims (fewer than 8 px
++     left after peeling 1 px) (`pruneLeftover` in `tools/structure3d_build/src/main.ts`). Prefer fixing
++     the geometry (radius / extent that matches the painted silhouette) over feeding a leftover card.
++     Log the leftover pixel count. More than a few % of the solid pixels means the parts are too small.
++   - **Measured check before export:** render the turntable (yaw 0/90/180/270) and the in-game view at
++     2× zoom on a plain background. Count alpha > 0 islands that do not touch the main body: it must be
++     0. Look at the preview with a shadow (`preview_yaw45.png`) for dots or lines floating beside the
++     object. A speck is a hard stop: clean / regrow the part, re-export, re-check.
++9. **Report** to the user, every model: mean/p95 ΔE00, IoU, the heat-map path, the sharpness ratios
++   (Laplacian / gradient) and texture size, the shadow screenshot path, any `alphaMode: BLEND` parts, and the list of surfaces that are guessed because the
++   reference does not show them. For each component, also report the `hiddenFaceStrategy` and the
++   back-view (yaw 180°) numbers or sheet from rule 7, plus the leftover pixel count and the stray-island
++   count from rule 8.
++
+ ## Mandatory Local State Gate
+ 
+ Conversation context is disposable; `.img2threejs/state.json` is the local checklist authority.
+@@ -301,6 +453,12 @@ chirality, hair, domain review, bounded correction, Divine Eye fitting, screensh
+ attachment, material, detail inventory, rig payload, character track). In short:
+ 
+ - Validate references first (`grimoire/intake/validation_rubric.md`, `check_reference_admission.py`).
++- LOCAL: colour ~100% — `color_match_gate.py` (mean ΔE00 ≤ 2, p95 ≤ 5, IoU ≥ 0.90); sharp as the
++  reference — `sharpness_gate.py` (Laplacian ≥ 0.70, gradient ≥ 0.90, texel ≥ reference pixel, lossless
++  textures); no stray specks / leftover rims from any camera (rule 8); shadow is the
++  engine's — model has no baked shadow, is solid, uses alpha MASK not BLEND; screenshot of the engine
++  shadow on the ground before export; hidden faces = symmetric counterpart of visible faces
++  (`hiddenFaceStrategy`, mirrored UVs, yaw-180° back-view check). See "LOCAL HARD RULE" above.
+ - `divine_eye.py` is deterministic-first; the VLM (`vlm_gate.py`) is a gated last layer, never
+   consulted on a hard-gate failure.
+ - A non-planar form must hold from ≥2 angles (`diagnose_render_multi_angle.py`).
+diff --git a/forge/stage4_review/color_match_gate.py b/forge/stage4_review/color_match_gate.py
+new file mode 100644
+index 0000000..2ad56f6
+--- /dev/null
++++ b/forge/stage4_review/color_match_gate.py
+@@ -0,0 +1,167 @@
++#!/usr/bin/env python3
++"""LOCAL GATE (kiem-hiep): colour must match the reference ~100%, measured, not eyeballed.
++
++Compares a render taken from the reference camera against the reference image, INSIDE the
++silhouette both share, cell by cell, with CIEDE2000 (forge/_shared/color_metrics.py).
++
++  ΔE00 < 1   : not perceptible
++  ΔE00 1..2  : perceptible only on close inspection
++  ΔE00 2..10 : perceptible at a glance
++
++Default pass: mean ΔE00 <= 2.0 AND p95 ΔE00 <= 5.0 AND silhouette IoU >= 0.90.
++Exit 0 = pass, 1 = fail, 2 = bad input. Writes a JSON report and (optional) a heat-map PNG.
++
++Both images are aligned by their foreground bounding box (alpha > 128, or non-background when the
++image has no alpha: --bg "r,g,b"), resampled to a common lattice (--grid, default 128 on the long
++side, never finer than half the smaller image), premultiplied; colour is read only on cells solid in
++both, best match within +-1 cell (--reg) so sub-pixel misregistration on foliage is not counted as
++colour error. Calibrated: the same art rescaled x0.75 / x2 passes; a +30 red shift fails; +4 passes.
++The reference's painted ground shadow is NOT the model: pass --ignore-below <0..1> to drop the
++bottom fraction of the reference box when the sprite has a baked shadow under its feet, or mask it.
++
++  python3 forge/stage4_review/color_match_gate.py --reference ref.png --render shot.png \
++      --out color_match.json [--heatmap diff.png] [--mean-max 2] [--p95-max 5]
++"""
++from __future__ import annotations
++
++import argparse
++import json
++import sys
++from pathlib import Path
++
++from PIL import Image
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
++from _shared.color_metrics import delta_e_rgb  # noqa: E402
++
++
++def _mask_img(img: Image.Image, bg: tuple[int, int, int] | None, tol: int) -> Image.Image:
++    img = img.convert("RGBA")
++    if bg is None:
++        return img
++    px = img.load()
++    w, h = img.size
++    for y in range(h):
++        for x in range(w):
++            r, g, b, a = px[x, y]
++            if abs(r - bg[0]) <= tol and abs(g - bg[1]) <= tol and abs(b - bg[2]) <= tol:
++                px[x, y] = (r, g, b, 0)
++    return img
++
++
++def _bbox(img: Image.Image) -> tuple[int, int, int, int] | None:
++    a = img.getchannel("A").point(lambda v: 255 if v > 128 else 0)
++    return a.getbbox()
++
++
++def _lattice(img: Image.Image, box: tuple[int, int, int, int], gw: int, gh: int) -> Image.Image:
++    ## Premultiplied ("RGBa") so transparent pixels' RGB never bleeds into a cell's colour.
++    return img.crop(box).convert("RGBa").resize((gw, gh), Image.Resampling.BOX).convert("RGBA")
++
++
++def main() -> int:
++    for st in (sys.stdout, sys.stderr):   # Windows console (cp1252) cannot print ΔE
++        if hasattr(st, "reconfigure"):
++            st.reconfigure(encoding="utf-8", errors="replace")
++    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
++    ap.add_argument("--reference", required=True, type=Path)
++    ap.add_argument("--render", required=True, type=Path)
++    ap.add_argument("--out", required=True, type=Path)
++    ap.add_argument("--heatmap", type=Path)
++    ap.add_argument("--grid", type=int, default=128)
++    ap.add_argument("--mean-max", type=float, default=2.0)
++    ap.add_argument("--p95-max", type=float, default=5.0)
++    ap.add_argument("--iou-min", type=float, default=0.90)
++    ap.add_argument("--bg", help='background colour "r,g,b" for images without alpha (applied to both)')
++    ap.add_argument("--bg-tol", type=int, default=6)
++    ap.add_argument("--reg", type=int, default=1, help="registration tolerance in cells (0 = strict)")
++    ap.add_argument("--ignore-below", type=float, default=0.0,
++                    help="drop this bottom fraction of the reference box (painted ground shadow)")
++    a = ap.parse_args()
++
++    bg = tuple(int(v) for v in a.bg.split(",")) if a.bg else None
++    try:
++        ref = _mask_img(Image.open(a.reference), bg, a.bg_tol)
++        ren = _mask_img(Image.open(a.render), bg, a.bg_tol)
++    except OSError as e:
++        print(f"bad input: {e}", file=sys.stderr)
++        return 2
++    rb, nb = _bbox(ref), _bbox(ren)
++    if rb is None or nb is None:
++        print("bad input: empty silhouette (no alpha and no --bg?)", file=sys.stderr)
++        return 2
++    if a.ignore_below > 0:
++        cut = int((rb[3] - rb[1]) * a.ignore_below)
++        rb = (rb[0], rb[1], rb[2], rb[3] - cut)
++        ncut = int((nb[3] - nb[1]) * a.ignore_below)
++        nb = (nb[0], nb[1], nb[2], nb[3] - ncut)
++    rw, rh = rb[2] - rb[0], rb[3] - rb[1]
++    nw, nh = nb[2] - nb[0], nb[3] - nb[1]
++    ## Never sample finer than the smaller of the two images: upsampling invents sub-pixel detail that
++    ## then reads as colour error. Each cell averages >= 2x2 source pixels of the smaller image.
++    long_side = min(a.grid, max(rw, rh) // 2, max(nw, nh) // 2)
++    s = max(8, long_side) / max(rw, rh)
++    gw, gh = max(8, round(rw * s)), max(8, round(rh * s))
++    R = _lattice(ref, rb, gw, gh).load()
++    N = _lattice(ren, nb, gw, gh).load()
++
++    des: list[float] = []
++    inter = union = 0
++    heat = Image.new("RGB", (gw, gh), (0, 0, 0)) if a.heatmap else None
++    hp = heat.load() if heat else None
++    for y in range(gh):
++        for x in range(gw):
++            r, n = R[x, y], N[x, y]
++            fr, fn = r[3] > 128, n[3] > 128
++            if fr or fn:
++                union += 1
++            if fr and fn:
++                inter += 1
++            ## Colour only on cells SOLID in both (alpha >= 250): an edge cell mixes colour with transparent
++            ## pixels (PIL does not premultiply), so its colour is resampling noise, not the model.
++            if r[3] >= 250 and n[3] >= 250:
++                ## Registration tolerance: best match within +-reg cells (a render is never aligned to the
++                ## sub-pixel; on foliage / fine pattern a half-pixel shift alone reads as large ΔE).
++                d = delta_e_rgb(r[:3], n[:3])
++                for dy in range(-a.reg, a.reg + 1):
++                    for dx in range(-a.reg, a.reg + 1):
++                        if d < 0.5 or (dx == 0 and dy == 0):
++                            continue
++                        xx, yy = x + dx, y + dy
++                        if 0 <= xx < gw and 0 <= yy < gh:
++                            m = N[xx, yy]
++                            if m[3] >= 250:
++                                d = min(d, delta_e_rgb(r[:3], m[:3]))
++                des.append(d)
++                if hp is not None:
++                    v = min(255, int(d * 255 / 10.0))   # 0 = black, ΔE>=10 = full red
++                    hp[x, y] = (v, int(255 - v) if d <= a.mean_max else 0, 0)
++    if not des:
++        print("bad input: silhouettes do not overlap", file=sys.stderr)
++        return 2
++    des.sort()
++    mean = sum(des) / len(des)
++    p95 = des[min(len(des) - 1, int(len(des) * 0.95))]
++    iou = inter / union if union else 0.0
++    ok = mean <= a.mean_max and p95 <= a.p95_max and iou >= a.iou_min
++    report = {
++        "gate": "color_match",
++        "pass": ok,
++        "meanDeltaE00": round(mean, 3),
++        "p95DeltaE00": round(p95, 3),
++        "maxDeltaE00": round(des[-1], 3),
++        "silhouetteIoU": round(iou, 4),
++        "thresholds": {"mean": a.mean_max, "p95": a.p95_max, "iou": a.iou_min, "regCells": a.reg},
++        "cells": len(des),
++        "reference": str(a.reference),
++        "render": str(a.render),
++    }
++    a.out.write_text(json.dumps(report, indent=2), encoding="utf-8")
++    if heat is not None:
++        heat.resize((gw * 3, gh * 3), Image.Resampling.NEAREST).save(a.heatmap)
++    print(json.dumps(report))
++    return 0 if ok else 1
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/forge/stage4_review/sharpness_gate.py b/forge/stage4_review/sharpness_gate.py
+new file mode 100644
+index 0000000..b49478f
+--- /dev/null
++++ b/forge/stage4_review/sharpness_gate.py
+@@ -0,0 +1,131 @@
++#!/usr/bin/env python3
++"""LOCAL GATE (kiem-hiep): the model must be as SHARP as the reference (ảnh model 3D phải có độ nét).
++
++color_match_gate.py averages colour over a coarse lattice, so a blurry texture still passes it.
++This gate measures detail at the reference's own pixel size:
++
++  1. both images are cropped to their foreground box (alpha > 128, or --bg "r,g,b");
++  2. the render must cover at least as many pixels as the reference crop (else: re-render larger);
++     it is then resampled (LANCZOS) down to the reference crop size;
++  3. inside the shared silhouette, eroded by --erode px so the outline itself is not counted,
++     edge energy = mean |Laplacian| and mean Sobel gradient magnitude are measured on luminance;
++  4. ratio = render / reference; pass = Laplacian ratio >= --min-lap (0.70) AND gradient ratio >= --min-grad (0.90).
++
++Calibrated on a VLTK house sprite: identical = 1.00/1.00; the same art rendered x2 and resampled back =
++0.83/1.00 (pass); Gaussian blur 0.5 px = 0.48/0.87 (fail); 1 px = 0.18/0.62 (fail); a render smaller
++than the reference = fail before measuring.
++Exit 0 = pass, 1 = fail, 2 = bad input. Writes a JSON report.
++
++  python3 forge/stage4_review/sharpness_gate.py --reference ref.png --render shot.png \
++      --out sharpness.json [--min-lap 0.70] [--min-grad 0.90] [--erode 2]
++"""
++from __future__ import annotations
++
++import argparse
++import json
++import sys
++from pathlib import Path
++
++from PIL import Image, ImageChops, ImageFilter
++
++
++def _masked(img: Image.Image, bg: tuple[int, int, int] | None, tol: int) -> Image.Image:
++    img = img.convert("RGBA")
++    if bg is None:
++        return img
++    px = img.load()
++    w, h = img.size
++    for y in range(h):
++        for x in range(w):
++            r, g, b, a = px[x, y]
++            if abs(r - bg[0]) <= tol and abs(g - bg[1]) <= tol and abs(b - bg[2]) <= tol:
++                px[x, y] = (r, g, b, 0)
++    return img
++
++
++def _solid(img: Image.Image) -> Image.Image:
++    return img.getchannel("A").point(lambda v: 255 if v > 128 else 0)
++
++
++def _energy(lum: Image.Image, mask: Image.Image) -> tuple[float, float, int]:
++    lap = lum.filter(ImageFilter.Kernel((3, 3), (0, 1, 0, 1, -4, 1, 0, 1, 0), scale=1, offset=128))
++    gx = lum.filter(ImageFilter.Kernel((3, 3), (-1, 0, 1, -2, 0, 2, -1, 0, 1), scale=1, offset=128))
++    gy = lum.filter(ImageFilter.Kernel((3, 3), (-1, -2, -1, 0, 0, 0, 1, 2, 1), scale=1, offset=128))
++    lp, xp, yp, mp = lap.load(), gx.load(), gy.load(), mask.load()
++    w, h = lum.size
++    s_lap = s_grad = 0.0
++    n = 0
++    for y in range(h):
++        for x in range(w):
++            if mp[x, y]:
++                s_lap += abs(lp[x, y] - 128)
++                s_grad += ((xp[x, y] - 128) ** 2 + (yp[x, y] - 128) ** 2) ** 0.5
++                n += 1
++    return (s_lap / n, s_grad / n, n) if n else (0.0, 0.0, 0)
++
++
++def _lum_on_black(img: Image.Image) -> Image.Image:
++    base = Image.new("RGBA", img.size, (0, 0, 0, 255))
++    base.alpha_composite(img)
++    return base.convert("L")
++
++
++def main() -> int:
++    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
++    ap.add_argument("--reference", required=True, type=Path)
++    ap.add_argument("--render", required=True, type=Path)
++    ap.add_argument("--out", required=True, type=Path)
++    ap.add_argument("--min-lap", type=float, default=0.70, help="min render/reference Laplacian energy (fine detail)")
++    ap.add_argument("--min-grad", type=float, default=0.90, help="min render/reference gradient energy (edges)")
++    ap.add_argument("--erode", type=int, default=2, help="px trimmed off the silhouette before measuring")
++    ap.add_argument("--bg", help='background colour "r,g,b" for images without alpha (applied to both)')
++    ap.add_argument("--bg-tol", type=int, default=6)
++    args = ap.parse_args()
++
++    bg = tuple(int(v) for v in args.bg.split(",")) if args.bg else None
++    try:
++        ref = _masked(Image.open(args.reference), bg, args.bg_tol)
++        ren = _masked(Image.open(args.render), bg, args.bg_tol)
++    except OSError as e:
++        print(f"bad input: {e}", file=sys.stderr)
++        return 2
++    rb, nb = _solid(ref).getbbox(), _solid(ren).getbbox()
++    if not rb or not nb:
++        print("bad input: empty foreground", file=sys.stderr)
++        return 2
++    ref = ref.crop(rb)
++    ren = ren.crop(nb)
++    report: dict = {"reference": str(args.reference), "render": str(args.render),
++                    "reference_px": list(ref.size), "render_px": list(ren.size),
++                    "min_lap": args.min_lap, "min_grad": args.min_grad}
++    if ren.width < ref.width or ren.height < ref.height:
++        report.update(passed=False, reason="render smaller than the reference crop: re-render at >= reference size "
++                                           "(a small render is upscaled = blurry by construction)")
++        args.out.write_text(json.dumps(report, indent=2), encoding="utf-8")
++        print(report["reason"])
++        return 1
++    ren = ren.convert("RGBa").resize(ref.size, Image.Resampling.LANCZOS).convert("RGBA")
++
++    mask = ImageChops.multiply(_solid(ref), _solid(ren))  # solid in BOTH
++    if args.erode > 0:
++        mask = mask.filter(ImageFilter.MinFilter(args.erode * 2 + 1))
++
++    lap_ref, grad_ref, n = _energy(_lum_on_black(ref), mask)
++    lap_ren, grad_ren, _ = _energy(_lum_on_black(ren), mask)
++    if n == 0 or lap_ref <= 0 or grad_ref <= 0:
++        print("bad input: no shared interior to measure (silhouettes do not overlap)", file=sys.stderr)
++        return 2
++    r_lap, r_grad = lap_ren / lap_ref, grad_ren / grad_ref
++    passed = r_lap >= args.min_lap and r_grad >= args.min_grad
++    report.update(pixels=n, laplacian_ref=round(lap_ref, 3), laplacian_render=round(lap_ren, 3),
++                  gradient_ref=round(grad_ref, 3), gradient_render=round(grad_ren, 3),
++                  laplacian_ratio=round(r_lap, 3), gradient_ratio=round(r_grad, 3), passed=passed)
++    args.out.parent.mkdir(parents=True, exist_ok=True)
++    args.out.write_text(json.dumps(report, indent=2), encoding="utf-8")
++    print(f"sharpness: laplacian x{r_lap:.3f} (min {args.min_lap}), gradient x{r_grad:.3f} (min {args.min_grad}) -> "
++          f"{'PASS' if passed else 'FAIL'}")
++    return 0 if passed else 1
++
++
++if __name__ == "__main__":
++    sys.exit(main())

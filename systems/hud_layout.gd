@@ -306,8 +306,53 @@ const ELEMENTS := {
 	},
 }
 
+## Màn DỌC lưu riêng mục [hud_layout_portrait] (kéo / đổi cỡ ở dọc không làm lệch bố cục ngang và ngược lại).
+const SECTION_PORTRAIT := "hud_layout_portrait"
+## Mặc định riêng cho màn dọc (đè lên ELEMENTS). Vị trí gốc ở dọc do main.gd / SkillBarUI tự xếp theo khung 720 rộng;
+## offset ở đây = 0 để mọi thứ nằm đúng chỗ gốc dọc.
+const PORTRAIT_DEFAULTS := {
+	"skill_s1": {"offset_x": 0.0, "offset_y": 0.0},
+	"skill_s2": {"offset_x": 0.0, "offset_y": 0.0},
+	"skill_s3": {"offset_x": 0.0, "offset_y": 0.0},
+	"skill_s4": {"offset_x": 0.0, "offset_y": 0.0},
+	"skill_s5": {"offset_x": 0.0, "offset_y": 0.0},
+	"skill_s6": {"offset_x": 0.0, "offset_y": 0.0},
+	"skill_s7": {"offset_x": 0.0, "offset_y": 0.0},
+	"skill_jump": {"offset_x": 0.0, "offset_y": 0.0},
+	"skill_horse": {"offset_x": 0.0, "offset_y": 0.0},
+	"quick_items": {"offset_x": 0.0, "offset_y": 0.0},
+	"side_menu": {"offset_x": 0.0, "offset_y": 0.0},
+	"auto_button": {"offset_x": 0.0, "offset_y": 0.0},
+	"bottom_bar": {"offset_x": 0.0, "offset_y": 0.0},
+	"chat_box": {"width": 520.0},
+}
+
 static var _loaded := false
+static var _loaded_portrait := false
 static var _data: Dictionary = {}
+
+static func is_portrait() -> bool:
+	return GameSettings.portrait()
+
+static func _section() -> String:
+	return SECTION_PORTRAIT if is_portrait() else SECTION
+
+## Mặc định của 1 phần tử theo hướng màn hiện tại.
+static func default_of(id: String) -> Dictionary:
+	if not ELEMENTS.has(id):
+		return {"offset_x": 0.0, "offset_y": 0.0, "scale": 1.0}
+	var d: Dictionary = ELEMENTS[id].duplicate()
+	if is_portrait() and PORTRAIT_DEFAULTS.has(id):
+		var o: Dictionary = PORTRAIT_DEFAULTS[id]
+		for k in o:
+			d[k] = o[k]
+	return d
+
+## Vừa đổi ngang / dọc: nạp lại bố cục của hướng mới rồi báo HUD xếp lại.
+static func reload_for_orientation() -> void:
+	_loaded = false
+	_ensure_loaded()
+	notify_changed()
 static var _listeners: Array[Callable] = []
 
 static func add_listener(c: Callable) -> void:
@@ -326,9 +371,7 @@ static func get_element(id: String) -> Dictionary:
 	_ensure_loaded()
 	if _data.has(id):
 		return _data[id]
-	if ELEMENTS.has(id):
-		return ELEMENTS[id].duplicate()
-	return {"offset_x": 0.0, "offset_y": 0.0, "scale": 1.0}
+	return default_of(id)
 
 static func get_skill_element(skill_key: String) -> Dictionary:
 	return get_element("skill_" + skill_key)
@@ -361,7 +404,7 @@ static func set_element_property(id: String, prop: String, val: Variant) -> void
 static func reset_element(id: String) -> void:
 	_ensure_loaded()
 	if ELEMENTS.has(id):
-		_data[id] = ELEMENTS[id].duplicate()
+		_data[id] = default_of(id)
 		_save_element(id, _data[id])
 		notify_changed()
 
@@ -369,17 +412,18 @@ static func reset_all() -> void:
 	_ensure_loaded()
 	_data.clear()
 	for id in ELEMENTS:
-		_data[id] = ELEMENTS[id].duplicate()
+		_data[id] = default_of(id)
 	var cfg := ConfigFile.new()
-	if cfg.load(SETTINGS_PATH) == OK:
-		cfg.erase_section(SECTION)
+	if cfg.load(SETTINGS_PATH) == OK and cfg.has_section(_section()):
+		cfg.erase_section(_section())
 		cfg.save(SETTINGS_PATH)
 	notify_changed()
 
 static func _ensure_loaded() -> void:
-	if _loaded:
+	if _loaded and _loaded_portrait == is_portrait():
 		return
 	_loaded = true
+	_loaded_portrait = is_portrait()
 	_load_from_file()
 
 static func _load_from_file() -> void:
@@ -387,11 +431,12 @@ static func _load_from_file() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) != OK:
 		return
+	var sec := _section()
 	for id in ELEMENTS:
-		if cfg.has_section_key(SECTION, id):
-			var val: Variant = cfg.get_value(SECTION, id)
+		if cfg.has_section_key(sec, id):
+			var val: Variant = cfg.get_value(sec, id)
 			if val is Dictionary:
-				var def: Dictionary = ELEMENTS[id].duplicate()
+				var def: Dictionary = default_of(id)
 				for k in val:
 					def[k] = val[k]
 				_data[id] = def
@@ -399,5 +444,5 @@ static func _load_from_file() -> void:
 static func _save_element(id: String, val: Dictionary) -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS_PATH)
-	cfg.set_value(SECTION, id, val)
+	cfg.set_value(_section(), id, val)
 	cfg.save(SETTINGS_PATH)

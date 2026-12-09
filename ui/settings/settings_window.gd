@@ -48,6 +48,9 @@ var _zoom_value: Label
 var _reset_zoom_btn: Button
 var _graphics_label: Label
 var _render_3d_label: Label
+var _portrait_label: Label
+var _portrait_check: CheckButton
+var _portrait_note: Label
 var _render_3d_check: CheckButton
 var _render_3d_note: Label
 var _hide_players_check: CheckButton
@@ -349,6 +352,23 @@ func _build_graphics_section() -> void:
 	_render_3d_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_basic_container.add_child(_render_3d_note)
 
+	## Màn hình dọc: áp trong map chơi + Hub (đăng nhập / chọn nhân vật dựng theo màn ngang nên vẫn ngang).
+	var portrait_row := HBoxContainer.new()
+	portrait_row.add_theme_constant_override("separation", 8)
+	_basic_container.add_child(portrait_row)
+	_portrait_label = SocialUi.label(tr("Màn hình dọc (điện thoại cầm dọc)"))
+	_portrait_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_portrait_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_portrait_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	portrait_row.add_child(_portrait_label)
+	_portrait_check = _check("", GameSettings.portrait_pref(), portrait_row)
+	_portrait_check.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_portrait_check.toggled.connect(func(on: bool) -> void:
+		GameSettings.set_portrait.call_deferred(on))   ## đổi khung sau khi nút xử lý xong
+	_portrait_note = SocialUi.label(tr("Áp cho mọi màn: đăng nhập, chọn server, Hub và map chơi. Bố cục nút ngang / dọc lưu riêng."), SocialUi.MUTED, 13)
+	_portrait_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_basic_container.add_child(_portrait_note)
+
 	## Giảm tải / giảm lag: tắt ảnh người, ảnh quái (chỉ còn tên + thanh máu), tắt hiệu ứng skill.
 	_hide_players_check = _check(tr("Tắt ảnh người"), GameSettings.hide_players(), _basic_container)
 	_hide_players_check.toggled.connect(GameSettings.set_hide_players)
@@ -356,6 +376,25 @@ func _build_graphics_section() -> void:
 	_hide_monsters_check.toggled.connect(GameSettings.set_hide_monsters)
 	_hide_fx_check = _check(tr("Tắt hiệu ứng skill"), GameSettings.hide_skill_fx(), _basic_container)
 	_hide_fx_check.toggled.connect(GameSettings.set_hide_skill_fx)
+	var crowd_row := HBoxContainer.new()
+	crowd_row.add_theme_constant_override("separation", 8)
+	_basic_container.add_child(crowd_row)
+	var crowd_label := SocialUi.label(tr("Số người vẽ đầy đủ khi đông"))
+	crowd_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	crowd_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	crowd_row.add_child(crowd_label)
+	for limit in GameSettings.CROWD_LIMITS:
+		var btn := SocialUi.small_button(tr("Tất cả") if limit == 0 else str(limit))
+		btn.toggle_mode = true
+		btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		btn.button_pressed = GameSettings.crowd_limit() == limit
+		btn.set_meta(&"crowd_limit", limit)
+		btn.pressed.connect(func() -> void:
+			GameSettings.set_crowd_limit(limit)
+			for other in crowd_row.get_children():
+				if other is Button:
+					(other as Button).button_pressed = int(other.get_meta(&"crowd_limit")) == limit)
+		crowd_row.add_child(btn)
 	_lite_note = SocialUi.label(tr("Giảm tải, đỡ lag khi đông người. Tắt ảnh thì chỉ còn thấy tên và thanh máu; vẫn chọn và đánh được như thường."), SocialUi.MUTED, 13)
 	_lite_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_basic_container.add_child(_lite_note)
@@ -481,6 +520,9 @@ func _refresh_texts() -> void:
 		_graphics_label.text = tr("Hiển thị")
 		_render_3d_label.text = tr("Map đánh quái dạng 3D (thử nghiệm)")
 		_render_3d_note.text = tr("Map chưa có bản 3D thì vẫn hiện 2D. Chỉ số và cách chơi không đổi.")
+	if _portrait_label != null:
+		_portrait_label.text = tr("Màn hình dọc (điện thoại cầm dọc)")
+		_portrait_note.text = tr("Áp cho mọi màn: đăng nhập, chọn server, Hub và map chơi. Bố cục nút ngang / dọc lưu riêng.")
 	if _hide_players_check != null:
 		_hide_players_check.text = tr("Tắt ảnh người")
 		_hide_monsters_check.text = tr("Tắt ảnh quái")

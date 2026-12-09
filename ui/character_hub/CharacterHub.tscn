@@ -585,7 +585,7 @@ offset_right = 1280.0
 offset_bottom = 64.0
 mouse_filter = 2
 
-[node name="PlayButton" type="TextureButton" parent="Stage/TopBar"]
+[node name="ChallengeButton" type="TextureButton" parent="Stage/TopBar"]
 unique_name_in_owner = true
 layout_mode = 0
 offset_left = 18.0
@@ -593,11 +593,11 @@ offset_top = 2.0
 offset_right = 148.0
 offset_bottom = 60.0
 mouse_default_cursor_shape = 2
-texture_normal = ExtResource("btn_pk_tex")
+texture_normal = ExtResource("btn_va_tex")
 ignore_texture_size = true
 stretch_mode = 5
 
-[node name="PlayLabel" type="Label" parent="Stage/TopBar/PlayButton"]
+[node name="ChallengeLabel" type="Label" parent="Stage/TopBar/ChallengeButton"]
 visible = false
 layout_mode = 1
 anchors_preset = 15
@@ -618,7 +618,7 @@ theme_override_font_sizes/font_size = 17
 text = ""
 vertical_alignment = 1
 
-[node name="ChallengeButton" type="TextureButton" parent="Stage/TopBar"]
+[node name="PlayButton" type="TextureButton" parent="Stage/TopBar"]
 unique_name_in_owner = true
 layout_mode = 0
 offset_left = 154.0
@@ -626,11 +626,11 @@ offset_top = 2.0
 offset_right = 284.0
 offset_bottom = 60.0
 mouse_default_cursor_shape = 2
-texture_normal = ExtResource("btn_va_tex")
+texture_normal = ExtResource("btn_pk_tex")
 ignore_texture_size = true
 stretch_mode = 5
 
-[node name="ChallengeLabel" type="Label" parent="Stage/TopBar/ChallengeButton"]
+[node name="PlayLabel" type="Label" parent="Stage/TopBar/PlayButton"]
 visible = false
 layout_mode = 1
 anchors_preset = 15

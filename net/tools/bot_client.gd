@@ -45,7 +45,8 @@ var enmity: Dictionary = {}       ## {state, other, name, launcher}
 var pvp_hits: Array = []          ## [{from, hit}]
 var dead := false                 ## gửi cờ FLAG_DEAD trong C_MOVE
 var mstates: Array = []           ## [[monster_eid, state_id, giây]] (S_MSTATE)
-var casts: Array = []             ## [{caster, skill, level, flags, target, aim}] (S_CAST)
+var casts: Array = []             ## [{caster, skill, level, flags, target, aim}] (S_CASTS)
+var cast_tpls: Dictionary = {}    ## Vector2i(caster, tpl) -> gói đòn (S_CAST_TPL)
 var closed := false
 var battle_msgs: Array = []       ## gói S_BATTLE nhận được (chiến trường)
 var battle_state: Dictionary = {} ## gói "state" mới nhất
@@ -186,18 +187,27 @@ func declare_enmity(target: int) -> void:
 	b.put_u32(target)
 	_send(b, NetProto.CH_RELIABLE)
 
-func pvp_hit(target: int, min_d: int, max_d: int) -> void:
-	var a := CombatantStats.new()
-	a.attack_rating = 999
-	var raw := PvpHit.encode(a, min_d, max_d, CombatFormulas.DamageType.PHYSICS, 0, null)
+## `victim_side`: đòn của chiêu đã gửi kèm gói đòn trong C_CAST (server bỏ nếu đích là người chơi thật).
+func pvp_hit(target: int, min_d: int, max_d: int, victim_side := false) -> void:
+	var raw := pvp_payload(min_d, max_d, victim_side)
 	var b := NetProto.writer(NetProto.C_PVP_HIT)
 	b.put_u32(target)
 	b.put_u32(raw.size())
 	b.put_data(raw)
 	_send(b, NetProto.CH_RELIABLE)
 
-## `fire_cs` < 0: gói kiểu máy cũ (không có byte thời gian chờ bắn đạn).
-func cast(skill_id: int, lv: int, target_eid: int, aim: Vector2, cast_flags := 0, fire_cs := -1) -> void:
+## Gói đòn PvP như máy thật gửi (C_PVP_HIT / kèm C_CAST).
+func pvp_payload(min_d: int, max_d: int, victim_side := false) -> PackedByteArray:
+	var a := CombatantStats.new()
+	a.attack_rating = 999
+	var mods: CombatFormulas.HitModifiers = null
+	if victim_side:
+		mods = CombatFormulas.HitModifiers.new()
+		mods.victim_side = true
+	return PvpHit.encode(a, min_d, max_d, CombatFormulas.DamageType.PHYSICS, 0, mods)
+
+## `fire_cs` < 0: gói kiểu máy cũ (không có byte thời gian chờ bắn đạn). `pvp`: gói đòn kèm (cần fire_cs >= 0).
+func cast(skill_id: int, lv: int, target_eid: int, aim: Vector2, cast_flags := 0, fire_cs := -1, pvp := PackedByteArray()) -> void:
 	var b := NetProto.writer(NetProto.C_CAST)
 	b.put_u16(skill_id)
 	b.put_u8(lv)
@@ -206,6 +216,9 @@ func cast(skill_id: int, lv: int, target_eid: int, aim: Vector2, cast_flags := 0
 	NetProto.put_state_pos(b, aim)
 	if fire_cs >= 0:
 		b.put_u8(fire_cs)
+		if not pvp.is_empty():
+			b.put_u32(pvp.size())
+			b.put_data(pvp)
 	_send(b, NetProto.CH_RELIABLE)
 
 ## Gửi đúng gói game thật dùng (C_DAMAGE_BATCH, NetClient._flush_damage): 1 quái, 1 đòn, có khựng.
@@ -520,11 +533,20 @@ func _on_packet(pkt: PackedByteArray) -> void:
 			var pa := b.get_u32()
 			var pn := b.get_u32()
 			pvp_hits.append({"from": pa, "hit": PvpHit.decode(b.get_data(pn)[1])})
-		NetProto.S_CAST:
-			var cst := {"caster": b.get_u32(), "skill": b.get_u16(), "level": b.get_u8(), "flags": b.get_u8(), "target": b.get_u32()}
-			cst["aim"] = NetProto.get_state_pos(b)
-			cst["fire_cs"] = b.get_u8() if b.get_available_bytes() >= 1 else -1
-			casts.append(cst)
+		NetProto.S_CAST_TPL:
+			var tc := b.get_u32()
+			var ti := b.get_u8()
+			var tn := b.get_u32()
+			cast_tpls[Vector2i(tc, ti)] = PvpHit.decode(b.get_data(tn)[1])
+		NetProto.S_CASTS:
+			for i in b.get_u16():
+				var cst := {"caster": b.get_u32(), "skill": b.get_u16(), "level": b.get_u8(), "flags": b.get_u8(), "target": b.get_u32()}
+				cst["aim"] = NetProto.get_state_pos(b)
+				cst["fire_cs"] = b.get_u8()
+				var tpl := b.get_u8()
+				cst["pvp"] = cast_tpls.get(Vector2i(int(cst.caster), tpl), {})
+				if int(cst.caster) != eid:
+					casts.append(cst)
 		NetProto.S_CHAT:
 			var ch := b.get_u8()
 			b.get_u32()

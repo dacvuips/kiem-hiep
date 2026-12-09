@@ -12,7 +12,16 @@ const TILE_WIDTH := 84.0
 const ICON_SIZE := 40.0
 const LOCKED_TINT := Color(0.38, 0.38, 0.38, 0.8)
 
+## Màn dọc (GameSettings.portrait lúc mở bảng): bề ngang khung, số cột skill, chiều cao chia đều cho các thẻ phái.
+const P_WIDTH := 700.0
+const P_GRID_COLUMNS := 7
+const P_HEIGHT_BUDGET := 1000.0   ## phần cao dành cho các thẻ (trừ tiêu đề + lời dặn)
+const P_CARD_CHROME := 110.0      ## tên phái + chính/tà + nút Gia nhập + viền mỗi thẻ
+
 var _profile: PlayerProfile
+var _portrait := false
+var _columns := GRID_COLUMNS
+var _scroll_h := 300.0
 var _done := false
 var _status: Label
 
@@ -33,10 +42,18 @@ func _init(profile: PlayerProfile = null) -> void:
 		"Đại hiệp đã đạt cấp %d. Hãy chọn 1 môn phái hệ %s — đã gia nhập thì KHÔNG thể đổi phái.\nSkill sáng = đủ cấp học ngay, tối = cần lên cấp."
 		% [profile.level if profile else PlayerProfile.NEWBIE_LEVEL, ElementTypes.ELEMENT_NAME.get(element, "")], 420.0)
 	_profile = profile
-	var cards := HBoxContainer.new()
-	cards.add_theme_constant_override("separation", 12)
+	## Màn DỌC: các phái xếp chồng từ trên xuống, mỗi thẻ rộng hết khung (nhiều cột skill hơn, khung cuộn thấp hơn) để
+	## cả bảng vừa bề ngang 720 mà không phải thu nhỏ chữ.
+	var sects := SectRegistry.get_by_element(element)
+	_portrait = GameSettings.portrait()
+	if _portrait:
+		custom_minimum_size.x = P_WIDTH
+		_columns = P_GRID_COLUMNS
+		_scroll_h = clampf((P_HEIGHT_BUDGET - P_CARD_CHROME * sects.size()) / maxf(sects.size(), 1.0), 140.0, 300.0)
+	var cards: BoxContainer = VBoxContainer.new() if _portrait else HBoxContainer.new()
+	cards.add_theme_constant_override("separation", 8 if _portrait else 12)
 	body.add_child(cards)
-	for sect in SectRegistry.get_by_element(element):
+	for sect in sects:
 		cards.add_child(_card(sect))
 	close_button.visible = false   ## bắt buộc chọn phái: không đóng được
 	## Lý do không vào được phái (ở Hub không có nhân vật để báo -> hiện ngay trên bảng).
@@ -55,10 +72,12 @@ func _card(sect: SectDefinition) -> PanelContainer:
 	var skills := sect.skills.filter(func(s: SkillDefinition) -> bool: return not s.is_hidden and not s.is_basic_attack)
 	skills.sort_custom(func(a: SkillDefinition, b: SkillDefinition) -> bool: return a.req_level < b.req_level)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(GRID_COLUMNS * (TILE_WIDTH + 4), 300)
+	scroll.custom_minimum_size = Vector2(_columns * (TILE_WIDTH + 4), _scroll_h)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var grid := GridContainer.new()
-	grid.columns = GRID_COLUMNS
+	grid.columns = _columns
+	if _portrait:
+		grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	grid.add_theme_constant_override("h_separation", 4)
 	grid.add_theme_constant_override("v_separation", 6)
 	scroll.add_child(grid)

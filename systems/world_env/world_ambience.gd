@@ -9,13 +9,16 @@ class_name WorldAmbience
 ## chỉ sáng quanh NGƯỜI CHƠI (mình + người khác) và quanh CHIÊU THỨC đang bay / nổ (nhóm "fx_light": VltkMissile,
 ## VltkEffect, Projectile tự vào nhóm) — màu quầng sáng lấy theo màu ảnh chiêu.
 ## Map trong động / trong nhà (MapIndoor): không thời tiết (như server gốc), ánh sáng ngày đêm giữ nguyên.
-## Không đụng: Sơn Trang (có ngày đêm riêng — FarmDayNightController), PUBG (vòng bo có thời tiết riêng).
+## Không đụng: PUBG (vòng bo có thời tiết riêng). Sơn Trang dùng chung (đống lửa soi sáng qua nhóm fx_light).
 
 const MAX_LIGHTS := 48
-const PLAYER_LIGHT_PX := 240.0     ## bán kính quầng sáng quanh người (px bản đồ, zoom 1)
+const PLAYER_LIGHT_PX := 290.0     ## bán kính quầng sáng quanh người (px bản đồ, zoom 1)
 const FX_LIGHT_PX := 150.0         ## quanh viên đạn / hiệu ứng chiêu
 const PLAYER_LIGHT_COLOR := Color(1.0, 0.90, 0.72)
 const SHADER := preload("res://systems/world_env/world_light.gdshader")
+const PuddleFieldScript := preload("res://systems/world_env/puddle_field.gd")
+const SnowFieldScript := preload("res://systems/world_env/snow_field.gd")
+const AutumnLeafFieldScript := preload("res://systems/world_env/autumn_leaf_field.gd")
 
 ## Nhuộm thêm theo mùa (nhân với màu trời).
 const WEATHER_TINT := {
@@ -36,6 +39,9 @@ var _mat: ShaderMaterial
 var _particles: SeasonParticles
 var _layer: CanvasLayer           ## lớp riêng khi cảnh không có CanvasLayer "UI" (màn test)
 var fog: FogField
+var puddles: PuddleFieldScript
+var snow: SnowFieldScript
+var autumn_leaves: AutumnLeafFieldScript
 var audio: WeatherAudio
 var _ambient := Color(1, 1, 1)
 var _tint := Color(1, 1, 1)
@@ -63,6 +69,12 @@ func _ready() -> void:
 	_particles.name = "WeatherParticles"
 	fog = FogField.new()
 	add_child(fog)
+	puddles = PuddleFieldScript.new()
+	add_child(puddles)
+	snow = SnowFieldScript.new()
+	add_child(snow)
+	autumn_leaves = AutumnLeafFieldScript.new()
+	add_child(autumn_leaves)
 	audio = WeatherAudio.new()
 	audio.name = "WeatherAudio"
 	add_child(audio)
@@ -114,6 +126,9 @@ func _process(delta: float) -> void:
 		_overlay.visible = false
 		_particles.visible = false
 		fog.target = 0.0
+		puddles.update_state(delta, 0.0, 0.0, Color.WHITE)
+		snow.update_state(delta, 0.0, Color.WHITE)
+		autumn_leaves.update_state(delta, 0.0, Color.WHITE)
 		audio.update(delta, 0.0, false)
 		return
 	## TRONG ĐỘNG / TRONG NHÀ (MapIndoor, theo cờ IsInDoor gốc): không mưa / tuyết / sương / hạt mùa, ánh sáng ngày đêm
@@ -143,6 +158,12 @@ func _process(delta: float) -> void:
 	_particles.visible = not indoor
 	_particles.set_kind(w, dark, _ambient)
 	fog.target = 1.0 if w == WorldClock.Weather.SUONG_MU else 0.0
+	var puddle_target := 1.0 if storm else 0.0
+	puddles.update_state(delta, puddle_target, flash, _ambient)
+	var snow_target := 1.0 if w == WorldClock.Weather.DONG else 0.0
+	snow.update_state(delta, snow_target, _ambient)
+	var leaf_target := 1.0 if w == WorldClock.Weather.THU else 0.0
+	autumn_leaves.update_state(delta, leaf_target, _ambient)
 	_apply_light(_collect_lights(dark))
 
 func _apply_light(n: int) -> void:
@@ -157,9 +178,7 @@ func _apply_light(n: int) -> void:
 	_mat.set_shader_parameter("light_colors", _light_colors)
 
 func _should_suspend() -> bool:
-	if PubgManager.is_active:
-		return true
-	return get_tree().root.find_child("FarmDayNightController", true, false) != null
+	return PubgManager.is_active   ## PUBG có thời tiết riêng theo bo. Sơn Trang dùng chung thời tiết thế giới.
 
 ## Thông báo khi tới giờ (mọi người cùng lúc vì cùng WorldClock). Lần đầu vào map chỉ báo buổi + hiệu ứng hiện tại.
 func _announce(ph: int, w: int) -> void:
@@ -220,8 +239,10 @@ func _collect_lights(dark: float) -> int:
 		var sp2 := w3d.project(pos, 30.0) if w3d != null else ct * pos
 		if not rect.has_point(sp2):
 			continue
-		_lights[n] = Vector4(sp2.x, sp2.y, FX_LIGHT_PX * zoom, strength * 0.95)
-		_light_colors[n] = _fx_color(f)
+		## Nguồn sáng tự đặt cỡ / màu (đống lửa Sơn Trang...): meta "light_px", "light_color".
+		var r_px := float(f.get_meta("light_px", FX_LIGHT_PX))
+		_lights[n] = Vector4(sp2.x, sp2.y, r_px * zoom, strength * 0.95)
+		_light_colors[n] = f.get_meta("light_color") if f.has_meta("light_color") else _fx_color(f)
 		n += 1
 	return n
 

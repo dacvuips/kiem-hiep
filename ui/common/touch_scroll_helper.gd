@@ -14,6 +14,7 @@ extends Node
 const DRAG_THRESHOLD := 8.0
 const FRICTION := 8.0
 const MAX_VELOCITY := 3000.0
+const RELEASE_BLOCK_MSEC := 150
 
 var scroll_container: ScrollContainer
 var body_control: Control
@@ -29,6 +30,7 @@ var _start_scroll_h: int = 0
 var _velocity_v: float = 0.0
 var _velocity_h: float = 0.0
 var _last_time_msec: int = 0
+var _block_release_until: int = 0
 
 static func attach(scroll: ScrollContainer, body: Control = null) -> Node:
 	if scroll == null or not is_instance_valid(scroll):
@@ -199,6 +201,15 @@ func _input(event: InputEvent) -> void:
 		_velocity_h = 0.0
 		return
 
+	## Một lần thả tay ra 2 sự kiện (chạm + chuột giả lập, thứ tự tuỳ máy): vừa kéo cuộn xong thì nuốt mọi sự kiện thả trong
+	## RELEASE_BLOCK_MSEC, không thì sự kiện còn lại lọt xuống nút con -> bấm nhầm.
+	if Time.get_ticks_msec() < _block_release_until and (
+			(event is InputEventScreenTouch and not event.pressed)
+			or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed)):
+		if vp != null:
+			vp.set_input_as_handled()
+		return
+
 	var is_mobile_device := DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
 	var is_touch_event := (event is InputEventScreenTouch or event is InputEventScreenDrag)
 
@@ -299,6 +310,7 @@ func _input(event: InputEvent) -> void:
 				# Đã kéo cuộn thì chặn sự kiện thả để không bấm nhầm vào nút con
 				if vp != null:
 					vp.set_input_as_handled()
+				_block_release_until = Time.get_ticks_msec() + RELEASE_BLOCK_MSEC
 
 			_is_touching = false
 			_is_dragging = false

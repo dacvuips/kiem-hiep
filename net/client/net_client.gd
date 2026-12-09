@@ -38,7 +38,7 @@ signal team_apply(applicant_eid: int, applicant_name: String, applicant_level: i
 signal guild_received(data: Dictionary)
 signal guild_list(list: Array)
 signal guild_invite(guild_name: String, from_name: String)
-signal player_cast(caster_eid: int, skill_id: int, level: int, cast_flags: int, target_eid: int, aim: Vector2, fire_delay: float)
+signal player_cast(caster_eid: int, skill_id: int, level: int, cast_flags: int, target_eid: int, aim: Vector2, fire_delay: float, pvp_hit: Dictionary)
 signal enmity_state(state: int, other_eid: int, other_name: String, launcher: bool)
 signal pvp_hit(attacker_eid: int, hit: Dictionary)
 signal camp_changed(eid: int, camp: int, nation: int)
@@ -228,9 +228,26 @@ func send_move(feet: Vector2, dir: int, action: String, z: float, flags: int) ->
 	b.put_u32(int(server_now_ms()) & 0xFFFFFFFF)   ## giờ lấy mẫu (giờ server)
 	_send(b)   ## tin cậy: gói nhỏ, tối đa 15/giây — gửi không tin cậy từ máy người chơi từng bị ENet bỏ mất hàng loạt
 
+var _cast_tpls: Dictionary = {}   ## caster eid -> {tpl -> gói đòn PvP đã giải} (S_CAST_TPL)
+var _pvp_from_at := 0
+const PVP_FROM_INTERVAL_MS := 500
+
+## Mình vừa mất máu vì đạn của `attacker_eid`: báo server để tính công giết. Đông người đánh thì tối đa 2 lần/giây, riêng
+## đòn kết liễu (`lethal`) luôn gửi — đi trước gói C_MOVE mang cờ chết.
+func report_pvp_from(attacker_eid: int, lethal: bool) -> void:
+	var now := Time.get_ticks_msec()
+	if status != Status.IN_WORLD or attacker_eid <= 0 or (not lethal and now - _pvp_from_at < PVP_FROM_INTERVAL_MS):
+		return
+	_pvp_from_at = now
+	var b := NetProto.writer(NetProto.C_PVP_FROM)
+	b.put_u32(attacker_eid)
+	_send(b)
+
 ## Mình vừa ra chiêu: server chuyển cho người xung quanh vẽ lại. `aim` = toạ độ chân điểm nhắm (px thế giới).
 ## `fire_delay` (giây): máy mình chờ bao lâu mới bắn đạn (60% động tác) — máy người xem chờ đúng chừng đó rồi mới vẽ đạn.
-func send_cast(skill_id: int, level: int, cast_flags: int, target_eid: int, aim: Vector2, fire_delay := 0.0) -> void:
+## `pvp_payload`: gói đòn PvP (VltkCastContext.pvp_payload) — máy đối thủ tự tính trúng theo đạn vẽ lại. Rỗng = không kèm.
+func send_cast(skill_id: int, level: int, cast_flags: int, target_eid: int, aim: Vector2, fire_delay := 0.0,
+		pvp_payload := PackedByteArray()) -> void:
 	if status != Status.IN_WORLD:
 		return
 	var b := NetProto.writer(NetProto.C_CAST)
@@ -240,6 +257,10 @@ func send_cast(skill_id: int, level: int, cast_flags: int, target_eid: int, aim:
 	b.put_u32(target_eid)
 	NetProto.put_state_pos(b, aim)
 	b.put_u8(clampi(roundi(fire_delay * 100.0), 0, NetProto.CAST_FIRE_DELAY_MAX_CS))
+	var n := pvp_payload.size() if pvp_payload.size() <= PvpHit.MAX_BYTES else 0
+	b.put_u32(n)
+	if n > 0:
+		b.put_data(pvp_payload)
 	_send(b)
 
 ## Báo bùa mình vừa áp lên quái (choáng, làm chậm, bùa phái...) để server chuyển cho người khác đang thấy quái đó vẽ hình.
@@ -696,6 +717,7 @@ func _on_packet(pkt: PackedByteArray) -> void:
 				WorldClock.set_server_unix(b.get_u32())   ## server mới gửi kèm giờ Unix (server cũ thì thôi, dùng giờ máy)
 			status = Status.IN_WORLD
 			_pending_damage.clear()   ## đòn gom từ phiên / map trước không gửi sang map mới
+			_cast_tpls.clear()
 			_pending_mstate.clear()
 			connected_to_world.emit(my_eid, feet, my_name)
 		NetProto.S_ERROR:
@@ -722,16 +744,28 @@ func _on_packet(pkt: PackedByteArray) -> void:
 					"z": b.get_u8(), "flags": b.get_u16(), "hp": b.get_u8(),
 				}
 				entity_state.emit(eid, server_ms - b.get_u8() * NetProto.STATE_AGE_UNIT_MS, st)
-		NetProto.S_CAST:
-			var caster := b.get_u32()
-			var sid := b.get_u16()
-			var lv := b.get_u8()
-			var cf := b.get_u8()
-			var tgt := b.get_u32()
-			var cast_aim := NetProto.get_state_pos(b)
-			## Byte cuối (server mới): thời gian chờ bắn đạn, đơn vị 1/100 giây. Server cũ không gửi -> bắn ngay như trước.
-			var fire_cs := b.get_u8() if b.get_available_bytes() >= 1 else 0
-			player_cast.emit(caster, sid, lv, cf, tgt, cast_aim, fire_cs / 100.0)
+		NetProto.S_CAST_TPL:
+			var tc := b.get_u32()
+			var ti := b.get_u8()
+			var tn := b.get_u32()
+			if tn > 0 and tn <= PvpHit.MAX_BYTES and tn <= b.get_available_bytes():
+				if not _cast_tpls.has(tc):
+					_cast_tpls[tc] = {}
+				_cast_tpls[tc][ti] = PvpHit.decode(b.get_data(tn)[1])
+		NetProto.S_CASTS:
+			for i in b.get_u16():
+				var caster := b.get_u32()
+				var sid := b.get_u16()
+				var lv := b.get_u8()
+				var cf := b.get_u8()
+				var tgt := b.get_u32()
+				var cast_aim := NetProto.get_state_pos(b)
+				var fire_cs := b.get_u8()
+				var tpl := b.get_u8()
+				if caster == my_eid:
+					continue
+				var cast_pvp: Dictionary = _cast_tpls.get(caster, {}).get(tpl, {}) if tpl > 0 else {}
+				player_cast.emit(caster, sid, lv, cf, tgt, cast_aim, fire_cs / 100.0, cast_pvp)
 		NetProto.S_LOOK:
 			var eid := b.get_u32()
 			entity_look.emit(eid, NetProto.get_look(b))

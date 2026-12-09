@@ -190,17 +190,15 @@ func _ready() -> void:
 			ht_item.get_quality_color()
 		))
 
-	# 2. Trang Bị
-	var equip_item: ItemInstance = _rewards.get("equipment")
-	if equip_item != null:
-		var eq_icon := equip_item.get_icon()
-		if eq_icon == null:
-			eq_icon = load(StageRewards.ICON_EQUIP)
+	# 3. Thuốc (Tiên Thảo Lộ / Phúc Duyên Lộ)
+	var potion_item: ItemInstance = _rewards.get("potion")
+	if potion_item != null:
+		var potion_desc := str(ItemDatabase.get_misc(potion_item.misc_id).get("intro", "Thuốc hỗ trợ, dùng trong hành trang"))
 		items_list.add_child(_build_reward_row(
-			eq_icon,
-			equip_item.get_display_name(),
-			"Trang bị ngũ hành cấp %d với các dòng thuộc tính ẩn/hiện" % equip_item.get_level(),
-			equip_item.get_quality_color()
+			potion_item.get_icon(),
+			potion_item.get_display_name(),
+			potion_desc,
+			Color(0.45, 0.85, 1.0)
 		))
 
 	# 3. Ngân lượng

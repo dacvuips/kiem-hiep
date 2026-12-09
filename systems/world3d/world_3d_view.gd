@@ -57,6 +57,8 @@ var _move_outer3d: MeshInstance3D
 var _move_inner3d: MeshInstance3D
 var _aim_arrow3d: MeshInstance3D
 var _aim_arrow_mat: StandardMaterial3D
+var _target_ring3d: Node3D        ## vòng đỏ dưới chân mục tiêu đang chọn (bản 3D của TargetRing) — 1 node dùng lại
+var _target_arcs3d: MeshInstance3D
 
 static var _mat_cache := {}
 static var _color_cache := {}    ## texture rid -> Color trung bình
@@ -981,11 +983,17 @@ func make_structure(h: Node2D, above: bool) -> Node3D:
 	if sprites.is_empty():
 		blocks.visible = true
 		return root
+	var lay := _layout_piece(h, sprites[0])
+	if not lay.is_empty():
+		_attach_layout(root, lay)
+		return root
 	var model := _structure_model(h)
 	if model != null:
 		var base := _card_base(sprites[0], h, (sprites[0] as Sprite2D).global_transform)
 		model.position = base["pivot"]
+		soft_alpha_display(model)
 		root.add_child(model)
+		start_structure_anim(model, h.global_position)
 		return root
 	var kind := image_kind(str(h.get_meta("img", "")))
 	if kind == "flat":
@@ -1022,6 +1030,7 @@ func make_structure(h: Node2D, above: bool) -> Node3D:
 			root.add_child(card)
 			cards.append(card)
 	root.set_meta("cards", cards)
+	root.set_meta("above", above)
 	return root
 
 static var _used_rect_cache := {}
@@ -1053,11 +1062,104 @@ static func _is_floor_like(sp: Sprite2D) -> bool:
 		return w > 24.0 and hh <= w * 0.55
 	return false
 
+## CÔNG TRÌNH THEO BỐ CỤC (data/avatar3d/structures/layouts.json, ghi bởi tools/structure3d.py): 1 model thay CẢ CỤM
+## mảnh ảnh (nhà / tháp ráp nhiều mảnh, ảnh xô nghiêng). Mỗi mảnh: tên ảnh + vị trí góc trên trái của nó trong ẢNH THAM
+## CHIẾU của model (ảnh ráp). Gốc ảnh tham chiếu trên map = gốc Sprite2D của mảnh - (x, y); model đặt tại
+## to3d(gốc + pivot) (pivot = điểm ảnh tham chiếu ứng với gốc model, trên mặt đất). Mảnh nào của cụm tới trước thì đặt
+## model, các mảnh khác để trống; mảnh giữ model bị giải phóng (vùng map dỡ đi) thì mảnh khác còn lại nhận model.
+const LAYOUTS_FILE := "res://data/avatar3d/structures/layouts.json"
+static var _layouts := {}         ## tên model -> {pivot, pieces}
+static var _layout_by_img := {}   ## tên ảnh mảnh -> [{name, x, y}]
+static var _layouts_loaded := false
+static var _layout_unattached := {}   ## tên model có bố cục nhưng attached = false -> không đặt theo cách nào
+var _layout_members := {}         ## khoá cụm "tên@x,y" -> [root của từng mảnh]
+
+static func _load_layouts() -> void:
+	if _layouts_loaded:
+		return
+	_layouts_loaded = true
+	if not JsonFile.exists(LAYOUTS_FILE):
+		return
+	var d: Variant = JSON.parse_string(JsonFile.read_text(LAYOUTS_FILE))
+	if not d is Dictionary:
+		return
+	var models: Dictionary = d.get("models", {})
+	for name in models:
+		var L: Dictionary = models[name]
+		if not bool(L.get("attached", true)):
+			_layout_unattached[name] = true   ## đã dựng nhưng chưa gắn map (structure3d.py attach)
+			continue
+		_layouts[name] = L
+		for p in L.get("pieces", []):
+			var img := str(p["img"])
+			if not _layout_by_img.has(img):
+				_layout_by_img[img] = []
+			_layout_by_img[img].append({"name": str(name), "x": float(p["x"]), "y": float(p["y"])})
+
+## Mảnh ảnh này thuộc cụm có model? -> {key, name, origin}; {} = không.
+static func _layout_piece(h: Node2D, sp: Sprite2D) -> Dictionary:
+	_load_layouts()
+	var img := str(h.get_meta("img", "")).get_file().get_basename()
+	if img == "" or not _layout_by_img.has(img):
+		return {}
+	for e in _layout_by_img[img]:
+		if _struct_model_path(e["name"]) == "":
+			continue
+		var origin: Vector2 = sp.global_transform.origin - Vector2(e["x"], e["y"])
+		return {"key": "%s@%d,%d" % [e["name"], roundi(origin.x), roundi(origin.y)], "name": e["name"], "origin": origin}
+	return {}
+
+func _attach_layout(root: Node3D, lay: Dictionary) -> void:
+	root.set_meta("layout", lay)
+	var members: Array = (_layout_members.get(lay["key"], []) as Array).filter(func(n): return is_instance_valid(n))
+	members.append(root)
+	_layout_members[lay["key"]] = members
+	for m in members:
+		if m != root and (m as Node).has_meta("layout_owner"):
+			return
+	_place_layout_model(root)
+
+func _place_layout_model(root: Node3D) -> void:
+	var lay: Dictionary = root.get_meta("layout")
+	var model := _load_struct_model(lay["name"])
+	if model == null:
+		return
+	var pv: Array = (_layouts[lay["name"]] as Dictionary).get("pivot", [0, 0])
+	model.position = to3d(lay["origin"] + Vector2(float(pv[0]), float(pv[1])))
+	soft_alpha_display(model)
+	root.add_child(model)
+	start_structure_anim(model, lay["origin"])
+	root.set_meta("layout_owner", true)
+	root.tree_exiting.connect(_on_layout_owner_exit.bind(root), CONNECT_ONE_SHOT)
+
+func _on_layout_owner_exit(root: Node3D) -> void:
+	var key: String = (root.get_meta("layout") as Dictionary)["key"]
+	for m in _layout_members.get(key, []):
+		if m != root and is_instance_valid(m) and (m as Node).is_inside_tree() and not (m as Node).is_queued_for_deletion():
+			_place_layout_model(m)
+			return
+
 ## Model thay ảnh (theo tên file ảnh trong map). null = chưa có.
 static func _structure_model(h: Node2D) -> Node3D:
 	var name := str(h.get_meta("img", "")).get_file().get_basename()
 	if name == "":
 		return null
+	_load_layouts()
+	if _layout_unattached.has(name):
+		return null
+	return _load_struct_model(name)
+
+static func _load_struct_model(name: String) -> Node3D:
+	var file := _struct_model_path(name)
+	if file == "":
+		return null
+	if file.ends_with(".tscn"):
+		var ps := load(file) as PackedScene
+		var n := ps.instantiate() if ps != null else null
+		return n if n is Node3D else null
+	return Model3DLoader._load_scene(file)
+
+static func _struct_model_path(name: String) -> String:
 	if not _struct_model_file.has(name):
 		var found := ""
 		for base in STRUCT_DIRS:
@@ -1069,14 +1171,115 @@ static func _structure_model(h: Node2D) -> Node3D:
 			if found != "":
 				break
 		_struct_model_file[name] = found
-	var file: String = _struct_model_file[name]
-	if file == "":
+	return _struct_model_file[name]
+
+## MÀU MỀM + BÓNG ĐÚNG cho model vật thể có vật liệu CẮT ALPHA (cành, lá, cỏ: glTF alphaMode MASK):
+##  - lưới vẽ màu: đổi sang alpha trộn có tiền-độ-sâu -> viền cành mờ y như ảnh 2D gốc (cắt alpha bỏ mất điểm ảnh
+##    mờ < 50%: cành lởm chởm, viền tối - đo bằng color_match_gate trượt), KHÔNG đổ bóng (Godot không đổ bóng từ
+##    vật liệu trộn);
+##  - bản sao "<tên>_bong" cùng lưới, giữ vật liệu cắt alpha gốc, CHỈ ĐỔ BÓNG -> bóng nắng đúng hình cành.
+## Bản sao là con của lưới gốc nên lắc gió theo. Vật liệu mềm dùng chung (cache theo vật liệu gốc).
+static var _soft_mat_cache := {}
+static func soft_alpha_display(model: Node) -> void:
+	var meshes: Array = []
+	_collect_mesh_instances(model, meshes)
+	for mi: MeshInstance3D in meshes:
+		if mi.mesh == null:
+			continue
+		var n := mi.mesh.get_surface_count()
+		var soft: Array = []
+		var any := false
+		for s in n:
+			var bm := mi.get_active_material(s) as BaseMaterial3D
+			if bm != null and bm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
+				var key := bm.get_instance_id()
+				if not _soft_mat_cache.has(key):
+					var sm := bm.duplicate() as BaseMaterial3D
+					sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+					_soft_mat_cache[key] = sm
+				soft.append(_soft_mat_cache[key])
+				any = true
+			else:
+				soft.append(null)
+		if not any:
+			continue
+		var twin := MeshInstance3D.new()
+		twin.name = str(mi.name) + "_bong"
+		twin.mesh = mi.mesh
+		twin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		for s in n:
+			twin.set_surface_override_material(s, mi.get_active_material(s))
+		mi.add_child(twin)
+		for s in n:
+			if soft[s] != null:
+				mi.set_surface_override_material(s, soft[s])
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+static func _collect_mesh_instances(n: Node, out: Array) -> void:
+	if n is MeshInstance3D:
+		out.append(n)
+	for c in n.get_children():
+		_collect_mesh_instances(c, out)
+
+## CHUYỂN ĐỘNG TUỲ CHỌN của model vật thể map: file .glb CÓ đoạn chuyển động (cây gió, cờ bay, lửa...) thì tự phát lặp;
+## file KHÔNG có (nhà, tường...) thì đứng yên - không cần cờ gì. Có nhiều đoạn: ưu tiên tên trong STRUCT_ANIM_NAMES,
+## không có thì lấy đoạn đầu (bỏ "RESET"). Mỗi bản bắt đầu lệch nhịp theo vị trí (cả rừng không lắc đều tăm tắp).
+## Chỉ chạy khi đang thấy trên màn hình (VisibleOnScreenNotifier3D) -> ngoài màn hình không tốn CPU.
+const STRUCT_ANIM_NAMES := ["idle", "loop", "wind", "Idle", "Loop", "Wind"]
+static func start_structure_anim(model: Node3D, seed_pos: Vector2) -> AnimationPlayer:
+	var player := Model3DLoader._find_player(model)
+	if player == null:
 		return null
-	if file.ends_with(".tscn"):
-		var ps := load(file) as PackedScene
-		var n := ps.instantiate() if ps != null else null
-		return n if n is Node3D else null
-	return Model3DLoader._load_scene(file)
+	var pick := ""
+	var names := player.get_animation_list()
+	for n in STRUCT_ANIM_NAMES:
+		if names.has(n):
+			pick = n
+			break
+	if pick == "":
+		for n in names:
+			if n != "RESET":
+				pick = n
+				break
+	if pick == "":
+		return null
+	var anim := player.get_animation(pick)
+	if anim.loop_mode == Animation.LOOP_NONE:
+		anim.loop_mode = Animation.LOOP_LINEAR
+	player.play(pick)
+	var phase := fposmod(sin(seed_pos.x * 12.9898 + seed_pos.y * 78.233) * 43758.5453, 1.0)
+	player.seek(phase * anim.length, true)
+	var aabb := _model_aabb(model, Transform3D.IDENTITY)
+	if aabb.size != Vector3.ZERO:
+		var vis := VisibleOnScreenNotifier3D.new()
+		vis.name = "AnimVis"
+		vis.aabb = aabb
+		model.add_child(vis)
+		player.active = false   ## bật khi vào màn hình (chưa từng thấy thì không chạy)
+		vis.screen_entered.connect(func(): if is_instance_valid(player): player.active = true)
+		vis.screen_exited.connect(func(): if is_instance_valid(player): player.active = false)
+	return player
+
+static func _model_aabb(n: Node, xf: Transform3D) -> AABB:
+	var out := AABB()
+	var first := true
+	for c in n.get_children():
+		if not c is Node3D:
+			continue
+		var cx: Transform3D = xf * (c as Node3D).transform
+		var b := AABB()
+		var has := false
+		if c is VisualInstance3D:
+			b = cx * (c as VisualInstance3D).get_aabb()
+			has = true
+		var sub := _model_aabb(c, cx)
+		if sub.size != Vector3.ZERO:
+			b = b.merge(sub) if has else sub
+			has = true
+		if has:
+			out = b if first else out.merge(b)
+			first = false
+	return out
 
 ## Loại ảnh vật thể map theo tên spr gốc. Ảnh tên băm sprites/<crc32 tên spr gốc>_<frame>.png -> tra mã băm trong
 ## data/maps/tree_sprites.json (tools/export_tree_sprites.py):
@@ -2208,6 +2411,43 @@ func _build_ground_indicators() -> void:
 	_aim_arrow3d.visible = false
 	_dyn_root.add_child(_aim_arrow3d)
 
+	## VÒNG ĐỎ CHỌN MỤC TIÊU: cùng màu / cỡ với TargetRing 2D (elip 30x11 px màn hình = vòng tròn 30 px trên đất).
+	_target_ring3d = Node3D.new()
+	_target_ring3d.visible = false
+	var tr_r := TargetRing.RADIUS.x * PX
+	var tr_line := MeshInstance3D.new()
+	tr_line.mesh = _make_ring_mesh(tr_r - 0.012, tr_r + 0.012, 40)
+	tr_line.material_override = _make_unshaded_mat(TargetRing.COLOR_RING)
+	tr_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_target_ring3d.add_child(tr_line)
+	_target_arcs3d = MeshInstance3D.new()
+	_target_arcs3d.mesh = _make_arcs_mesh(tr_r - 0.022, tr_r + 0.022, TargetRing.ARCS, 0.55, 12)
+	_target_arcs3d.material_override = _make_unshaded_mat(TargetRing.COLOR_ARC)
+	_target_arcs3d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_target_ring3d.add_child(_target_arcs3d)
+	_dyn_root.add_child(_target_ring3d)
+
+## `count` cung đều nhau trên vành (inner_r..outer_r), mỗi cung dài `fill` phần của 1 khoảng — như các cung xoay của TargetRing.
+static func _make_arcs_mesh(inner_r: float, outer_r: float, count: int, fill: float, steps: int) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var span := TAU / float(count) * fill
+	for k in count:
+		var start := TAU * float(k) / float(count)
+		for i in steps:
+			var a0 := start + span * float(i) / float(steps)
+			var a1 := start + span * float(i + 1) / float(steps)
+			var p00 := Vector3(cos(a0) * inner_r, 0.0, sin(a0) * inner_r)
+			var p01 := Vector3(cos(a0) * outer_r, 0.0, sin(a0) * outer_r)
+			var p10 := Vector3(cos(a1) * inner_r, 0.0, sin(a1) * inner_r)
+			var p11 := Vector3(cos(a1) * outer_r, 0.0, sin(a1) * outer_r)
+			verts.append_array([p00, p01, p11, p00, p11, p10])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return mesh
+
 static func _make_aim_arrow_mesh() -> ArrayMesh:
 	var verts := PackedVector3Array([
 		Vector3(0.0, 0.0, -0.5), Vector3(1.0, 0.0, -0.5), Vector3(1.0, 0.0, 0.5),
@@ -2257,7 +2497,9 @@ func _update_ground_indicators() -> void:
 		_range_ring3d.visible = false
 		_move_marker3d.visible = false
 		_aim_arrow3d.visible = false
+		_target_ring3d.visible = false
 		return
+	_update_target_ring3d(p)
 	var ri := p.get_node_or_null("RangeIndicator") as Node2D
 	if ri != null and ri.is_visible_in_tree():
 		var r := float(ri.get("radius"))
@@ -2302,3 +2544,18 @@ func _update_ground_indicators() -> void:
 			_aim_arrow3d.visible = false
 	else:
 		_aim_arrow3d.visible = false
+
+## Vòng đỏ 3D đi theo TargetRing 2D của Player: có vòng 2D (gắn con của mục tiêu, tự mất khi bỏ chọn / mục tiêu chết bị xoá)
+## thì hiện ở chân mục tiêu (cùng chỗ đặt hình người/quái 3D: VltkMath.ground_of), xoay cùng góc với vòng 2D.
+func _update_target_ring3d(p: Node2D) -> void:
+	var ring: Variant = p.get("_target_ring")
+	if ring == null or not is_instance_valid(ring) or not (ring is TargetRing) or not (ring as Node).is_inside_tree():
+		_target_ring3d.visible = false
+		return
+	var tgt := (ring as Node).get_parent() as Node2D
+	if tgt == null or not tgt.visible or tgt.is_queued_for_deletion():
+		_target_ring3d.visible = false
+		return
+	_target_ring3d.position = to3d(VltkMath.ground_of(tgt), 2.0)
+	_target_arcs3d.rotation.y = -float((ring as TargetRing).get("_angle"))   ## 2D: góc tăng theo chiều kim đồng hồ (y xuống) = -yaw 3D
+	_target_ring3d.visible = true

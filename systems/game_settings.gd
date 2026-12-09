@@ -21,6 +21,66 @@ static var _render_choice_pending := false
 static var _hide_players := false
 static var _hide_monsters := false
 static var _hide_skill_fx := false
+static var _portrait := false
+
+## ---------- Hướng màn hình (ngang / dọc) ----------
+## Khung thiết kế: ngang 1280x720 (mặc định), dọc 720x1280. Đổi khung bằng content_scale_size của cửa sổ gốc; stretch "expand"
+## nới thêm phần dư theo tỉ lệ máy. Điện thoại: xoay màn bằng DisplayServer. Máy tính: đổi chiều cửa sổ. Web: không ép được,
+## chỉ đổi khung (trình duyệt dọc thì đẹp hơn). Lưu mục [display] portrait. HUD / popup nghe HudLayout.notify_changed().
+const LANDSCAPE_SIZE := Vector2i(1280, 720)
+const PORTRAIT_SIZE := Vector2i(720, 1280)
+
+## Lựa chọn đã lưu (người chơi bật màn dọc).
+static func portrait_pref() -> bool:
+	_load()
+	return _portrait
+
+## Màn dọc ĐANG áp: đã bật và đã có cảnh đang chạy (lúc mở game chưa có cảnh thì chưa áp). Áp cho mọi màn: map, Hub,
+## đăng nhập, chọn server, chọn chế độ. HUD / Hub / StageFit / popup đọc hàm này.
+static func portrait() -> bool:
+	_load()
+	return _portrait and _scene_allows_portrait()
+
+static func _scene_allows_portrait() -> bool:
+	var loop := Engine.get_main_loop()
+	if not (loop is SceneTree):
+		return false
+	var scene := (loop as SceneTree).current_scene
+	if scene == null:
+		return false
+	return true   ## mọi màn (đăng nhập, chọn server/chế độ, Hub, map) — màn nào chưa có bố cục dọc thì co cả khung
+
+static func set_portrait(on: bool) -> void:
+	_load()
+	if _portrait == on:
+		apply_orientation()
+		return
+	_portrait = on
+	_write_section("display", "portrait", on)
+	apply_orientation(true)
+
+## Áp hướng đã lưu (lúc mở game, sau khi đổi). resize_window: máy tính đổi chiều cửa sổ (chỉ khi người dùng bấm đổi).
+static func apply_orientation(resize_window: bool = false) -> void:
+	_load()
+	var loop := Engine.get_main_loop()
+	if not (loop is SceneTree) or (loop as SceneTree).root == null:
+		return
+	var root: Window = (loop as SceneTree).root
+	var on := portrait()
+	var want_size := PORTRAIT_SIZE if on else LANDSCAPE_SIZE
+	var changed := root.content_scale_size != want_size
+	root.content_scale_size = want_size
+	if OS.has_feature("mobile"):
+		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_PORTRAIT if on else DisplayServer.SCREEN_SENSOR_LANDSCAPE)
+	elif (resize_window or changed) and not OS.has_feature("web") and DisplayServer.get_name() != "headless" and DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_WINDOWED:
+		var cur := DisplayServer.window_get_size()
+		var want := Vector2i(mini(cur.x, cur.y), maxi(cur.x, cur.y)) if on else Vector2i(maxi(cur.x, cur.y), mini(cur.x, cur.y))
+		var usable := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
+		var k := minf(1.0, minf(float(usable.size.x) * 0.95 / want.x, float(usable.size.y) * 0.92 / want.y))
+		want = Vector2i(int(want.x * k), int(want.y * k))
+		DisplayServer.window_set_size(want)
+		DisplayServer.window_set_position(usable.position + (usable.size - want) / 2)
+	HudLayout.reload_for_orientation()
 
 ## ---------- Giảm tải (máy yếu / đông người) ----------
 ## Tắt ẢNH người / quái: chỉ ẩn phần hình (CharacterAvatar / MonsterSprite + hào quang), TÊN + THANH MÁU vẫn hiện, vẫn
@@ -40,6 +100,20 @@ static func hide_monsters() -> bool:
 static func hide_skill_fx() -> bool:
 	_load()
 	return _hide_skill_fx
+
+## Số người khác tối đa được vẽ đầy đủ khi đông (CrowdLod); 0 = vẽ tất cả.
+const CROWD_LIMITS: Array[int] = [20, 50, 0]
+const DEFAULT_CROWD_LIMIT := 50
+static var _crowd_limit := DEFAULT_CROWD_LIMIT
+
+static func crowd_limit() -> int:
+	_load()
+	return _crowd_limit
+
+static func set_crowd_limit(n: int) -> void:
+	_load()
+	_crowd_limit = n if n in CROWD_LIMITS else DEFAULT_CROWD_LIMIT
+	_write_section("graphics", "crowd_limit", _crowd_limit)
 
 static func set_hide_players(on: bool) -> void:
 	_load()
@@ -77,7 +151,7 @@ static func body_hidden(n: Node) -> bool:
 	if n == null:
 		return false
 	if n.is_in_group(GROUP_PLAYER_BODY):
-		return hide_players()
+		return hide_players() or n.has_meta(&"crowd_hidden")
 	if n.is_in_group(GROUP_MONSTER_BODY):
 		return hide_monsters()
 	return false
@@ -172,6 +246,8 @@ static func _load() -> void:
 	_hide_players = bool(cfg.get_value("graphics", "hide_players", false))
 	_hide_monsters = bool(cfg.get_value("graphics", "hide_monsters", false))
 	_hide_skill_fx = bool(cfg.get_value("graphics", "hide_skill_fx", false))
+	_crowd_limit = int(cfg.get_value("graphics", "crowd_limit", DEFAULT_CROWD_LIMIT))
+	_portrait = bool(cfg.get_value("display", "portrait", false))
 
 ## Đọc lại file trước khi ghi để không đè mục [audio] của MusicManager.
 static func _write(key: String, value: Variant) -> void:

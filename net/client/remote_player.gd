@@ -18,6 +18,10 @@ const HP_BAR_HEIGHT := 4.0
 const HP_BAR_TOP_OFFSET := 16.0
 
 var eid := 0
+var lod := CrowdLod.FULL      ## mức vẽ khi đông (CrowdLod)
+var _shadow: Polygon2D
+var _far_extra_ms := 0.0       ## trễ nội suy thêm khi server gửi thưa (người ở xa lúc đông)
+var _gap_ms := 0.0             ## khoảng cách trung bình 2 mẫu vị trí lúc đang chạy
 var display_name := ""
 var level := 1
 var camp := 0
@@ -215,6 +219,8 @@ func _flush_damage_number() -> void:
 	_damage_batch_timer = DAMAGE_BATCH_INTERVAL   ## vẫn đang dồn đòn: giữ nhịp gộp
 
 func _flush_now() -> void:
+	if _accumulated_damage > 0.0 and not CrowdLod.allow_damage_number():
+		_accumulated_damage = 0.0
 	if _accumulated_damage > 0.0:
 		var at := global_position + Vector2(randf_range(-12.0, 12.0), -50.0 + randf_range(-6.0, 6.0))
 		var dmg_to_show := _accumulated_damage
@@ -507,8 +513,44 @@ func _tick_stall_approach() -> void:
 	if me != null and me.has_method("get_ground_position") and me.get_ground_position().distance_to(get_ground_position()) <= SocialServer.TRADE_RANGE * 0.8:
 		open_stall()
 
+## Áp mức vẽ (gọi lại định kỳ: hình bùa mới gắn / công tắc "Tắt ảnh người" vừa đổi cũng được chỉnh theo).
+func set_lod(level_of_detail: int) -> void:
+	lod = level_of_detail
+	_refresh_visible()
+	var full := lod == CrowdLod.FULL
+	if avatar != null:
+		avatar.visible = full and not GameSettings.hide_players()
+		avatar.process_mode = Node.PROCESS_MODE_INHERIT if full else Node.PROCESS_MODE_DISABLED
+		if full:
+			avatar.remove_meta(&"crowd_hidden")
+		else:
+			avatar.set_meta(&"crowd_hidden", true)
+	var alpha := 1.0 if full else 0.0
+	for n: Variant in [aura, _aura_sprite, _hp_bar] + _state_sprites.values():
+		if n is CanvasItem and is_instance_valid(n):
+			(n as CanvasItem).modulate.a = alpha
+	if lod == CrowdLod.SIMPLE and _shadow == null:
+		_shadow = Polygon2D.new()
+		var pts := PackedVector2Array()
+		for i in 12:
+			pts.append(Vector2(cos(TAU * i / 12.0) * 16.0, sin(TAU * i / 12.0) * 7.0))
+		_shadow.polygon = pts
+		_shadow.color = Color(0, 0, 0, 0.45)
+		_shadow.position = Vector2(0, FEET_OFFSET)
+		add_child(_shadow)
+	if _shadow != null:
+		_shadow.visible = lod == CrowdLod.SIMPLE
+
+func _refresh_visible() -> void:
+	visible = not is_hidden() and lod != CrowdLod.OFF
+
 func push_state(server_ms: int, st: Dictionary) -> void:
-	NetClient.note_sample(NetClient.Interp.PLAYER, float(server_ms))
+	var gap := float(server_ms) - float(_buffer[-1].t) if not _buffer.is_empty() else 0.0
+	if gap > 0.0 and NetProto.action_name(int(_buffer[-1].action)) == "run" and gap < 1000.0:
+		_gap_ms = lerpf(_gap_ms, gap, 0.3) if _gap_ms > 0.0 else gap
+	## Người được gửi thưa không tính vào độ trễ nội suy chung (kẻo cả người ở gần bị vẽ trễ theo).
+	if _gap_ms < NetProto.SNAPSHOT_MS * 1.5 and (_buffer.is_empty() or gap > 0.0):
+		NetClient.note_sample(NetClient.Interp.PLAYER, float(server_ms))
 	## Máu: lấy theo mẫu MỚI NHẤT (không chờ tới lượt vẽ trễ) -> bị đánh là thấy tụt ngay.
 	_set_hp(int(st.get("hp", hp)))
 	_push(float(server_ms), st)
@@ -520,7 +562,9 @@ func _push(t: float, st: Dictionary) -> void:
 	## bước từ chỗ cũ theo đúng nhịp thay vì trượt chậm cả quãng nghỉ rồi giật lên.
 	if not _buffer.is_empty():
 		var last: Dictionary = _buffer[-1]
-		if t - float(last.t) > NetProto.SNAPSHOT_MS * 2.5:
+		## Đang chạy mà mẫu thưa (ở xa lúc đông) thì nội suy thẳng, không chèn mốc đứng yên.
+		if t - float(last.t) > NetProto.SNAPSHOT_MS * 2.5 \
+				and (NetProto.action_name(int(last.action)) != "run" or t - float(last.t) > 500.0):
 			var hold := last.duplicate()
 			hold["t"] = t - NetProto.SNAPSHOT_MS
 			_buffer.append(hold)
@@ -555,7 +599,8 @@ func _process(_delta: float) -> void:
 			_last_vel = _last_vel.lerp(Vector2.ZERO, _delta * 8.0)
 			position = _last_feet - Vector2(0, FEET_OFFSET)
 		return
-	var delay := NetClient.interp_delay_ms(NetClient.Interp.PLAYER)
+	_far_extra_ms = move_toward(_far_extra_ms, clampf(_gap_ms - NetProto.SNAPSHOT_MS * 1.5, 0.0, 300.0), 300.0 * _delta)
+	var delay := NetClient.interp_delay_ms(NetClient.Interp.PLAYER) + _far_extra_ms
 	var render_t := NetClient.server_now_ms() - delay
 	## Bỏ bản tin đã cũ (giữ lại 1 bản trước thời điểm vẽ để nội suy).
 	while _buffer.size() >= 2 and float(_buffer[1].t) <= render_t:
@@ -593,7 +638,7 @@ func _apply(st: Dictionary) -> void:
 		refresh_name_color()
 		update_pk_relation()
 		## Ẩn thân (KNpc::Paint / PaintInfo gốc): người khác không vẽ thân, tên, thanh máu — ẩn cả node.
-		visible = not is_hidden()
+		_refresh_visible()
 	## Máu đã lấy theo mẫu mới nhất ở push_state; ở đây chỉ áp khi chưa có mẫu nào khác (lúc xuất hiện) / vẽ lại thanh.
 	_set_hp(int(st.get("hp", hp)) if _buffer.size() <= 1 else hp)
 	var dir := int(st.get("dir", avatar.direction))

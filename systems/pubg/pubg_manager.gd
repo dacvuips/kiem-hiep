@@ -599,7 +599,7 @@ static func start_match(profile: PlayerProfile, room: Dictionary) -> Dictionary:
 	start_zone(fixed_outer_boundary, randi())
 
 	# 4. Tạo vị trí xuất hiện (Tất cả thành viên trong squad xuất hiện chung 1 chỗ, thụt vào trong để tránh sát rìa)
-	var spawn_pos: Vector2 = SurvivalMaps.pick_spawn_pos(fixed_outer_boundary)
+	var spawn_pos: Vector2 = SurvivalMaps.pick_spawn_pos(fixed_outer_boundary, SurvivalMaps.grid(map_id))
 
 	# 5. Thiết lập danh sách đồng đội (Squad)
 	current_squad_members.clear()

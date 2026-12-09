@@ -101,6 +101,8 @@ static func is_usable(item: ItemInstance) -> bool:
 		return true
 	if MantlePress.is_item(item):
 		return true
+	if HuyHoang.is_usable(mid):
+		return true
 	if LonXonRules.book_tier(mid) > 0:
 		return true
 	return false
@@ -473,6 +475,15 @@ static func use_item(profile: PlayerProfile, item: ItemInstance, player: Node = 
 		if GameModeManager.is_online():
 			return {"ok": false, "message": "Mất kết nối máy chủ, chưa mở được %s." % item_name}
 		return SeasonalEvents.open_item(profile, item.ensure_uid())
+
+	# 0. QUẢ HUY HOÀNG / HOÀNG KIM / TRÂN LỘ — online server làm (C_EVENT "hh_eat").
+	if HuyHoang.is_usable(mid):
+		if NetClient.is_in_world():
+			NetClient.send_event("hh_eat", {"uid": item.ensure_uid()})
+			return {"ok": false, "message": ""}
+		if GameModeManager.is_online():
+			return {"ok": false, "message": "Mất kết nối máy chủ, chưa dùng được %s." % item_name}
+		return HuyHoang.use(profile, item.ensure_uid())
 
 	# 0. PHI PHONG (6-1-15): ép vào áo đang mặc (MantlePress, theo KItemList::Mantle gốc) — online server làm (C_ITEM_OP "mantle").
 	if MantlePress.is_item(item):

@@ -240,6 +240,37 @@ func on_pvp_hit(c, eid: int, bytes: PackedByteArray) -> void:
 		gs.bots.on_player_hit(c, eid, bytes)   ## đánh bot: server tự tính đòn (bot không có máy)
 		return
 	var t = gs.conn_of_eid(eid)
+	if not can_hit(c, t):
+		return
+	var hit := PvpHit.decode(bytes)
+	if hit.is_empty():
+		return
+	## Đòn của chiêu đã gửi kèm gói đòn trong C_CAST: máy người bị đánh đã tự tính theo đạn vẽ lại — bỏ để khỏi trừ 2 lần.
+	var hmods: Variant = hit.get("mods")
+	if hmods is Dictionary and bool(hmods.get("victim_side", false)):
+		return
+	PvpHit.sanitize(hit, c.max_hit)
+	t.last_pvp_from = c.entity.eid
+	t.last_pvp_at = gs.now()
+	var out := NetProto.writer(NetProto.S_PVP_HIT)
+	out.put_u32(c.entity.eid)
+	var raw := var_to_bytes(hit)
+	out.put_u32(raw.size())
+	out.put_data(raw)
+	gs.send(t, out)
+
+## C_PVP_FROM: máy của `c` vừa tự trừ máu vì đạn của `attacker_eid` — ghi công giết nếu người đó được phép đánh `c`.
+func on_pvp_from(c, attacker_eid: int) -> void:
+	var a = gs.conn_of_eid(attacker_eid)
+	if can_hit(a, c):
+		c.last_pvp_from = attacker_eid
+		c.last_pvp_at = gs.now()
+
+## Người chơi `c` có được đánh người chơi `t` lúc này không (cừu sát, chiến trường, đấu trường, Đồ Sát, Boss, PUBG / Lộn Xộn;
+## tân thủ, cùng tổ đội, đã chết, quá xa thì không). Dùng cho C_PVP_HIT và C_PVP_FROM.
+func can_hit(c, t) -> bool:
+	if c == null or t == null or c == t or c.entity == null or t.entity == null:
+		return false
 	var battle_hit: bool = gs.battle != null and gs.battle.allows_hit(c, t)   ## chiến trường: 2 phe đánh nhau lúc khai chiến
 	var arena_hit: bool = t != null and gs.arena != null and gs.arena.allows_hit(c, t)   ## đấu trường PK: 2 người đấu cùng phòng
 	var field_boss_hit: bool = t != null and gs.field != null and gs.field.allows_boss_pvp(c, t)   ## bản đồ săn Boss: tự do PK
@@ -256,29 +287,16 @@ func on_pvp_hit(c, eid: int, bytes: PackedByteArray) -> void:
 	## Đồ Sát: đánh được người KHÁC màu phe (1 trong 2 bật Đồ Sát); cùng màu phe không đánh được nhau.
 	var pk_hit: bool = t != null and (((c_murder or t_murder) and c_camp != t_camp) or war_hit)
 	if not (_fighting(c, t) or battle_hit or arena_hit or pk_hit or field_boss_hit or pubg_hit) or (c.entity.flags & NetProto.FLAG_DEAD) != 0 or (t.entity.flags & NetProto.FLAG_DEAD) != 0:
-		return
+		return false
 	## Tân thủ (Camp.Type.BEGIN) được bảo vệ tuyệt đối theo luật VLTK gốc (KNpcSet::GetRelation). Trong chiến trường Tống Kim
 	## KHÔNG áp dụng: gốc sf_join SetCurCamp đổi phe hiện tại sang phe trận (Tống / Kim) nên người chưa vào phái cũng thành
 	## Chính / Tà phái trong trận, đánh và bị đánh như mọi người (battle_hit đã bảo đảm 2 phe khác nhau, đang khai chiến).
 	if not pubg_hit and not battle_hit and (c.profile.get_current_camp() == Camp.Type.BEGIN or t.profile.get_current_camp() == Camp.Type.BEGIN):
-		return
+		return false
 	## Cùng tổ đội không gây sát thương lên nhau
 	if not pubg_hit and c.team != null and t.team != null and c.team == t.team:
-		return
-	if not GameServer.near(t.entity, c.entity, GameServer.MAX_HIT_DISTANCE):
-		return
-	var hit := PvpHit.decode(bytes)
-	if hit.is_empty():
-		return
-	PvpHit.sanitize(hit, c.max_hit)
-	t.last_pvp_from = c.entity.eid
-	t.last_pvp_at = gs.now()
-	var out := NetProto.writer(NetProto.S_PVP_HIT)
-	out.put_u32(c.entity.eid)
-	var raw := var_to_bytes(hit)
-	out.put_u32(raw.size())
-	out.put_data(raw)
-	gs.send(t, out)
+		return false
+	return GameServer.near(t.entity, c.entity, GameServer.MAX_HIT_DISTANCE)
 
 ## Người chơi `c` vừa chết (cờ FLAG_DEAD bật).
 func on_died(c) -> void:

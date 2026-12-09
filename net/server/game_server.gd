@@ -26,6 +26,8 @@ const MONSTER_TICK_EVERY := NetProto.SNAPSHOT_EVERY
 const MAX_SPEED := 440.0
 ## Ngân sách quãng đường tích tối đa (giây) — bù gói đến dồn do mạng giật, không cho tích lâu để dịch chuyển xa.
 const MOVE_BUDGET_CAP := 1.2
+## Nút tốc chạy lớn nhất của bảng GM (ui/gm/gm_control_window.gd) — chỉ kết nối GM được nhân trần tốc độ lên chừng này.
+const GM_SPEED_HEADROOM := 5.0
 const MAX_PACKETS_PER_SEC := 80
 ## Sát thương báo lên: tối đa bao nhiêu ĐÒN mỗi giây (đếm theo số đòn gộp trong C_DAMAGE_BATCH, không theo gói), xa hơn khoảng
 ## này không tính. Skill nhiều nhịp gốc đánh bầy quái ra rất nhiều đòn: Tạo Hóa Thái Thanh 4.5 nhịp/giây × mỗi quái trong vùng
@@ -405,6 +407,7 @@ func _process(delta: float) -> void:
 		if _tick % NetProto.SNAPSHOT_EVERY == 0:
 			var tn := Time.get_ticks_usec()
 			_send_snapshots()
+			_flush_casts()   ## sau vị trí: người mới vào tầm đã có gói xuất hiện + gói đòn trước khi nhận chiêu
 			_m_snap_us += Time.get_ticks_usec() - tn
 		var dt_us := Time.get_ticks_usec() - t0
 		_m_ticks += 1
@@ -701,6 +704,9 @@ func _on_packet(c: Conn, pkt: PackedByteArray) -> void:
 		NetProto.C_ENMITY:
 			if c.state == ConnState.IN_WORLD and b.get_available_bytes() >= 4:
 				relation.on_enmity(c, b.get_u32())
+		NetProto.C_PVP_FROM:
+			if c.state == ConnState.IN_WORLD and b.get_available_bytes() >= 4:
+				relation.on_pvp_from(c, b.get_u32())
 		NetProto.C_PVP_HIT:
 			if c.state == ConnState.IN_WORLD and b.get_available_bytes() >= 8:
 				var target := b.get_u32()
@@ -1049,7 +1055,9 @@ func _on_move(c: Conn, b: StreamPeerBuffer) -> void:
 		sample_ms = recv_ms - mini(lag, 300)
 	var e := c.entity
 	var grid := grid_of(e)
-	c.move_budget = minf(c.move_budget + (_now - c.last_move_at) * c.max_speed, c.max_speed * MOVE_BUDGET_CAP)
+	## GM tăng tốc chạy ở bảng GM (GmManager.speed_mult, server không được báo) -> nới trần riêng cho GM, không thì bị kéo về liên tục.
+	var speed_cap := c.max_speed * (GM_SPEED_HEADROOM if c.is_gm else 1.0)
+	c.move_budget = minf(c.move_budget + (_now - c.last_move_at) * speed_cap, speed_cap * MOVE_BUDGET_CAP)
 	c.last_move_at = _now
 	var dist := e.pos.distance_to(p)
 	var jumping := (flags & NetProto.FLAG_JUMPING) != 0
@@ -1161,7 +1169,7 @@ func _on_cast(c: Conn, b: StreamPeerBuffer) -> void:
 		aim = c.entity.pos
 	## Byte cuối (máy mới): thời gian chờ bắn đạn 1/100 giây — chỉ để máy người xem vẽ đạn đúng lúc, không ảnh hưởng đòn.
 	var fire_cs := mini(b.get_u8(), NetProto.CAST_FIRE_DELAY_MAX_CS) if b.get_available_bytes() >= 1 else 0
-	broadcast_cast(c.entity, skill_id, level, cast_flags, target_eid, aim, fire_cs)
+	broadcast_cast(c.entity, skill_id, level, cast_flags, target_eid, aim, fire_cs, _read_cast_pvp(c, b, cast_flags))
 	if bots:
 		bots.on_cast_seen(c.entity, skill_id, target_eid, aim)   ## bot ở gần thấy để né
 	_apply_abrade(c, ItemDurability.Kind.ATTACK)   ## KNpc::DoSkill gốc: mỗi lần ra chiêu vũ khí có thể tụt độ bền
@@ -1276,22 +1284,96 @@ func _tick_hidden() -> void:
 		elif _now >= float(_hidden[eid]) or (e.flags & NetProto.FLAG_DEAD) != 0:
 			set_hidden(e, 0.0)
 
-## Hình ảnh ra chiêu của thực thể `e` (người chơi / bot) cho mọi người đang thấy `e` (trừ chính chủ nếu là người chơi).
-func broadcast_cast(e: ServerEntity, skill_id: int, level: int, cast_flags: int, target_eid: int, aim: Vector2, fire_cs := 0) -> void:
-	var out := NetProto.writer(NetProto.S_CAST)
-	out.put_u32(e.eid)
-	out.put_u16(skill_id)
-	out.put_u8(level)
-	out.put_u8(cast_flags)
-	out.put_u32(target_eid)
-	NetProto.put_state_pos(out, aim)
-	out.put_u8(fire_cs)   ## máy cũ đọc tới điểm nhắm là dừng, bỏ qua byte này
+## Gói đòn PvP kèm C_CAST (u32 n + n byte PvpHit): giải, cắt theo trần sát thương của người đánh, đóng lại. Rỗng nếu
+## không kèm / hỏng / chiêu hỗ trợ.
+func _read_cast_pvp(c: Conn, b: StreamPeerBuffer, cast_flags: int) -> PackedByteArray:
+	if b.get_available_bytes() < 4:
+		return PackedByteArray()
+	var n := b.get_u32()
+	if n == 0 or n > PvpHit.MAX_BYTES or n > b.get_available_bytes() or (cast_flags & NetProto.CAST_SUPPORT) != 0:
+		return PackedByteArray()
+	var hit := PvpHit.decode(b.get_data(n)[1])
+	if hit.is_empty():
+		return PackedByteArray()
+	PvpHit.sanitize(hit, c.max_hit)
+	var mods: Dictionary = hit["mods"]
+	mods.erase("victim_side")
+	return var_to_bytes(hit)
+
+## Chiêu của thực thể `e` (người chơi / bot) cho người quanh đó. Không gửi ngay: ghi 1 lần vào khối của ô AOI, cuối nhịp
+## _flush_casts ghép 9 khối cho mỗi người — hàng trăm người đánh cùng lúc vẫn chỉ 1 gói / người / nhịp (như _send_snapshots).
+## `pvp` (gói đòn của người chơi): gửi riêng qua S_CAST_TPL khi đổi; máy người bị đánh tự quyết có áp không (người ra chiêu
+## có phải đối thủ PK của mình) và báo lại bằng C_PVP_FROM.
+const MAX_TPLS_PER_ENTITY := 24
+var _cast_blobs: Dictionary = {}   ## ô -> StreamPeerBuffer các chiêu trong nhịp này
+var _cast_counts: Dictionary = {}  ## ô -> số chiêu
+
+func broadcast_cast(e: ServerEntity, skill_id: int, level: int, cast_flags: int, target_eid: int, aim: Vector2, fire_cs := 0,
+		pvp := PackedByteArray()) -> void:
+	var tpl := _cast_tpl(e, skill_id, pvp) if not pvp.is_empty() else 0
+	var buf: StreamPeerBuffer = _cast_blobs.get(e.cell)
+	if buf == null:
+		buf = StreamPeerBuffer.new()
+		_cast_blobs[e.cell] = buf
+		_cast_counts[e.cell] = 0
+	buf.put_u32(e.eid)
+	buf.put_u16(skill_id)
+	buf.put_u8(level)
+	buf.put_u8(cast_flags)
+	buf.put_u32(target_eid)
+	NetProto.put_state_pos(buf, aim)
+	buf.put_u8(fire_cs)
+	buf.put_u8(tpl)
+	_cast_counts[e.cell] += 1
+
+## Số hiệu gói đòn của chiêu; đổi nội dung (chỉ số / cấp / bùa) thì cấp số mới và gửi cho người đang thấy `e`.
+func _cast_tpl(e: ServerEntity, skill_id: int, pvp: PackedByteArray) -> int:
+	var cur: Array = e.cast_tpls.get(skill_id, [])
+	if not cur.is_empty() and cur[1] == pvp:
+		return cur[0]
+	if cur.is_empty() and e.cast_tpls.size() >= MAX_TPLS_PER_ENTITY:
+		e.cast_tpls.erase(e.cast_tpls.keys()[0])
+	e.next_tpl = e.next_tpl % 255 + 1
+	e.cast_tpls[skill_id] = [e.next_tpl, pvp]
+	var pkt := _tpl_packet(e, e.next_tpl, pvp)
 	for dx in range(-1, 2):
 		for dy in range(-1, 2):
 			for v: ServerEntity in aoi.bucket(e.cell + Vector2i(dx, dy)).values():
 				var vc: Conn = _players_by_eid.get(v.eid)
 				if vc and vc.entity != e and vc.known.has(e.eid):
-					_send(vc, out)
+					_send(vc, pkt)
+	return e.next_tpl
+
+func _tpl_packet(e: ServerEntity, tpl: int, pvp: PackedByteArray) -> StreamPeerBuffer:
+	var out := NetProto.writer(NetProto.S_CAST_TPL)
+	out.put_u32(e.eid)
+	out.put_u8(tpl)
+	out.put_u32(pvp.size())
+	out.put_data(pvp)
+	return out
+
+func _flush_casts() -> void:
+	if _cast_blobs.is_empty():
+		return
+	for c: Conn in _conns.values():
+		if c.state != ConnState.IN_WORLD or c.entity == null or c.hub:
+			continue
+		var center := c.entity.cell
+		var out := NetProto.writer(NetProto.S_CASTS)
+		out.put_u16(0)
+		var n := 0
+		for dx in range(-1, 2):
+			for dy in range(-1, 2):
+				var buf: StreamPeerBuffer = _cast_blobs.get(center + Vector2i(dx, dy))
+				if buf != null:
+					out.put_data(buf.data_array)
+					n += _cast_counts[center + Vector2i(dx, dy)]
+		if n > 0:
+			out.seek(1)
+			out.put_u16(mini(n, 65535))
+			_send(c, out)
+	_cast_blobs.clear()
+	_cast_counts.clear()
 
 ## NHỊP RA CHIÊU như VLTK gốc (SectSkillController): chiêu đánh phải chờ hết động tác chiêu trước (18 frame ngoại công / 20 frame
 ## nội công theo tốc độ đánh), skill có hồi chiêu riêng (TimePerCast / skill_mintimepercast_v) phải chờ hết hồi. Gói đến sớm bị
@@ -2342,6 +2424,8 @@ func _heartbeat() -> void:
 		_apply_settings(st)
 	if r.has("event_overrides"):
 		_apply_event_overrides(r["event_overrides"])
+	if r.has("event_use_limits"):
+		_apply_event_use_limits(r["event_use_limits"])
 	if r.has("world_env"):
 		_apply_world_env(r["world_env"])
 	var cmd: Variant = r.get("command")
@@ -2364,8 +2448,22 @@ func _apply_event_overrides(raw: Variant) -> void:
 
 func _send_event_times(c: Conn) -> void:
 	var w := NetProto.writer(NetProto.S_EVENT_TIMES)
-	NetProto.put_str(w, JSON.stringify(SeasonalEvents.overrides()))
+	var payload := SeasonalEvents.overrides().duplicate()
+	payload[SeasonalEvents.USE_LIMITS_KEY] = SeasonalEvents.use_limits()
+	NetProto.put_str(w, JSON.stringify(payload))
 	_send(c, w)
+
+## Giới hạn dùng vật phẩm sự kiện GM đặt (server tài khoản gửi trong heartbeat / sau khi GM đổi): áp vào SeasonalEvents + báo mọi người
+## đang kết nối nếu khác bản đang dùng.
+func _apply_event_use_limits(raw: Variant) -> void:
+	var before := JSON.stringify(SeasonalEvents.use_limits())
+	SeasonalEvents.apply_remote_use_limits(raw)
+	if JSON.stringify(SeasonalEvents.use_limits()) == before:
+		return
+	print("Giới hạn dùng vật phẩm sự kiện (GM): ", SeasonalEvents.use_limits())
+	for c: Conn in _conns.values():
+		if c.state == ConnState.IN_WORLD:
+			_send_event_times(c)
 
 ## GM đặt / xoá lịch 1 sự kiện: ghi ở server tài khoản (mọi tiến trình nhận qua heartbeat), áp ngay ở đây.
 func _gm_event_time(c: Conn, a: Dictionary, reset: bool) -> void:
@@ -2393,6 +2491,32 @@ func _gm_event_time(c: Conn, a: Dictionary, reset: bool) -> void:
 	var ev_name := str(SeasonalEvents.get_event(ev_id).get("name", ev_id))
 	notice(c, ("%s: về lịch mặc định." % ev_name) if reset else ("%s: GM đặt %s – %s." % [ev_name,
 		SeasonalEvents.format_date(st), SeasonalEvents.format_date(en)]))
+
+## GM chỉnh giới hạn số lần dùng / mở 1 vật phẩm sự kiện năm (mỗi tài khoản / kỳ). Server game tự giữ trong file của nó
+## (user://seasonal_use_limit_override.json) và là bên chặn thật; mất file thì về "limit" trong data.
+func _gm_use_limit(c: Conn, a: Dictionary, reset: bool) -> void:
+	if not c.is_gm:
+		notice(c, "Chỉ GM mới đổi được giới hạn sự kiện.")
+		return
+	var mid := str(a.get("item", "")).left(32)
+	if not SeasonalEvents.is_usable(mid):
+		notice(c, "Vật phẩm này không thuộc sự kiện năm.")
+		return
+	var nm := SeasonalEvents.item_name(mid)
+	var n := -1
+	if not reset:
+		n = int(a.get("limit", -1))
+		if n < 0 or n > SeasonalEvents.LIMIT_MAX:
+			notice(c, "Giới hạn phải từ 0 đến %d." % SeasonalEvents.LIMIT_MAX)
+			return
+	var who := c.entity.name if c.entity else str(c.character_id)
+	var r: Dictionary = await account.set_event_use_limit(mid, n, who)
+	if not r.get("ok", false):
+		notice(c, "Không lưu được giới hạn: %s" % str(r.get("message", "máy chủ tài khoản lỗi")))
+		return
+	_apply_event_use_limits(r.get("event_use_limits", {}))
+	notice(c, ("%s: về giới hạn mặc định (%d lần)." % [nm, SeasonalEvents.use_limit_of(mid)]) if reset
+		else "%s: GM đặt tối đa %d lần / tài khoản / đợt." % [nm, SeasonalEvents.use_limit_of(mid)])
 
 ## Trời GM chỉnh (server tài khoản gửi trong heartbeat / sau khi GM đổi): áp vào WorldClock + gửi NGAY mọi người đang kết nối.
 func _apply_world_env(raw: Variant) -> bool:
@@ -2508,21 +2632,79 @@ func _shutdown() -> void:
 ## Mỗi ô AOI mã hoá 1 lần các thực thể đổi trạng thái từ lượt trước; người xem đứng yên trong ô chỉ ghép 9 khối đó
 ## (không duyệt từng thực thể). Chỉ khi người xem sang ô khác mới quét lại toàn bộ 3x3 để tính vào/rời tầm.
 ## Bất biến: c.known chỉ chứa thực thể ở 3x3 ô quanh c.view_cell tính tới lượt gửi trước.
+## GỬI THƯA THEO KHOẢNG CÁCH khi đông (hơn FAR_RATE_MIN_PLAYERS người trong tầm nhìn): chia thêm lưới FAR_SUB px, người chơi
+## cách 0-1 ô nhỏ (tối thiểu 640 px quanh mình) gửi mỗi nhịp, 2 ô gửi mỗi MID_EVERY nhịp (6 lần/giây), xa hơn mỗi FAR_EVERY
+## nhịp (3 lần/giây). Lượt thưa gửi MỌI người đổi từ lượt thưa trước (kể cả đã đứng lại) nên không ai bị kẹt vị trí cũ.
+## Người cùng ô nhỏ dùng chung 1 gói. Quái luôn gửi mỗi nhịp.
+const FAR_SUB := 640.0
+const MID_EVERY := 3
+const FAR_EVERY := 6
+var far_rate_min_players := 50   ## (biến để bài đo so với gửi đủ)
+var _snap_n := 0
+var _pend_mid: Dictionary = {}   ## eid -> người chơi đổi từ lượt MID trước
+var _pend_far: Dictionary = {}   ## eid -> người chơi đổi từ lượt FAR trước
+
+static func _sub_of(pos: Vector2) -> Vector2i:
+	return Vector2i(floori(pos.x / FAR_SUB), floori(pos.y / FAR_SUB))
+
+## Thêm bản ghi của `e` vào cells[ô][ô nhỏ] = [StreamPeerBuffer, số bản ghi].
+static func _add_record(cells: Dictionary, e: ServerEntity, now_ms: int) -> void:
+	var subs: Dictionary = cells.get_or_add(e.cell, {})
+	var sub := _sub_of(e.pos)
+	var rec: Array = subs.get(sub, [])
+	if rec.is_empty():
+		rec = [StreamPeerBuffer.new(), 0]
+		subs[sub] = rec
+	e.write_state(rec[0], now_ms)
+	rec[1] += 1
+
+## Ghép vào `out` bản ghi trong 3x3 ô quanh `center`, chỉ ô nhỏ cách `sub` trong khoảng [min_d, max_d]. Trả về số bản ghi.
+static func _append_records(out: StreamPeerBuffer, cells: Dictionary, center: Vector2i, sub := Vector2i.ZERO,
+		min_d := 0, max_d := 1 << 30) -> int:
+	var n := 0
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			var subs: Dictionary = cells.get(center + Vector2i(dx, dy), {})
+			for s: Vector2i in subs:
+				var d := maxi(absi(s.x - sub.x), absi(s.y - sub.y)) if max_d < (1 << 30) or min_d > 0 else 0
+				if d >= min_d and d <= max_d:
+					out.put_data((subs[s][0] as StreamPeerBuffer).data_array)
+					n += subs[s][1]
+	return n
+
 func _send_snapshots() -> void:
 	var now_ms := Time.get_ticks_msec()
-	var blob := {}     ## ô -> StreamPeerBuffer các bản ghi S_STATE
-	var blob_n := {}   ## ô -> số bản ghi
+	_snap_n += 1
+	var far_tick := _snap_n % FAR_EVERY == 0
+	var mid_tick := _snap_n % MID_EVERY == 0
+	var blob := {}     ## ô -> ô nhỏ -> bản ghi mọi thực thể đổi trong nhịp này
+	var mobs := {}     ## như trên, chỉ quái
+	var people := {}   ## như trên, chỉ người chơi
 	for e: ServerEntity in _entities.values():
 		if e.snap_ver == e.version:
 			continue
 		e.snap_ver = e.version
-		var buf: StreamPeerBuffer = blob.get(e.cell)
-		if buf == null:
-			buf = StreamPeerBuffer.new()
-			blob[e.cell] = buf
-			blob_n[e.cell] = 0
-		e.write_state(buf, now_ms)
-		blob_n[e.cell] += 1
+		_add_record(blob, e, now_ms)
+		if e.kind == NetProto.KIND_PLAYER:
+			_add_record(people, e, now_ms)
+			_pend_mid[e.eid] = e
+			_pend_far[e.eid] = e
+		else:
+			_add_record(mobs, e, now_ms)
+	var mid := {}
+	var far := {}
+	if mid_tick:
+		for e: ServerEntity in _pend_mid.values():
+			if _entities.has(e.eid):
+				_add_record(mid, e, now_ms)
+		_pend_mid.clear()
+	if far_tick:
+		for e: ServerEntity in _pend_far.values():
+			if _entities.has(e.eid):
+				_add_record(far, e, now_ms)
+		_pend_far.clear()
+	var crowded := {}   ## ô tâm -> có đông người trong 3x3 không
+	var shared := {}    ## [ô tâm, ô nhỏ] -> [gói S_STATE, số bản ghi]
 	for c: Conn in _conns.values():
 		if c.state != ConnState.IN_WORLD or c.entity == null or c.hub:
 			continue
@@ -2534,6 +2716,7 @@ func _send_snapshots() -> void:
 		spawns.put_u16(0)
 		var n_spawn := 0
 		var spawned_guilds: Array[ServerEntity] = []
+		var spawned_armed: Array[ServerEntity] = []
 		var gone: Array[int] = []
 		if center != c.view_cell:
 			c.view_cell = center
@@ -2544,6 +2727,8 @@ func _send_snapshots() -> void:
 							known[e.eid] = 0
 							e.write_spawn(spawns)
 							n_spawn += 1
+							if not e.cast_tpls.is_empty():
+								spawned_armed.append(e)
 							if e.kind == NetProto.KIND_PLAYER and e.guild_name != "":
 								spawned_guilds.append(e)
 							elif e is ServerMonster and not (e as ServerMonster).vis_states.is_empty():
@@ -2560,6 +2745,8 @@ func _send_snapshots() -> void:
 							known[e.eid] = 0
 							e.write_spawn(spawns)
 							n_spawn += 1
+							if not e.cast_tpls.is_empty():
+								spawned_armed.append(e)
 							if e.kind == NetProto.KIND_PLAYER and e.guild_name != "":
 								spawned_guilds.append(e)
 							elif e is ServerMonster and not (e as ServerMonster).vis_states.is_empty():
@@ -2600,6 +2787,9 @@ func _send_snapshots() -> void:
 			spawns.seek(1)
 			spawns.put_u16(n_spawn)
 			_send(c, spawns)
+		for ae: ServerEntity in spawned_armed:
+			for entry: Array in ae.cast_tpls.values():
+				_send(c, _tpl_packet(ae, entry[0], entry[1]))
 		## Người chơi mới vào tầm: tên bang; quái mới vào tầm: hình bùa còn hạn.
 		for ge: ServerEntity in spawned_guilds:
 			if ge is ServerMonster:
@@ -2608,20 +2798,34 @@ func _send_snapshots() -> void:
 					_send(c, mp)
 			else:
 				_send(c, _guild_packet(ge))
-		var states := NetProto.writer(NetProto.S_STATE)
-		states.put_u32(now_ms)
-		states.put_u16(0)   ## số mục — ghi lại sau
-		var n := 0
-		for dx in range(-1, 2):
-			for dy in range(-1, 2):
-				var buf: StreamPeerBuffer = blob.get(center + Vector2i(dx, dy))
-				if buf != null:
-					states.put_data(buf.data_array)
-					n += blob_n[center + Vector2i(dx, dy)]
-		if n > 0:
+		if not crowded.has(center):
+			var players := 0
+			for dx in range(-1, 2):
+				for dy in range(-1, 2):
+					players += aoi.player_bucket(center + Vector2i(dx, dy)).size()
+			crowded[center] = players > far_rate_min_players
+		var sub := _sub_of(me.pos) if crowded[center] else Vector2i.ZERO
+		var key := [center, sub]
+		var pack: Array = shared.get(key, [])
+		if pack.is_empty():
+			var states := NetProto.writer(NetProto.S_STATE)
+			states.put_u32(now_ms)
+			states.put_u16(0)   ## số mục — ghi lại sau
+			var n := 0
+			if far_tick:   ## lượt thưa: mọi người đổi trong FAR_EVERY nhịp qua (gồm cả vừa đứng lại)
+				n = _append_records(states, mobs, center) + _append_records(states, far, center)
+			elif not crowded[center]:
+				n = _append_records(states, blob, center)
+			else:
+				n = _append_records(states, mobs, center) + _append_records(states, people, center, sub, 0, 1)
+				if mid_tick:
+					n += _append_records(states, mid, center, sub, 2, 2)
 			states.seek(5)
 			states.put_u16(n)
-			_send(c, states, NetProto.CH_STATE)
+			pack = [states, n]
+			shared[key] = pack
+		if pack[1] > 0:
+			_send(c, pack[0], NetProto.CH_STATE)
 	aoi.entered.clear()
 	aoi.left.clear()
 	## Ngoại hình đổi: báo cho người đang thấy (thực thể mới vào tầm đã nhận ngoại hình trong gói xuất hiện).
@@ -2823,6 +3027,9 @@ func _on_seasonal_event(c: Conn, text: String) -> void:
 	if g is Dictionary and str(g.get("op", "")) in ["gm_time", "gm_reset"]:
 		_gm_event_time(c, g, str(g["op"]) == "gm_reset")
 		return
+	if g is Dictionary and str(g.get("op", "")) in ["gm_limit", "gm_limit_reset"]:
+		_gm_use_limit(c, g, str(g["op"]) == "gm_limit_reset")
+		return
 	if g is Dictionary and str(g.get("op", "")) == "gm_world_env":
 		_gm_world_env(c, g)
 		return
@@ -2847,6 +3054,8 @@ func _on_seasonal_event(c: Conn, text: String) -> void:
 				clampi(int(a.get("times", -1)), -1, SeasonalEvents.MAX_BATCH))
 		"open":
 			r = SeasonalEvents.open_item(c.profile, str(a.get("uid", "")).left(32))
+		"hh_eat":
+			r = HuyHoang.use(c.profile, str(a.get("uid", "")).left(32))
 		_:
 			return
 	if r.get("ok", false):

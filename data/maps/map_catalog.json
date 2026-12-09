@@ -48,56 +48,64 @@
       "dir": "res://world/maps/map_20",
       "drop_diadochi_rate": 0.015625,
       "drop_matchi_rate": 0.0476,
-      "drop_matdo_rate": 0.00606
+      "drop_matdo_rate": 0.00606,
+      "arena_center": [
+        114224,
+        97816
+      ]
+    },
+    {
+      "id": 37,
+      "name": "Biện Kinh",
+      "kind": "City",
+      "level": 10,
+      "monster_count": 0,
+      "monsters": [],
+      "dir": "res://world/maps/map_37",
+      "folder": "res://world/maps/map_37",
+      "drop_diadochi_rate": 0.015625,
+      "drop_matchi_rate": 0.0476,
+      "drop_matdo_rate": 0.00606,
+      "arena_center": [
+        46768,
+        45480
+      ]
     },
     {
       "id": 53,
       "name": "Ba Lăng Huyện",
       "kind": "Country",
       "level": 10,
-      "monster_count": 827,
+      "monster_count": 223,
       "monsters": [
+        {
+          "t": 43,
+          "name": "Heo trắng",
+          "level": 10,
+          "count": 75
+        },
         {
           "t": 31,
           "name": "Kim Miêu",
           "level": 10,
-          "count": 269
+          "count": 75
         },
         {
           "t": 42,
           "name": "Hươu đốm",
           "level": 10,
-          "count": 268
-        },
-        {
-          "t": 43,
-          "name": "Heo trắng",
-          "level": 10,
-          "count": 268
-        },
-        {
-          "t": 414,
-          "name": "Mộc nhân",
-          "level": 1,
-          "count": 8
-        },
-        {
-          "t": 415,
-          "name": "Bao cát",
-          "level": 1,
-          "count": 8
-        },
-        {
-          "t": 413,
-          "name": "Cọc gỗ",
-          "level": 1,
-          "count": 6
+          "count": 73
         }
       ],
       "dir": "res://world/maps/map_53",
       "drop_diadochi_rate": 0.015625,
       "drop_matchi_rate": 0.0476,
-      "drop_matdo_rate": 0.00606
+      "drop_matdo_rate": 0.00606,
+      "vuotai": "vuotai/ba_lang_huyen",
+      "arena_center": [
+        50544,
+        52664
+      ]
     },
     {
       "id": 54,
@@ -483,7 +491,11 @@
       "dir": "res://world/maps/map_92",
       "drop_diadochi_rate": 0.03125,
       "drop_matchi_rate": 0.0476,
-      "drop_matdo_rate": 0.002
+      "drop_matdo_rate": 0.002,
+      "arena_center": [
+        58864,
+        47128
+      ]
     },
     {
       "id": 41,
@@ -514,7 +526,11 @@
       "dir": "res://world/maps/map_41",
       "drop_diadochi_rate": 0.03125,
       "drop_matchi_rate": 0.0476,
-      "drop_matdo_rate": 0.002
+      "drop_matdo_rate": 0.002,
+      "arena_center": [
+        56976,
+        48120
+      ]
     },
     {
       "id": 122,
@@ -665,7 +681,11 @@
       "vuotai": "vuotai/thiet_thap_tang_2",
       "drop_diadochi_rate": 0.03125,
       "drop_matchi_rate": 0.0476,
-      "drop_matdo_rate": 0.002
+      "drop_matdo_rate": 0.002,
+      "arena_center": [
+        53328,
+        50584
+      ]
     },
     {
       "id": 40,
@@ -709,7 +729,11 @@
       "vuotai": "vuotai/thiet_thap_tang_3",
       "drop_diadochi_rate": 0.03125,
       "drop_matchi_rate": 0.0476,
-      "drop_matdo_rate": 0.002
+      "drop_matdo_rate": 0.002,
+      "arena_center": [
+        53456,
+        50232
+      ]
     },
     {
       "id": 42,
@@ -851,8 +875,8 @@
       ],
       "dir": "res://world/maps/map_116",
       "arena_center": [
-        55472,
-        50424
+        56240,
+        51128
       ],
       "vuotai": "vuotai/tuong_van_dong_tang_1",
       "drop_diadochi_rate": 0.03125,
@@ -907,7 +931,11 @@
       "vuotai": "vuotai/bang_huyet_me_cung",
       "drop_diadochi_rate": 0.03125,
       "drop_matchi_rate": 0.0476,
-      "drop_matdo_rate": 0.002
+      "drop_matdo_rate": 0.002,
+      "arena_center": [
+        50768,
+        51992
+      ]
     },
     {
       "id": 182,
@@ -957,7 +985,11 @@
       "vuotai": "vuotai/me_cung_nghiet_long_dong",
       "drop_diadochi_rate": 0.03125,
       "drop_matchi_rate": 0.0476,
-      "drop_matdo_rate": 0.002
+      "drop_matdo_rate": 0.002,
+      "arena_center": [
+        61712,
+        53784
+      ]
     },
     {
       "id": 194,
@@ -1007,7 +1039,11 @@
       "vuotai": "vuotai/me_cung_ngoc_hoa_dong",
       "drop_diadochi_rate": 0.03125,
       "drop_matchi_rate": 0.0476,
-      "drop_matdo_rate": 0.002
+      "drop_matdo_rate": 0.002,
+      "arena_center": [
+        49872,
+        50712
+      ]
     },
     {
       "id": 8,
@@ -1176,8 +1212,8 @@
         98
       ],
       "arena_center": [
-        53632,
-        50304
+        53456,
+        50888
       ],
       "drop_diadochi_rate": 0.03125,
       "drop_matchi_rate": 0.0196,
@@ -1269,7 +1305,11 @@
       "vuotai": "vuotai/tuong_van_dong_tang_2",
       "drop_diadochi_rate": 0.03125,
       "drop_matchi_rate": 0.0196,
-      "drop_matdo_rate": 0.002
+      "drop_matdo_rate": 0.002,
+      "arena_center": [
+        52144,
+        49656
+      ]
     },
     {
       "id": 118,
@@ -1301,7 +1341,11 @@
       "vuotai": "vuotai/tuong_van_dong_tang_3",
       "drop_diadochi_rate": 0.03125,
       "drop_matchi_rate": 0.0196,
-      "drop_matdo_rate": 0.002
+      "drop_matdo_rate": 0.002,
+      "arena_center": [
+        50608,
+        47944
+      ]
     },
     {
       "id": 119,
@@ -1339,7 +1383,11 @@
       "vuotai": "vuotai/tuong_van_dong_tang_4",
       "drop_diadochi_rate": 0.03125,
       "drop_matchi_rate": 0.0196,
-      "drop_matdo_rate": 0.002
+      "drop_matdo_rate": 0.002,
+      "arena_center": [
+        47792,
+        51368
+      ]
     },
     {
       "id": 196,
@@ -1383,7 +1431,11 @@
       "vuotai": "vuotai/duong_giac_dong",
       "drop_diadochi_rate": 0.03125,
       "drop_matchi_rate": 0.0196,
-      "drop_matdo_rate": 0.002
+      "drop_matdo_rate": 0.002,
+      "arena_center": [
+        51024,
+        49736
+      ]
     },
     {
       "id": 9,
@@ -1489,7 +1541,11 @@
       "folder": "res://world/maps/map_164",
       "drop_diadochi_rate": 0.03125,
       "drop_matchi_rate": 0.0196,
-      "drop_matdo_rate": 0.002
+      "drop_matdo_rate": 0.002,
+      "arena_center": [
+        55920,
+        49176
+      ]
     },
     {
       "id": 165,
@@ -1545,7 +1601,11 @@
       "folder": "res://world/maps/map_165",
       "drop_diadochi_rate": 0.03125,
       "drop_matchi_rate": 0.0196,
-      "drop_matdo_rate": 0.002
+      "drop_matdo_rate": 0.002,
+      "arena_center": [
+        48496,
+        51256
+      ]
     },
     {
       "id": 55,
@@ -1627,7 +1687,11 @@
       "vuotai": "vuotai/me_cung_dai_tu_dong",
       "drop_diadochi_rate": 0.03125,
       "drop_matchi_rate": 0.0196,
-      "drop_matdo_rate": 0.002
+      "drop_matdo_rate": 0.002,
+      "arena_center": [
+        53840,
+        50328
+      ]
     },
     {
       "id": 76,
@@ -1709,7 +1773,11 @@
       "vuotai": "vuotai/linh_coc_dong",
       "drop_diadochi_rate": 0.03125,
       "drop_matchi_rate": 0.0196,
-      "drop_matdo_rate": 0.002
+      "drop_matdo_rate": 0.002,
+      "arena_center": [
+        52368,
+        49880
+      ]
     },
     {
       "id": 120,
@@ -1747,7 +1815,11 @@
       "vuotai": "vuotai/tuong_van_dong_tang_5",
       "drop_diadochi_rate": 0.03125,
       "drop_matchi_rate": 0.0196,
-      "drop_matdo_rate": 0.002
+      "drop_matdo_rate": 0.002,
+      "arena_center": [
+        56784,
+        50904
+      ]
     },
     {
       "id": 142,
@@ -1785,7 +1857,11 @@
       "vuotai": "vuotai/duoc_vuong_dong_tang_2",
       "drop_diadochi_rate": 0.03125,
       "drop_matchi_rate": 0.0196,
-      "drop_matdo_rate": 0.002
+      "drop_matdo_rate": 0.002,
+      "arena_center": [
+        50032,
+        52680
+      ]
     },
     {
       "id": 166,
@@ -1835,7 +1911,11 @@
       "folder": "res://world/maps/map_166",
       "drop_diadochi_rate": 0.03125,
       "drop_matchi_rate": 0.0196,
-      "drop_matdo_rate": 0.002
+      "drop_matdo_rate": 0.002,
+      "arena_center": [
+        50672,
+        51272
+      ]
     },
     {
       "id": 169,
@@ -1908,7 +1988,11 @@
       "dir": "res://world/maps/map_123",
       "drop_diadochi_rate": 0.03125,
       "drop_matchi_rate": 0.0196,
-      "drop_matdo_rate": 0.002
+      "drop_matdo_rate": 0.002,
+      "arena_center": [
+        52112,
+        53144
+      ]
     },
     {
       "id": 206,
@@ -2097,8 +2181,8 @@
       ],
       "dir": "res://world/maps/map_143",
       "arena_center": [
-        52096,
-        51840
+        52336,
+        51064
       ],
       "vuotai": "vuotai/duoc_vuong_dong_tang_3",
       "drop_diadochi_rate": 0.03125,
@@ -2145,8 +2229,8 @@
       ],
       "dir": "res://world/maps/map_181",
       "arena_center": [
-        51184,
-        48408
+        51760,
+        48552
       ],
       "vuotai": "vuotai/me_cung_luong_thuy_dong",
       "drop_diadochi_rate": 0.03125,
@@ -2193,8 +2277,8 @@
       ],
       "dir": "res://world/maps/map_198",
       "arena_center": [
-        51824,
-        49016
+        51600,
+        49288
       ],
       "vuotai": "vuotai/thanh_khe_dong",
       "drop_diadochi_rate": 0.03125,
@@ -2237,7 +2321,11 @@
       "vuotai": "vuotai/vu_lang_dong",
       "drop_diadochi_rate": 0.03125,
       "drop_matchi_rate": 0.0196,
-      "drop_matdo_rate": 0.002
+      "drop_matdo_rate": 0.002,
+      "arena_center": [
+        51728,
+        48040
+      ]
     },
     {
       "id": 200,
@@ -2281,8 +2369,8 @@
         104
       ],
       "arena_center": [
-        50832,
-        53288
+        50928,
+        53480
       ]
     },
     {
@@ -2327,7 +2415,11 @@
       "vuotai": "vuotai/me_cung_bang_ha_dong",
       "drop_diadochi_rate": 0.03125,
       "drop_matchi_rate": 0.0196,
-      "drop_matdo_rate": 0.002
+      "drop_matdo_rate": 0.002,
+      "arena_center": [
+        55920,
+        53464
+      ]
     },
     {
       "id": 202,
@@ -2371,7 +2463,11 @@
       "vuotai": "vuotai/me_cung_phu_dung_dong",
       "drop_diadochi_rate": 0.03125,
       "drop_matchi_rate": 0.0196,
-      "drop_matdo_rate": 0.002
+      "drop_matdo_rate": 0.002,
+      "arena_center": [
+        54000,
+        46360
+      ]
     },
     {
       "id": 203,
@@ -2415,7 +2511,11 @@
       "vuotai": "vuotai/vo_danh_dong",
       "drop_diadochi_rate": 0.03125,
       "drop_matchi_rate": 0.0196,
-      "drop_matdo_rate": 0.002
+      "drop_matdo_rate": 0.002,
+      "arena_center": [
+        51760,
+        48552
+      ]
     },
     {
       "id": 204,
@@ -2459,7 +2559,11 @@
       "vuotai": "vuotai/phi_thien_dong",
       "drop_diadochi_rate": 0.03125,
       "drop_matchi_rate": 0.0196,
-      "drop_matdo_rate": 0.002
+      "drop_matdo_rate": 0.002,
+      "arena_center": [
+        49808,
+        55656
+      ]
     },
     {
       "id": 205,
@@ -2553,7 +2657,11 @@
       "folder": "res://world/maps/map_207",
       "drop_diadochi_rate": 0.03125,
       "drop_matchi_rate": 0.0196,
-      "drop_matdo_rate": 0.002
+      "drop_matdo_rate": 0.002,
+      "arena_center": [
+        49040,
+        50728
+      ]
     },
     {
       "id": 144,
@@ -3291,26 +3399,13 @@
         91
       ],
       "arena_center": [
-        46464,
-        46976
+        46352,
+        47464
       ],
       "order": 0,
       "drop_diadochi_rate": 0.03125,
       "drop_matchi_rate": 0.0196,
       "drop_matdo_rate": 0.00175
-    },
-    {
-      "id": 37,
-      "name": "Biện Kinh",
-      "kind": "City",
-      "level": 10,
-      "monster_count": 0,
-      "monsters": [],
-      "dir": "res://world/maps/map_37",
-      "folder": "res://world/maps/map_37",
-      "drop_diadochi_rate": 0.015625,
-      "drop_matchi_rate": 0.0476,
-      "drop_matdo_rate": 0.00606
     }
   ]
 }

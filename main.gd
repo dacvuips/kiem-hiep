@@ -492,12 +492,7 @@ func _enter_main_map() -> void:
 			f_hud.name = "FarmHUD"
 			$UI.add_child(f_hud)
 
-		# Khởi tạo Hệ thống Chu kỳ Ngày & Đêm Sơn Trang (Day & Night System với quầng sáng đống lửa)
-		var day_night_script: GDScript = load("res://systems/son_trang/farm_day_night_controller.gd")
-		if day_night_script != null:
-			var day_night_node = day_night_script.new()
-			day_night_node.name = "FarmDayNightController"
-			add_child(day_night_node)
+		# Ngày đêm + thời tiết: dùng chung thời tiết thế giới (WorldAmbience trong VltkWorld), không còn bộ riêng.
 		
 		# Khởi tạo khu đất trồng trọt tại tọa độ 185/185 -> 185/187 -> 193/190 -> 191/187
 		var plots_script: GDScript = load("res://systems/son_trang/farm_plots_controller.gd")
@@ -624,6 +619,10 @@ func _enter_main_map() -> void:
 	if not room.is_empty():
 
 		add_child(FieldClient.create(room))
+
+	if field.get("huy_hoang", false):
+
+		add_child(HuyHoangField.create(int(field.get("id", 0)), not room.is_empty()))
 
 	elif field.get("guild_map", false) and not online and GameModeManager.allows_bot():
 
@@ -1315,6 +1314,9 @@ const BOTTOM_BAR_RIGHT := -357.0 + SkillBarUI.CLUSTER_SHIFT_X
 const SIDE_MENU_RIGHT := -360.0 + SkillBarUI.CLUSTER_SHIFT_X
 const BOTTOM_BAR_SIT_SLOT := 52.0
 const BOTTOM_BAR_WIDTH := 3 * SideMenu.SLOT + BOTTOM_BAR_SIT_SLOT + 3 * 6
+## Màn dọc: hàng nút tiện ích (cụm thao tác + SideMenu) — mép trên tính từ đáy, khoảng cách giữa 2 cụm.
+const PORTRAIT_MENU_TOP := -126.0
+const PORTRAIT_ROW_GAP := 8.0
 var _pk_frames: Array[Texture2D] = []
 
 ## Cột nút tiện ích bên phải — SideMenu (hàng ngang góc trên phải): Nhân vật, Hành trang, Kỹ năng, Cài đặt.
@@ -1565,6 +1567,17 @@ func _apply_hud_layout() -> void:
 
 		side_menu.scale = Vector2.ONE * side_scale
 
+		if GameSettings.portrait():
+			## Màn dọc: 1 hàng giữa đáy, ngay trên dải chat — [cụm thao tác] [nút tiện ích], canh giữa cả hàng.
+			var side_w: float = count * SideMenu.SLOT + (count - 1) * SideMenu.GAP
+			var row_left: float = -(BOTTOM_BAR_WIDTH + PORTRAIT_ROW_GAP + side_w) * 0.5
+			side_menu.anchor_left = 0.5
+			side_menu.anchor_right = 0.5
+			side_menu.offset_left = row_left + BOTTOM_BAR_WIDTH + PORTRAIT_ROW_GAP + side_ox
+			side_menu.offset_right = side_menu.offset_left + side_w
+			side_menu.offset_top = PORTRAIT_MENU_TOP + side_oy
+			side_menu.offset_bottom = PORTRAIT_MENU_TOP + SideMenu.SLOT + side_oy
+
 	# BottomActionBar (Giao dịch, PK, Tổ đội ở hàng trên)
 
 	if _bottom_action_bar != null and is_instance_valid(_bottom_action_bar):
@@ -1586,6 +1599,20 @@ func _apply_hud_layout() -> void:
 		_bottom_action_bar.offset_bottom = -66.0 + bar_oy
 
 		_bottom_action_bar.scale = Vector2.ONE * bar_scale
+
+		if GameSettings.portrait():
+			var sm := $UI.get_node_or_null("SideMenu") as Control
+			var n_side: int = sm.get_child_count() if sm != null else 0
+			var sw: float = n_side * SideMenu.SLOT + maxi(n_side - 1, 0) * SideMenu.GAP
+			_bottom_action_bar.anchor_left = 0.5
+			_bottom_action_bar.anchor_right = 0.5
+			_bottom_action_bar.offset_left = -(BOTTOM_BAR_WIDTH + PORTRAIT_ROW_GAP + sw) * 0.5 + bar_ox
+			_bottom_action_bar.offset_right = _bottom_action_bar.offset_left + BOTTOM_BAR_WIDTH
+			_bottom_action_bar.offset_top = PORTRAIT_MENU_TOP + bar_oy
+			_bottom_action_bar.offset_bottom = PORTRAIT_MENU_TOP + SideMenu.SLOT + bar_oy
+		else:
+			_bottom_action_bar.anchor_left = 1.0
+			_bottom_action_bar.anchor_right = 1.0
 
 	_queue_fit_bars_to_skill_buttons()
 
@@ -1610,6 +1637,15 @@ func _apply_hud_layout() -> void:
 		joystick.offset_bottom = joy_oy
 
 		joystick.scale = Vector2.ONE * joy_scale
+
+		if GameSettings.portrait():
+			## Màn dọc: vùng cần nằm nửa trái, ngay trên hàng 5 skill (không đè hàng skill / nút tiện ích / chat).
+			var jb: float = SkillBarUI.PORTRAIT_TOP_Y - 12.0
+			joystick.offset_left = joy_ox
+			joystick.offset_right = 400.0 + joy_ox
+			joystick.offset_bottom = jb + joy_oy
+			joystick.offset_top = jb - 380.0 + joy_oy
+			joystick.scale = Vector2.ONE
 
 	# Nút trạng thái PK (Luyện Công / Chiến Đấu)
 	if _top_left_bar != null and is_instance_valid(_top_left_bar):

@@ -203,6 +203,68 @@ func is_open_area(point: Vector2) -> bool:
 	var is_free := func(cell: Vector2i) -> bool: return (_value(cell) >> 4) == 0
 	return is_free.call(c) and MapGrid._flood(c, is_free, {}) >= OPEN_AREA_CELLS
 
+## Đi bộ từ `a` tới `b` được không (cùng một vùng liền). Loang ưu tiên ô gần `b` nên đường thông thì tới rất nhanh.
+func connected(a: Vector2, b: Vector2) -> bool:
+	return MapGrid.cells_connected(world_to_cell(a), world_to_cell(b), func(cell: Vector2i) -> bool: return (_value(cell) >> 4) == 0)
+
+const CONNECT_MAX_CELLS := 400000
+
+static func cells_connected(a: Vector2i, b: Vector2i, is_free: Callable) -> bool:
+	if not is_free.call(a) or not is_free.call(b):
+		return false
+	var buckets := {}                    ## khoảng cách tới b -> các ô chờ loang
+	var h := absi(a.x - b.x) + absi(a.y - b.y)
+	buckets[h] = [a]
+	var seen := {a: true}
+	while not buckets.is_empty() and seen.size() < CONNECT_MAX_CELLS:
+		while not buckets.has(h):
+			h += 1
+		var list: Array = buckets[h]
+		var cur: Vector2i = list.pop_back()
+		if list.is_empty():
+			buckets.erase(h)
+		if cur == b:
+			return true
+		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var nb := cur + d
+			if seen.has(nb) or not is_free.call(nb):
+				continue
+			seen[nb] = true
+			var nh := absi(nb.x - b.x) + absi(nb.y - b.y)
+			if not buckets.has(nh):
+				buckets[nh] = []
+			(buckets[nh] as Array).append(nb)
+			h = mini(h, nh)
+	return false
+
+var _hunting := Vector2.INF
+
+## Một chỗ thuộc bãi quái chính của map (con quái đi bộ tới được nhiều con khác nhất trong vài con lấy mẫu). Vector2.INF = không quái.
+func hunting_point() -> Vector2:
+	if _hunting != Vector2.INF:
+		return _hunting
+	var all: Array[Vector2] = []
+	for n in data.get("npcs", []):
+		if str(n.get("role", "")) == "monster":
+			var p := Vector2(float(n.get("px", 0)), float(n.get("py", 0)))
+			if not is_blocked(p):
+				all.append(p)
+	var sample: Array[Vector2] = []
+	for i in mini(8, all.size()):
+		sample.append(all[i * all.size() / mini(8, all.size())])
+	var best := -1
+	for a in sample:
+		var n := 0
+		for b in sample:
+			if connected(a, b):
+				n += 1
+		if n > best:
+			best = n
+			_hunting = a
+		if best > sample.size() / 2:
+			break
+	return _hunting
+
 ## Số ô đi được tối thiểu để coi là vùng thông thoáng (loang tới đủ chừng này thì dừng — chi phí giới hạn).
 const OPEN_AREA_CELLS := 2000
 const OPEN_MAX_POCKETS := 40

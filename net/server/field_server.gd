@@ -20,6 +20,8 @@ const OP_CREATE := 1      ## {map_id, tier (0 = Thường, 10-12 = Địa Ngục
 const OP_JOIN := 2        ## {room, map_id, tier, password}
 const OP_GUILD := 3       ## {guild, map_id}
 const OP_BOSS := 4        ## {boss_id, map_id, boss_name}
+const OP_FRUIT := 5       ## {map_id} — vào map hái Quả Huy Hoàng (mọi người chung 1 phòng mỗi map)
+const OP_FRUIT_PICK := 6  ## {i} — bấm hái quả ở điểm mọc thứ i
 
 const MAX_MEMBERS := 8
 ## Mật khẩu phòng (chủ phòng đặt lúc tạo, tuỳ chọn): chỉ giữ trong RAM của field server — danh sách gửi lên server tài khoản chỉ có
@@ -38,6 +40,7 @@ var public_port := 0
 var public_ws := ""
 var _grids := {}           ## map_id -> MapGrid (chỉ đọc, dùng chung mọi phòng cùng map)
 var _rooms_by_rid := {}    ## room_id (số) -> phòng
+var _fruit_picked := {}    ## map_id -> quả đã bị hái (giữ qua lúc phòng đóng để không mọc lại giữa đợt)
 var _free_slots: Array[int] = []
 var _next_slot := 1
 var _entry := Vector2.ZERO
@@ -71,6 +74,9 @@ func on_field(c, b: StreamPeerBuffer) -> void:
 	var op := b.get_u8()
 	var parsed: Variant = JSON.parse_string(NetProto.get_str(b, 512))
 	var args: Dictionary = parsed if parsed is Dictionary else {}
+	if op == OP_FRUIT_PICK:
+		_fruit_pick(c, int(args.get("i", -1)))
+		return
 	if room_of.has(c.character_id):
 		_reject(c, "Bạn đang ở trong 1 phòng.")
 		return
@@ -82,6 +88,8 @@ func on_field(c, b: StreamPeerBuffer) -> void:
 				clean_password(args.get("password", "")))
 		OP_GUILD:
 			_guild_enter(c, str(args.get("guild", "")).strip_edges(), int(args.get("map_id", 987)))
+		OP_FRUIT:
+			_fruit_enter(c, int(args.get("map_id", 0)))
 		OP_BOSS:
 			_boss_enter(c, int(args.get("boss_id", 0)), int(args.get("map_id", 0)), str(args.get("boss_name", "Boss Hoàng Kim")), args.get("spawn_coord", null))
 
@@ -144,7 +152,7 @@ func _create(c, map_id: int, tier: int, stars: int, password := "") -> void:
 
 func _join(c, id: String, map_id: int, tier: int, password := "") -> void:
 	var r: Dictionary = rooms.get(id, {})
-	if r.is_empty() or str(r.get("guild", "")) != "" or bool(r.get("is_boss", false)):
+	if r.is_empty() or str(r.get("guild", "")) != "" or bool(r.get("is_boss", false)) or r.has("fruit_map"):
 		_reject(c, "Không có phòng #%s (phòng đã đóng hoặc sai ID)." % id)
 		return
 	var need := str(r.get("password", ""))
@@ -195,6 +203,73 @@ func _guild_enter(c, guild_name: String, map_id: int) -> void:
 	print("Mở Tổng Đà Bang Hội #%s: %s — %s khởi tạo" % [id, guild_name, r.host_name])
 	_enter(c, r)
 
+# ---------------------------------------------------------------- Quả Huy Hoàng (HuyHoang)
+
+func _fruit_enter(c, map_id: int) -> void:
+	for r in rooms.values():
+		if int(r.get("fruit_map", 0)) == map_id:
+			_enter(c, r)
+			_send_fruit(c, r)
+			return
+	var m := HuyHoang.map_entry(map_id)
+	if m.is_empty():
+		_reject(c, "Bản đồ này không có Quả Huy Hoàng.")
+		return
+	var grid: MapGrid = _grids.get(-map_id)   ## khoá âm: bản đầy đủ, khác map cắt của phòng train cùng số
+	if grid == null:
+		grid = MapGrid.load_from(str(m["dir"]))
+		if grid == null:
+			_reject(c, "Máy chủ chưa có bản đồ này.")
+			return
+		_grids[-map_id] = grid
+	var id := _new_id()
+	var slot: int = _free_slots.pop_back() if not _free_slots.is_empty() else _next_slot
+	if slot == _next_slot:
+		_next_slot += 1
+	## picked + pick_state: quả đã bị hái / người đang hái dở.
+	var r := {"id": id, "rid": int(id), "map_id": map_id, "name": "Quả Huy Hoàng: %s" % m["name"], "tier": 0, "stars": 0,
+		"level": int(m["level"]), "dir": str(m["dir"]), "grid": grid, "slot": slot, "base": Vector2i(0, slot * ROOM_CELLS),
+		"spawn": grid.open_spawn_near(Vector2(m.arena_center[0], m.arena_center[1])), "host": c.character_id, "host_name": c.entity.name,
+		"members": [], "monsters": [], "fruit_map": map_id, "picked": {}, "pick_state": {}, "max": 100}
+	rooms[id] = r
+	_rooms_by_rid[r.rid] = r
+	## Phòng sự kiện không tự đóng theo chủ; quả đã hái giữ trong phòng tới khi hết người.
+	if _fruit_picked.has(map_id):
+		r.picked = _fruit_picked[map_id]
+	else:
+		_fruit_picked[map_id] = r.picked
+	_enter(c, r)
+	_send_fruit(c, r)
+
+func _send_fruit(c, r: Dictionary) -> void:
+	var list := []
+	for i in r.picked:
+		list.append([i, r.picked[i][0], r.picked[i][1]])
+	_send(c, {"op": "fruit", "now": HuyHoang.time(), "picked": list})
+
+func _fruit_pick(c, i: int) -> void:
+	var r: Dictionary = rooms.get(room_of.get(c.character_id, ""), {})
+	if r.is_empty() or not r.has("fruit_map") or c.profile == null or c.entity.hp <= 0:
+		return
+	if c.trade != null or c.profile.stall_open:
+		gs.notice(c, "Đang giao dịch / bày bán, không thể hái quả.")
+		return
+	var st: Dictionary = r.pick_state.get(c.character_id, {})
+	var res := HuyHoang.try_pick(c.profile, int(r.fruit_map), i, c.entity.pos, st, r.picked, HuyHoang.time())
+	r.pick_state[c.character_id] = st
+	if not res.ok:
+		_send(c, {"op": "fruit_wait", "i": i, "wait": float(res.get("wait", 0.0)), "msg": str(res.msg)})
+		return
+	gs.profile_changed(c)
+	gs._save(c)
+	_send(c, {"op": "fruit_got", "msg": str(res.msg)})
+	for cid in r.members:
+		var m = gs.conn_of_character(cid)
+		if m:
+			_send_fruit(m, r)
+			if res.get("gold", false):
+				gs.notice(m, "Đại hiệp %s đã hái được Quả Hoàng Kim!" % c.entity.name)
+
 const BOSS_SPAWN_COORDS := {
 	566: [209, 203], ## Cổ Bách — Lão Hổ Động (209/203)
 }
@@ -229,11 +304,7 @@ func _boss_enter(c, boss_id: int, map_id: int, boss_name: String, spawn_coord: V
 	var sc: Variant = spawn_coord if spawn_coord != null else BOSS_SPAWN_COORDS.get(boss_id, null)
 	if sc is Array and (sc as Array).size() >= 2:
 		boss_spawn_center = (Vector2(float(sc[0]), float(sc[1])) + Vector2(0.5, 0.5)) * 256.0
-	var default_spawn: Vector2 = grid.open_spawn_near(map_center + Vector2(0, 320.0))
-	if default_spawn == Vector2.ZERO or default_spawn.distance_to(boss_spawn_center) < 500.0:
-		default_spawn = grid.open_spawn_near(map_center + Vector2(-1600.0, -1000.0))
-		if default_spawn == Vector2.ZERO:
-			default_spawn = grid.open_spawn_near(map_center)
+	var default_spawn := boss_player_spawn(grid, boss_spawn_center)
 	var r := {"id": id, "rid": int(id), "map_id": map_id, "name": "Săn Boss: %s" % boss_name, "tier": 0,
 		"stars": 0, "level": 95, "dir": str(m["dir"]), "grid": grid, "slot": slot, "base": Vector2i(0, slot * ROOM_CELLS),
 		"spawn": default_spawn, "host": c.character_id, "host_name": c.entity.name,
@@ -245,6 +316,22 @@ func _boss_enter(c, boss_id: int, map_id: int, boss_name: String, spawn_coord: V
 	_spawn_boss_monster(r, boss_id, boss_spawn_center)
 	print("Mở phòng Săn Boss #%s: %s (Boss ID %d, Map %d) — %s khởi tạo" % [id, boss_name, boss_id, map_id, r.host_name])
 	_enter(c, r)
+
+## Chỗ thả người của map Boss (cả offline): tại bãi quái gần Boss nhất nhưng không sát Boss, đi bộ tới tâm map được.
+static func boss_player_spawn(grid: MapGrid, boss_target: Vector2) -> Vector2:
+	var home := grid.open_spawn_near(grid.default_center())
+	var monsters: Array[Vector2] = []
+	for n in grid.data.get("npcs", []):
+		if str(n.get("role", "")) == "monster":
+			var m := Vector2(float(n.get("px", 0)), float(n.get("py", 0)))
+			if m.distance_to(boss_target) >= 600.0:
+				monsters.append(m)
+	monsters.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.distance_squared_to(boss_target) < b.distance_squared_to(boss_target))
+	for i in mini(40, monsters.size()):
+		var p := grid.open_spawn_near(monsters[i])
+		if p.distance_to(monsters[i]) <= 200.0 and p.distance_to(boss_target) >= 500.0 and grid.connected(p, home):
+			return p
+	return home
 
 ## Sinh Boss Hoàng Kim / Tiểu Hoàng Kim thật sự cho phòng săn Boss trên server
 func _spawn_boss_monster(r: Dictionary, boss_id: int, spawn_center: Vector2) -> void:
@@ -288,7 +375,7 @@ func allows_boss_pvp(a, b) -> bool:
 	if rid_a == 0 or rid_a != rid_b:
 		return false
 	var r: Dictionary = _rooms_by_rid.get(rid_a, {})
-	return bool(r.get("is_boss", false))
+	return bool(r.get("is_boss", false)) or int(r.get("fruit_map", 0)) == 959   ## Chiến Long Động: tự do PK (player_map_script.lua)
 
 ## ID 6 số chưa có phòng nào dùng; chữ số đầu = index + 1 (không trùng phòng của tiến trình field khác).
 func _new_id() -> String:
@@ -347,7 +434,7 @@ func on_leave(c) -> void:
 	if (r.members as Array).is_empty():
 		_close(r, "")
 		return
-	if r.get("guild", "") != "" or bool(r.get("is_boss", false)):
+	if r.get("guild", "") != "" or bool(r.get("is_boss", false)) or r.has("fruit_map"):
 		_broadcast(r)
 		return
 	if int(r.host) == c.character_id:
@@ -417,7 +504,7 @@ func _report() -> void:
 	var list := []
 	for id in rooms:
 		var r: Dictionary = rooms[id]
-		var kind := "guild" if str(r.get("guild", "")) != "" else ("boss" if bool(r.get("is_boss", false)) else "")
+		var kind := "guild" if str(r.get("guild", "")) != "" else ("boss" if bool(r.get("is_boss", false)) else ("fruit" if r.has("fruit_map") else ""))
 		list.append({"id": id, "map_id": r.map_id, "tier": r.tier, "stars": r.stars, "host": r.host_name,
 			"members": (r.members as Array).size(), "max": int(r.get("max", MAX_MEMBERS)), "locked": str(r.get("password", "")) != "",
 			"kind": kind, "pass_salt": str(r.get("pass_salt", "")), "pass_hash": str(r.get("pass_hash", ""))})

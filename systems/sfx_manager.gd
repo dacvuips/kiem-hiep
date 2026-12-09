@@ -186,7 +186,7 @@ func play(stream: AudioStream, world_position: Vector2, volume_db: float = 0.0, 
 	if frame_idx != _last_frame_ticks:
 		_last_frame_ticks = frame_idx
 		_starts_this_frame = 0
-	if not is_priority and _starts_this_frame >= MAX_STARTS_PER_FRAME:
+	if not is_priority and _starts_this_frame >= (1 if CrowdLod.crowded else MAX_STARTS_PER_FRAME):
 		return
 	if not is_priority:
 		_starts_this_frame += 1

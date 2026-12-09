@@ -32,24 +32,24 @@ func _ready() -> void:
 	else:
 		push_error("FAILED 2: Sai số lượng đống lửa con: %d" % controller.campfire_nodes.size())
 	
-	# TEST 3: Kiểm tra Sprite tan_lua_sheet.png
+	# TEST 3: Kiểm tra Sprite d544e1dd (7 frames)
 	var cf = controller.campfire_nodes[0]
 	var spr = cf.flame_sprite
 	var tex_path = spr.texture.resource_path if spr and spr.texture else ""
 	print("   -> Sprite Texture đang dùng: ", tex_path)
 	
-	if tex_path.ends_with("tan_lua_sheet.png") and cf.flame_frames == 20 and spr.hframes == 20:
-		print("[PASS 3/%d] Đống lửa sử dụng chính xác tan_lua_sheet.png (20 frames)" % total_tests)
+	if "d544e1dd_" in tex_path and cf.flame_frames == 7 and cf.flame_textures.size() == 7:
+		print("[PASS 3/%d] Đống lửa sử dụng chính xác bộ ảnh d544e1dd (7 frames)" % total_tests)
 		pass_count += 1
 	else:
-		push_error("FAILED 3: Sai sprite hoặc không đủ 20 frames! Path: %s, frames: %d" % [tex_path, cf.flame_frames])
+		push_error("FAILED 3: Sai sprite hoặc không đủ 7 frames! Path: %s, frames: %d" % [tex_path, cf.flame_frames])
 	
-	# TEST 4: Kiểm tra Scale và Vị trí neo ngọn lửa hạ thấp khớp củi
+	# TEST 4: Kiểm tra Scale và Vị trí neo đống lửa
 	var base_scale = spr.scale.x
 	var base_pos_y = spr.position.y
 	print("   -> Flame Scale: %s, Position Y: %f" % [str(spr.scale), base_pos_y])
-	if base_scale >= 0.35 and base_scale <= 0.50 and base_pos_y <= -25.0 and base_pos_y >= -38.0:
-		print("[PASS 4/%d] Ngọn lửa đã được hạ thấp chuẩn xác (y = %f px) để khớp ôm trọn đống củi" % [total_tests, base_pos_y])
+	if base_scale >= 1.10 and base_scale <= 1.45 and base_pos_y == 0.0:
+		print("[PASS 4/%d] Đống lửa có scale chuẩn (%.2f) và neo đáy tại y = %f px" % [total_tests, base_scale, base_pos_y])
 		pass_count += 1
 	else:
 		push_error("FAILED 4: Scale hoặc Position Y không chuẩn! Scale: %f, Y: %f" % [base_scale, base_pos_y])

@@ -488,6 +488,13 @@ func test_cast() -> void:
 	a.cast(1234, 7, b.eid, b.feet, 0, 255)
 	got = await wait_until(func() -> bool: return not b.casts.is_empty(), 3.0)
 	check("Chiêu: thời gian chờ bắn đạn cắt theo trần", got and int(b.casts[0].fire_cs) == NetProto.CAST_FIRE_DELAY_MAX_CS, b.casts)
+	## Gói đòn PvP kèm chiêu: người KHÔNG được phép đánh (chưa cừu sát / Đồ Sát) không nhận gói.
+	await get_tree().create_timer(1.2).timeout
+	b.casts.clear()
+	a.cast(1234, 7, b.eid, b.feet, 0, 40, a.pvp_payload(10, 20))
+	got = await wait_until(func() -> bool: return not b.casts.is_empty(), 3.0)
+	check("Chiêu PvP: gói đòn tới kèm chiêu (máy người xem tự quyết có áp)", got and not (b.casts[0].pvp as Dictionary).is_empty()
+		and int(b.casts[0].fire_cs) == 40, b.casts)
 	await get_tree().create_timer(1.2).timeout
 	b.casts.clear()
 	for i in 30:
@@ -551,6 +558,17 @@ func test_relations() -> void:
 	a.pvp_hit(b.eid, 10, 99999999)
 	check("Cừu sát: đòn tới máy đối thủ, bị cắt theo trần", await wait_until(func() -> bool: return not b.pvp_hits.is_empty(), 3.0)
 		and int(b.pvp_hits[0].hit.get("max", 0)) < 99999999, b.pvp_hits)
+	## Chiêu đạn kèm gói đòn: máy đối thủ nhận gói (cắt theo trần) để tự trừ máu khi đạn vẽ lại chạm mình; đòn trùng mang
+	## cờ victim_side bị server bỏ (không trừ 2 lần).
+	b.casts.clear()
+	a.cast(1234, 7, b.eid, b.feet, 0, 40, a.pvp_payload(10, 99999999))
+	check("Cừu sát: gói đòn kèm chiêu tới máy đối thủ, bị cắt theo trần", await wait_until(func() -> bool:
+		return not b.casts.is_empty() and not (b.casts[0].pvp as Dictionary).is_empty(), 3.0)
+		and int(b.casts[0].pvp.get("max", 0)) < 99999999, b.casts)
+	b.pvp_hits.clear()
+	a.pvp_hit(b.eid, 10, 20, true)
+	await get_tree().create_timer(0.5).timeout
+	check("Cừu sát: đòn đánh dấu victim_side không tới (máy đối thủ đã tự tính)", b.pvp_hits.is_empty(), b.pvp_hits)
 	b.dead = true
 	b.move_to(b.feet + Vector2(4, 0))
 	check("Cừu sát: hạ đối thủ thì kết thúc + người khởi xướng +2 PK", await wait_until(func() -> bool:

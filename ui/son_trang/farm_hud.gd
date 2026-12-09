@@ -12,7 +12,6 @@ signal tool_selected(tool_id: String)
 var current_tool: String = "hoe"
 var _tool_buttons: Dictionary = {}
 
-var weather_vfx: WeatherVFX = null
 var _weather_badge: PanelContainer = null
 var _weather_name_lbl: Label = null
 var _weather_temp_lbl: Label = null
@@ -319,10 +318,8 @@ func _ready() -> void:
 	anchor_bottom = 1.0
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	# Tạo lớp hiệu ứng thời tiết phủ toàn màn hình
-	weather_vfx = WeatherVFX.new()
-	weather_vfx.name = "WeatherVFX"
-	add_child(weather_vfx)
+	# Mưa / tuyết / sương / ngày đêm: thời tiết thế giới (WorldAmbience) vẽ, Sơn Trang không còn lớp riêng.
+	# (Lớp WeatherVFX bên dưới chỉ còn PUBG dùng.)
 
 	# Ẩn cụm phím kỹ năng chiến đấu & thanh thuốc nhanh (QuickItemBar) vì Sơn Trang là khu vực nông trại hòa bình
 	_hide_combat_skill_bar()
@@ -447,19 +444,6 @@ func _build_ui() -> void:
 	_weather_temp_lbl.add_theme_color_override("font_color", Color(0.9, 0.92, 0.96))
 	wb_top.add_child(_weather_temp_lbl)
 
-	var change_w_btn := Button.new()
-	change_w_btn.text = "🌦️ Đổi"
-	change_w_btn.focus_mode = Control.FOCUS_NONE
-	change_w_btn.custom_minimum_size = Vector2(48, 22)
-	change_w_btn.add_theme_font_size_override("font_size", 10)
-	var cw_style := StyleBoxFlat.new()
-	cw_style.bg_color = Color(0.18, 0.25, 0.32, 0.75)
-	cw_style.border_color = Color(0.5, 0.8, 1.0, 0.80)
-	cw_style.set_border_width_all(1)
-	cw_style.set_corner_radius_all(4)
-	change_w_btn.add_theme_stylebox_override("normal", cw_style)
-	change_w_btn.pressed.connect(_open_weather_dialog)
-	wb_top.add_child(change_w_btn)
 	wb_vbox.add_child(wb_top)
 
 	_weather_buff_lbl = Label.new()
@@ -977,227 +961,3 @@ func _update_weather_ui() -> void:
 		var exp_cur: int = farm_mgr.farm_exp if farm_mgr != null else 0
 		var exp_need: int = farm_mgr.get_exp_needed_for_level(lvl) if farm_mgr != null else 100
 		_level_lbl.text = "⭐ Trang Trại Cấp %d (%d/%d EXP)" % [lvl, exp_cur, exp_need]
-
-	# 4. Cập nhật visual particles
-	if weather_vfx:
-		weather_vfx.update_weather(int(w_info["id"]))
-
-## Cửa sổ Dự Báo & Chuyển Đổi Thời Tiết (Weather Forecast & Controller Modal)
-func _open_weather_dialog() -> void:
-	var old = get_node_or_null("WeatherForecastDialog")
-	if old:
-		old.queue_free()
-		return
-
-	var win := PanelContainer.new()
-	win.name = "WeatherForecastDialog"
-	win.custom_minimum_size = Vector2(540, 520)
-	win.anchor_left = 0.5
-	win.anchor_right = 0.5
-	win.anchor_top = 0.5
-	win.anchor_bottom = 0.5
-	win.offset_left = -270
-	win.offset_right = 270
-	win.offset_top = -260
-	win.offset_bottom = 260
-
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.09, 0.11, 0.14, 0.98)
-	bg.border_color = Color(0.92, 0.78, 0.3)
-	bg.set_border_width_all(2)
-	bg.set_corner_radius_all(8)
-	bg.content_margin_left = 16
-	bg.content_margin_top = 12
-	bg.content_margin_right = 16
-	bg.content_margin_bottom = 12
-	win.add_theme_stylebox_override("panel", bg)
-	add_child(win)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 10)
-	win.add_child(vbox)
-
-	# 1. Header
-	var head := HBoxContainer.new()
-	var title := Label.new()
-	title.text = "🌦️ THỜI TIẾT & CHU KỲ NGÀY ĐÊM SƠN TRANG"
-	title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.3))
-	title.add_theme_font_size_override("font_size", 14)
-	head.add_child(title)
-
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(sp)
-
-	var close_b := Button.new()
-	close_b.text = "✕"
-	close_b.custom_minimum_size = Vector2(26, 26)
-	close_b.pressed.connect(win.queue_free)
-	head.add_child(close_b)
-	vbox.add_child(head)
-
-	# 2. Cụm điều khiển Chu kỳ Ngày & Đêm
-	var time_section := PanelContainer.new()
-	var ts_bg := StyleBoxFlat.new()
-	ts_bg.bg_color = Color(0.12, 0.15, 0.19, 0.90)
-	ts_bg.border_color = Color(0.65, 0.78, 0.92, 0.75)
-	ts_bg.set_border_width_all(1)
-	ts_bg.set_corner_radius_all(6)
-	ts_bg.content_margin_left = 10
-	ts_bg.content_margin_top = 8
-	ts_bg.content_margin_right = 10
-	ts_bg.content_margin_bottom = 8
-	time_section.add_theme_stylebox_override("panel", ts_bg)
-	vbox.add_child(time_section)
-
-	var ts_vbox := VBoxContainer.new()
-	ts_vbox.add_theme_constant_override("separation", 6)
-	time_section.add_child(ts_vbox)
-
-	var ts_lbl := Label.new()
-	ts_lbl.text = "⏰ CHUYỂN ĐỔI NGÀY & ĐÊM (Ban đêm Đống Lửa phát sáng rực rỡ):"
-	ts_lbl.add_theme_font_size_override("font_size", 11)
-	ts_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.4))
-	ts_vbox.add_child(ts_lbl)
-
-	var phase_hbox := HBoxContainer.new()
-	phase_hbox.add_theme_constant_override("separation", 6)
-	ts_vbox.add_child(phase_hbox)
-
-	var phase_opts = [
-		{"phase": -1, "label": "⏱️ Giờ Thực"},
-		{"phase": FarmTimeSystem.DayPhase.DAY, "label": "☀️ Ban Ngày"},
-		{"phase": FarmTimeSystem.DayPhase.SUNSET, "label": "🌇 Hoàng Hôn"},
-		{"phase": FarmTimeSystem.DayPhase.NIGHT, "label": "🌙 Ban Đêm"},
-		{"phase": FarmTimeSystem.DayPhase.DAWN, "label": "🌅 Bình Minh"}
-	]
-
-	var cur_phase = FarmTimeSystem.custom_day_phase
-
-	for opt in phase_opts:
-		var p_btn := Button.new()
-		p_btn.text = opt["label"]
-		p_btn.focus_mode = Control.FOCUS_NONE
-		p_btn.custom_minimum_size = Vector2(92, 30)
-		p_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		p_btn.add_theme_font_size_override("font_size", 11)
-		var is_selected: bool = (cur_phase == opt["phase"])
-		var b_style := StyleBoxFlat.new()
-		if is_selected:
-			b_style.bg_color = Color(0.35, 0.28, 0.12, 0.95)
-			b_style.border_color = Color(1.0, 0.85, 0.25)
-			b_style.set_border_width_all(2)
-		else:
-			b_style.bg_color = Color(0.16, 0.18, 0.22, 0.85)
-			b_style.border_color = Color(0.4, 0.45, 0.5)
-			b_style.set_border_width_all(1)
-		b_style.set_corner_radius_all(4)
-		p_btn.add_theme_stylebox_override("normal", b_style)
-		p_btn.pressed.connect(func():
-			if opt["phase"] < 0:
-				FarmTimeSystem.reset_day_phase_to_realtime()
-				_show_popup_msg("⏱️ Đã khôi phục Chu kỳ Ngày/Đêm theo Giờ Thực Tế!")
-			else:
-				FarmTimeSystem.set_day_phase(opt["phase"])
-				_show_popup_msg("✨ Đã chuyển sang: %s!\n(Đống lửa sẽ sáng rực rỡ một vùng xung quanh)" % opt["label"])
-			_update_weather_ui()
-			win.queue_free()
-			_open_weather_dialog()
-		)
-		phase_hbox.add_child(p_btn)
-
-	# 3. Scroll list các kiểu thời tiết
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	vbox.add_child(scroll)
-
-	var list_vbox := VBoxContainer.new()
-	list_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list_vbox.add_theme_constant_override("separation", 8)
-	scroll.add_child(list_vbox)
-
-	var cur_w_id := int(FarmTimeSystem.get_current_weather())
-	var all_w := FarmTimeSystem.get_all_weathers()
-
-	for item in all_w:
-		var w_id: int = item["id"]
-		var is_active: bool = (w_id == cur_w_id)
-
-		var card := PanelContainer.new()
-		var card_bg := StyleBoxFlat.new()
-		card_bg.bg_color = Color(0.14, 0.17, 0.22, 0.95) if is_active else Color(0.11, 0.12, 0.14, 0.85)
-		card_bg.border_color = item["theme_color"] if is_active else Color(0.3, 0.35, 0.4)
-		card_bg.set_border_width_all(2 if is_active else 1)
-		card_bg.set_corner_radius_all(6)
-		card_bg.content_margin_left = 10
-		card_bg.content_margin_top = 8
-		card_bg.content_margin_right = 10
-		card_bg.content_margin_bottom = 8
-		card.add_theme_stylebox_override("panel", card_bg)
-
-		var hbox := HBoxContainer.new()
-		hbox.add_theme_constant_override("separation", 10)
-		card.add_child(hbox)
-
-		# Icon to
-		var icon_lbl := Label.new()
-		icon_lbl.text = item["icon"]
-		icon_lbl.add_theme_font_size_override("font_size", 24)
-		hbox.add_child(icon_lbl)
-
-		# Thông tin chi tiết
-		var ivbox := VBoxContainer.new()
-		ivbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		ivbox.add_theme_constant_override("separation", 2)
-
-		var r1 := HBoxContainer.new()
-		var n_lbl := Label.new()
-		n_lbl.text = item["name"]
-		n_lbl.add_theme_color_override("font_color", item["theme_color"])
-		n_lbl.add_theme_font_size_override("font_size", 13)
-		r1.add_child(n_lbl)
-
-		var t_lbl := Label.new()
-		t_lbl.text = " (🌡️ %d°C | 💧 %d%%)" % [item["temp"], item["humidity"]]
-		t_lbl.add_theme_color_override("font_color", Color(0.75, 0.8, 0.85))
-		t_lbl.add_theme_font_size_override("font_size", 11)
-		r1.add_child(t_lbl)
-		ivbox.add_child(r1)
-
-		var b_lbl := Label.new()
-		b_lbl.text = item["buff_desc"]
-		b_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		b_lbl.add_theme_font_size_override("font_size", 11)
-		b_lbl.add_theme_color_override("font_color", Color(0.85, 0.90, 0.95))
-		ivbox.add_child(b_lbl)
-		hbox.add_child(ivbox)
-
-		# Nút chọn thời tiết
-		if is_active:
-			var act_lbl := Label.new()
-			act_lbl.text = "✓ Đang Kích Hoạt"
-			act_lbl.add_theme_color_override("font_color", Color(0.4, 1.0, 0.5))
-			act_lbl.add_theme_font_size_override("font_size", 11)
-			hbox.add_child(act_lbl)
-		else:
-			var pick_btn := Button.new()
-			pick_btn.text = "⚡ Chuyển"
-			pick_btn.custom_minimum_size = Vector2(72, 32)
-			pick_btn.focus_mode = Control.FOCUS_NONE
-			var pb_style := StyleBoxFlat.new()
-			pb_style.bg_color = Color(0.20, 0.28, 0.38)
-			pb_style.border_color = item["theme_color"]
-			pb_style.set_border_width_all(1)
-			pb_style.set_corner_radius_all(4)
-			pick_btn.add_theme_stylebox_override("normal", pb_style)
-			pick_btn.pressed.connect(func():
-				FarmTimeSystem.set_weather(w_id as FarmTimeSystem.Weather)
-				_update_weather_ui()
-				_show_popup_msg("🌤️ Đã hô mưa gọi gió! Thời tiết chuyển sang: %s" % item["name"])
-				win.queue_free()
-				_open_weather_dialog()
-			)
-			hbox.add_child(pick_btn)
-
-		list_vbox.add_child(card)

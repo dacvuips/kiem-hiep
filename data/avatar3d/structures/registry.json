@@ -1,0 +1,1016 @@
+{
+ "note": "Sổ ảnh đã dựng 3D - tools/structure3d.py. Khoá = tên model = tên ảnh nguồn.",
+ "models": {
+  "0c463014": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/0c463014.png",
+   "covers": [
+    "0c463014_0",
+    "0c463014_1"
+   ],
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.008,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 1.0
+   },
+   "note": "img2threejs: khối theo toạ độ màn hình (đế cũi, chân vát, trụ đèn, lan can, mái) + tấm phần dư; cụm 2 mảnh qua layouts.json",
+   "by": "claude",
+   "date": "2026-12-07",
+   "maps": [
+    "map_378"
+   ]
+  },
+  "0e46cecc_13": {
+   "status": "done",
+   "kind": "plant",
+   "source": "tools/merged_sprites/0e46cecc_13.png",
+   "animated": true,
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.001,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 0.9997
+   },
+   "note": "img2threejs dựng tay theo phép chiếu: tấm tán trước + tấm ngang (lắc gió 'wind'), thân tiện + rễ; game vẽ màu alpha trộn + bản sao cắt alpha đổ bóng",
+   "by": "claude",
+   "date": "2026-12-07",
+   "maps": [
+    "map_121",
+    "map_122",
+    "map_2",
+    "map_319",
+    "map_378"
+   ]
+  },
+  "1e6bc125": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/1e6bc125.png",
+   "covers": [
+    "1e6bc125_0",
+    "1e6bc125_1",
+    "1e6bc125_2"
+   ],
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.003,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 0.9912
+   },
+   "note": "dịch tâm vòng mái + bỏ viền chống răng cưa mép chóp (hết tấm phần dư)",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_176",
+    "map_378",
+    "map_41"
+   ]
+  },
+  "1ff7ed22": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/1ff7ed22.png",
+   "covers": [
+    "1ff7ed22_0",
+    "1ff7ed22_1",
+    "1ff7ed22_2"
+   ],
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.003,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 0.9967
+   },
+   "note": "img2threejs ĐỦ QUY TRÌNH: ΔE 0.003, IoU 0.9967, độ nét 1.0",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_140",
+    "map_37",
+    "map_378",
+    "map_90"
+   ]
+  },
+  "230be895": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/230be895.png",
+   "covers": [
+    "230be895_0",
+    "230be895_1",
+    "230be895_2"
+   ],
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.0,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 0.9935
+   },
+   "note": "dịch tâm vòng mái + bỏ viền chống răng cưa mép chóp (hết tấm phần dư)",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_176",
+    "map_37",
+    "map_378",
+    "map_41",
+    "map_90",
+    "map_987"
+   ]
+  },
+  "2ebdc937": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/2ebdc937.png",
+   "covers": [
+    "2ebdc937_0",
+    "2ebdc937_1"
+   ],
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.0,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 0.9993
+   },
+   "note": "Lều dài mái gãy, đủ quy trình + quy tắc 7",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_378"
+   ]
+  },
+  "32761580_1": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/32761580_1.png",
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.002,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 0.9962
+   },
+   "note": "Xe nỏ lớn, đủ quy trình + quy tắc 7",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_378"
+   ]
+  },
+  "32761580_3": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/32761580_3.png",
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.001,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 0.9983
+   },
+   "note": "Xe nỏ lớn (chĩa trái), đủ quy trình + quy tắc 7",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_378"
+   ]
+  },
+  "3e48a8ec_0": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/3e48a8ec_0.png",
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.0,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 0.9975
+   },
+   "note": "Xe phá thành đầu rồng, đủ quy trình + quy tắc 7",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_378"
+   ]
+  },
+  "3e48a8ec_1": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/3e48a8ec_1.png",
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.001,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 0.9977
+   },
+   "note": "Xe phá thành đầu rồng (ngược), đủ quy trình + quy tắc 7",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_1001",
+    "map_378"
+   ]
+  },
+  "3e48a8ec_3": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/3e48a8ec_3.png",
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.005,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 0.9961
+   },
+   "note": "Xe phá thành đầu rồng lớn, đủ quy trình + quy tắc 7",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_378"
+   ]
+  },
+  "63a6caa6_4": {
+   "status": "skip",
+   "kind": "effect",
+   "source": "tools/merged_sprites/63a6caa6_4.png",
+   "note": "ngọn lửa: hiệu ứng 2D, không dựng khối",
+   "by": "claude",
+   "date": "2026-12-07",
+   "maps": [
+    "map_114",
+    "map_117",
+    "map_118",
+    "map_165",
+    "map_199",
+    "map_202",
+    "map_206",
+    "map_207",
+    "map_378"
+   ]
+  },
+  "63a6caa6_5": {
+   "status": "skip",
+   "kind": "effect",
+   "source": "tools/merged_sprites/63a6caa6_5.png",
+   "note": "ngọn lửa: hiệu ứng 2D, không dựng khối",
+   "by": "claude",
+   "date": "2026-12-07",
+   "maps": [
+    "map_10",
+    "map_114",
+    "map_116",
+    "map_125",
+    "map_142",
+    "map_143",
+    "map_144",
+    "map_165",
+    "map_169",
+    "map_200",
+    "map_202",
+    "map_205",
+    "map_206",
+    "map_24",
+    "map_378",
+    "map_40",
+    "map_42",
+    "map_75",
+    "map_8",
+    "map_93",
+    "map_985"
+   ]
+  },
+  "691db3e7": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/691db3e7.png",
+   "covers": [
+    "691db3e7_0",
+    "691db3e7_1"
+   ],
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.0,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 0.9988
+   },
+   "note": "Lều dài mái gãy (bản lật), đủ quy trình + quy tắc 7",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_378"
+   ]
+  },
+  "8178168d_4": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/8178168d_4.png",
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.044,
+    "p95DeltaE00": 0.506,
+    "silhouetteIoU": 1.0
+   },
+   "note": "img2threejs: chậu lửa 3 chân - chân gỗ chụm + 2 thanh đỡ + chậu sắt, than trên mặt miệng chậu",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_10",
+    "map_114",
+    "map_116",
+    "map_117",
+    "map_118",
+    "map_119",
+    "map_120",
+    "map_125",
+    "map_132",
+    "map_142",
+    "map_143",
+    "map_144",
+    "map_165",
+    "map_198",
+    "map_199",
+    "map_200",
+    "map_201",
+    "map_202",
+    "map_205",
+    "map_206",
+    "map_225",
+    "map_226",
+    "map_227",
+    "map_24",
+    "map_378",
+    "map_40",
+    "map_42",
+    "map_75",
+    "map_8",
+    "map_93",
+    "map_94"
+   ]
+  },
+  "8178168d_5": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/8178168d_5.png",
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.018,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 1.0
+   },
+   "note": "img2threejs: chậu lửa 3 chân - chân gỗ chụm + 2 thanh đỡ + chậu sắt, than trên mặt miệng chậu",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_10",
+    "map_123",
+    "map_124",
+    "map_169",
+    "map_196",
+    "map_204",
+    "map_206",
+    "map_207",
+    "map_24",
+    "map_378",
+    "map_40",
+    "map_76"
+   ]
+  },
+  "82d4c9a3_0": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/82d4c9a3_0.png",
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.007,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 0.9974
+   },
+   "note": "img2threejs ĐỦ QUY TRÌNH + quy tắc 7: ΔE 0.007, IoU 0.9974, độ nét 1.0",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_378"
+   ]
+  },
+  "82d4c9a3_1": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/82d4c9a3_1.png",
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.007,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 0.9966
+   },
+   "note": "img2threejs ĐỦ QUY TRÌNH + quy tắc 7 (mặt sau soi gương): ΔE 0.007, IoU 0.9966, độ nét 0.999",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_378"
+   ]
+  },
+  "82d4c9a3_2": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/82d4c9a3_2.png",
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.01,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 0.9973
+   },
+   "note": "img2threejs ĐỦ QUY TRÌNH + quy tắc 7: ΔE 0.010, IoU 0.9973, độ nét 1.0",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_378"
+   ]
+  },
+  "82d4c9a3_3": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/82d4c9a3_3.png",
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.004,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 0.9984
+   },
+   "note": "img2threejs ĐỦ QUY TRÌNH + quy tắc 7: ΔE 0.004, IoU 0.9984, độ nét 1.0",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_378"
+   ]
+  },
+  "82d4c9a3_4": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/82d4c9a3_4.png",
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.008,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 0.998
+   },
+   "note": "img2threejs ĐỦ QUY TRÌNH + quy tắc 7: ΔE 0.008, IoU 0.998, độ nét 0.999",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_378"
+   ]
+  },
+  "896d605e": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/896d605e.png",
+   "covers": [
+    "896d605e_0",
+    "896d605e_1",
+    "896d605e_2"
+   ],
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.366,
+    "p95DeltaE00": 1.378,
+    "silhouetteIoU": 0.9867
+   },
+   "note": "Vòm đá, đủ quy trình + quy tắc 7",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_1041",
+    "map_11",
+    "map_378",
+    "map_41"
+   ]
+  },
+  "8bd9f7b3_0": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/8bd9f7b3_0.png",
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 1.216,
+    "p95DeltaE00": 3.609,
+    "silhouetteIoU": 0.9524
+   },
+   "note": "img2threejs: tấm chắn đứng - tấm ván ngả + mặt chân chống chữ A",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_1001",
+    "map_378",
+    "map_480"
+   ]
+  },
+  "8bd9f7b3_1": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/8bd9f7b3_1.png",
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.013,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 0.9922
+   },
+   "note": "img2threejs: tấm chắn đứng - tấm ván ngả + mặt chân chống chữ A",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_378",
+    "map_480"
+   ]
+  },
+  "8bd9f7b3_2": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/8bd9f7b3_2.png",
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.013,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 0.9962
+   },
+   "note": "img2threejs: tấm chắn đứng - tấm ván ngả + mặt chân chống chữ A",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_378"
+   ]
+  },
+  "8bd9f7b3_3": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/8bd9f7b3_3.png",
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.194,
+    "p95DeltaE00": 0.876,
+    "silhouetteIoU": 1.0
+   },
+   "note": "img2threejs: tấm chắn đứng - tấm ván ngả + mặt chân chống chữ A",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_378",
+    "map_480"
+   ]
+  },
+  "9b28d536_2": {
+   "status": "skip",
+   "kind": "effect",
+   "source": "tools/merged_sprites/9b28d536_2.png",
+   "note": "lửa: khung hình ngọn lửa, giữ 2D (user chốt 2026-12-07)",
+   "date": "2026-12-07",
+   "maps": [
+    "map_207",
+    "map_378",
+    "map_985"
+   ]
+  },
+  "9b28d536_5": {
+   "status": "skip",
+   "kind": "effect",
+   "source": "tools/merged_sprites/9b28d536_5.png",
+   "note": "lửa: khung hình ngọn lửa, giữ 2D (user chốt 2026-12-07)",
+   "date": "2026-12-07",
+   "maps": [
+    "map_378",
+    "map_985"
+   ]
+  },
+  "9b28d536_6": {
+   "status": "skip",
+   "kind": "effect",
+   "source": "tools/merged_sprites/9b28d536_6.png",
+   "note": "lửa: khung hình ngọn lửa, giữ 2D (user chốt 2026-12-07)",
+   "date": "2026-12-07",
+   "maps": [
+    "map_206",
+    "map_378",
+    "map_985"
+   ]
+  },
+  "9b28d536_7": {
+   "status": "skip",
+   "kind": "effect",
+   "source": "tools/merged_sprites/9b28d536_7.png",
+   "note": "lửa: khung hình ngọn lửa, giữ 2D (user chốt 2026-12-07)",
+   "date": "2026-12-07",
+   "maps": [
+    "map_10",
+    "map_123",
+    "map_124",
+    "map_163",
+    "map_204",
+    "map_206",
+    "map_207",
+    "map_24",
+    "map_378",
+    "map_40",
+    "map_76",
+    "map_985"
+   ]
+  },
+  "9b28d536_8": {
+   "status": "skip",
+   "kind": "effect",
+   "source": "tools/merged_sprites/9b28d536_8.png",
+   "note": "lửa: khung hình ngọn lửa, giữ 2D (user chốt 2026-12-07)",
+   "date": "2026-12-07",
+   "maps": [
+    "map_163",
+    "map_206",
+    "map_378",
+    "map_985"
+   ]
+  },
+  "9ea799b4_0": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/9ea799b4_0.png",
+   "note": "Gemini 2026-12-07, chưa đo màu theo quy tắc mới",
+   "by": "gemini",
+   "date": "2026-12-07",
+   "maps": [
+    "map_142",
+    "map_143",
+    "map_144"
+   ]
+  },
+  "9ea799b4_1": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/9ea799b4_1.png",
+   "note": "Gemini 2026-12-07, chưa đo màu theo quy tắc mới",
+   "by": "gemini",
+   "date": "2026-12-07",
+   "maps": [
+    "map_142",
+    "map_143",
+    "map_144"
+   ]
+  },
+  "9ea799b4_2": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/9ea799b4_2.png",
+   "note": "Gemini 2026-12-07, chưa đo màu theo quy tắc mới",
+   "by": "gemini",
+   "date": "2026-12-07",
+   "maps": [
+    "map_142",
+    "map_143",
+    "map_144"
+   ]
+  },
+  "9ea799b4_3": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/9ea799b4_3.png",
+   "note": "Gemini 2026-12-07, chưa đo màu theo quy tắc mới",
+   "by": "gemini",
+   "date": "2026-12-07",
+   "maps": [
+    "map_142",
+    "map_143",
+    "map_144"
+   ]
+  },
+  "9ea799b4_4": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/9ea799b4_4.png",
+   "note": "Gemini 2026-12-07, chưa đo màu theo quy tắc mới",
+   "by": "gemini",
+   "date": "2026-12-07",
+   "maps": [
+    "map_142",
+    "map_143",
+    "map_144"
+   ]
+  },
+  "9ea799b4_5": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/9ea799b4_5.png",
+   "note": "Gemini 2026-12-07, chưa đo màu theo quy tắc mới",
+   "by": "gemini",
+   "date": "2026-12-07",
+   "maps": [
+    "map_142",
+    "map_143",
+    "map_144"
+   ]
+  },
+  "a6aae43b": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/a6aae43b.png",
+   "covers": [
+    "a6aae43b_0",
+    "a6aae43b_1"
+   ],
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.004,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 0.9841
+   },
+   "note": "Xe gỗ kéo tay, đủ quy trình + quy tắc 7",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_336",
+    "map_37",
+    "map_378",
+    "map_54",
+    "map_9",
+    "map_90"
+   ]
+  },
+  "b40d49ee": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/b40d49ee.png",
+   "covers": [
+    "b40d49ee_0",
+    "b40d49ee_1",
+    "b40d49ee_2"
+   ],
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.345,
+    "p95DeltaE00": 1.278,
+    "silhouetteIoU": 0.9911
+   },
+   "note": "dịch tâm vòng mái theo ảnh (hết viền lơ lửng ở tấm phần dư)",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_1041",
+    "map_378"
+   ]
+  },
+  "bfa463e8_0": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/bfa463e8_0.png",
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.009,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 0.9922
+   },
+   "note": "Xe thang công thành, đủ quy trình + quy tắc 7",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_1001",
+    "map_378"
+   ]
+  },
+  "c5643088_0": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/c5643088_0.png",
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.001,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 0.9975
+   },
+   "note": "Xe khiên hổ, đủ quy trình + quy tắc 7",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_378"
+   ]
+  },
+  "d2ebb2fe_0": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/d2ebb2fe_0.png",
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.681,
+    "p95DeltaE00": 2.311,
+    "silhouetteIoU": 0.969
+   },
+   "note": "img2threejs ĐỦ QUY TRÌNH + quy tắc 7 (bánh xa soi gương): ΔE 0.68, IoU 0.969, độ nét 0.99",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_378"
+   ]
+  },
+  "d2ebb2fe_1": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/d2ebb2fe_1.png",
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.009,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 0.9939
+   },
+   "note": "img2threejs ĐỦ QUY TRÌNH + quy tắc 7 (bánh xa soi gương): ΔE 0.009, IoU 0.994, độ nét 1.0",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_378"
+   ]
+  },
+  "d7ebb46d_1": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/d7ebb46d_1.png",
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.155,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 0.9957
+   },
+   "note": "Lều tròn nỉ, đủ quy trình + quy tắc 7 (mái xa nghiêng sát tia nhìn soi gương)",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_378"
+   ]
+  },
+  "de8e0486_0": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/de8e0486_0.png",
+   "note": "Gemini 2026-12-07, chưa đo màu theo quy tắc mới",
+   "by": "gemini",
+   "date": "2026-12-07",
+   "maps": [
+    "map_142",
+    "map_143",
+    "map_144"
+   ]
+  },
+  "de8e0486_1": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/de8e0486_1.png",
+   "note": "Gemini 2026-12-07, chưa đo màu theo quy tắc mới",
+   "by": "gemini",
+   "date": "2026-12-07",
+   "maps": [
+    "map_142",
+    "map_143",
+    "map_144"
+   ]
+  },
+  "de8e0486_2": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/de8e0486_2.png",
+   "note": "Gemini 2026-12-07, chưa đo màu theo quy tắc mới",
+   "by": "gemini",
+   "date": "2026-12-07",
+   "maps": [
+    "map_142",
+    "map_143",
+    "map_144"
+   ]
+  },
+  "de8e0486_3": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/de8e0486_3.png",
+   "note": "Gemini 2026-12-07, chưa đo màu theo quy tắc mới",
+   "by": "gemini",
+   "date": "2026-12-07",
+   "maps": [
+    "map_142",
+    "map_143",
+    "map_144"
+   ]
+  },
+  "de8e0486_4": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/de8e0486_4.png",
+   "note": "Gemini 2026-12-07, chưa đo màu theo quy tắc mới",
+   "by": "gemini",
+   "date": "2026-12-07",
+   "maps": [
+    "map_142",
+    "map_143",
+    "map_144"
+   ]
+  },
+  "de8e0486_5": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/de8e0486_5.png",
+   "note": "Gemini 2026-12-07, chưa đo màu theo quy tắc mới",
+   "by": "gemini",
+   "date": "2026-12-07",
+   "maps": [
+    "map_142",
+    "map_144"
+   ]
+  },
+  "e1469522": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/e1469522.png",
+   "covers": [
+    "e1469522_0",
+    "e1469522_1",
+    "e1469522_2",
+    "e1469522_3",
+    "e1469522_4",
+    "e1469522_5",
+    "e1469522_6",
+    "e1469522_7",
+    "e1469522_8",
+    "e1469522_9"
+   ],
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.006,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 0.996
+   },
+   "note": "img2threejs ĐỦ QUY TRÌNH (state complete): khung tháp + 4 cột + sàn + lan can sau + 2 chiếu nghỉ + thang giữa + thang leo + cầu dốc; đèn/khiên trên tấm phần dư",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_378"
+   ]
+  },
+  "ee5a82da": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/ee5a82da.png",
+   "covers": [
+    "ee5a82da_0",
+    "ee5a82da_1",
+    "ee5a82da_2",
+    "ee5a82da_3",
+    "ee5a82da_4",
+    "ee5a82da_5",
+    "ee5a82da_6",
+    "ee5a82da_7"
+   ],
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.007,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 0.9955
+   },
+   "note": "img2threejs ĐỦ QUY TRÌNH (state complete): khung tháp + 4 cột + sàn + lan can 2 mặt sau + chiếu nghỉ + 2 đợt thang; đèn lồng/khiên trên tấm phần dư",
+   "by": "claude",
+   "date": "2026-12-08",
+   "maps": [
+    "map_378"
+   ]
+  },
+  "f68fe1ba": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/f68fe1ba.png",
+   "covers": [
+    "f68fe1ba_10",
+    "f68fe1ba_13"
+   ],
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.001,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 0.9967
+   },
+   "note": "img2threejs: chòi canh trên cột - quả đế, cột, xà chữ V, 2 tầng mái, gian lan can, đỉnh + tấm phần dư; cụm 2 mảnh",
+   "by": "claude",
+   "date": "2026-12-07",
+   "maps": [
+    "map_378"
+   ]
+  },
+  "ff488e2d": {
+   "status": "done",
+   "kind": "building",
+   "source": "tools/merged_sprites/ff488e2d.png",
+   "covers": [
+    "ff488e2d_0",
+    "ff488e2d_1"
+   ],
+   "color_gate": {
+    "pass": true,
+    "meanDeltaE00": 0.001,
+    "p95DeltaE00": 0.0,
+    "silhouetteIoU": 0.9998
+   },
+   "note": "img2threejs: đế cũi, thân khung, sàn, xà đỉnh, 3 chuỗi đèn lồng (trụ) + tấm phần dư; cụm 2 mảnh",
+   "by": "claude",
+   "date": "2026-12-07",
+   "maps": [
+    "map_378"
+   ]
+  }
+ }
+}
