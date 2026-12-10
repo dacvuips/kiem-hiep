@@ -66,8 +66,10 @@ static func resolve_on_bot(bot: ServerBot, attacker: CombatantStats, min_damage:
 			var p: Vector2i = parts[t]
 			parts[t] = Vector2i(p.x * CombatFormulas.MONSTER_DAMAGE_RATE_PERCENT / 100, p.y * CombatFormulas.MONSTER_DAMAGE_RATE_PERCENT / 100)
 	var dealt := {}
+	var absorbed := [0]
 	var final := CombatFormulas.resolve_multi_damage(attacker, bot.stats, int(bot.cur_hp), parts, element as ElementTypes.ElementType,
-		mods, dealt, int(bot.mana))
+		mods, dealt, int(bot.mana), absorbed)
+	bot.mana = maxf(0.0, bot.mana - int(absorbed[0]))   ## khiên nội lực: phần đỡ được trừ vào nội lực bot
 	if not bot.is_jumping(bot.now_cache):
 		bot.apply_hit_effects(mods, dealt, bot.now_cache, from_eid, CombatFormulas.poison_tick_damage(bot.stats, parts, is_pk))
 		if final > 0 and CombatFormulas.roll_hurt(mods, attacker, bot.stats):

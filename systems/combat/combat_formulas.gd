@@ -473,19 +473,17 @@ static func resolve_damage(ctx: DamageContext) -> DamageResult:
 	if resist > MAX_RESIST:
 		resist = MAX_RESIST
 
-	## Bước 7 — trừ % kháng cuối cùng (KNpc::CalcDamage line 230).
-	damage -= int(damage * resist / float(MAX_PERCENT))
-
-	## Bước 8 — Mana Shield (Tọa Vọng Vô Ngã VLTK — CoreServer.dll @1000fa50 dòng 245-257):
-	## Sát thương Độc (DamageType.POISON) bỏ qua khiên mana (KNpc.cpp param_6 != 4).
-	## Nếu mục tiêu có khiên nội lực (> 0) và còn nội lực (> 0):
-	## Chuyển % sát thương tương ứng sang trừ nội lực thay vì sinh lực.
-	if ctx.damage_type != DamageType.POISON and ctx.defender_mana_shield_p > 0 and ctx.defender_current_mana > 0:
-		var shield_p := clampi(ctx.defender_mana_shield_p, 0, 85)
+	## Bước 7 — Khiên nội lực (Tọa Vọng Vô Ngã): KNpc::CalcDamage gốc chuyển % sát thương sang nội lực TRƯỚC khi trừ kháng.
+	## Sát thương Độc bỏ qua khiên (theo CoreServer.dll @1000fa50, param_6 != 4).
+	if ctx.damage_type != DamageType.POISON and ctx.defender_mana_shield_p > 0 and ctx.defender_current_mana > 0 and damage > 0:
+		var shield_p := clampi(ctx.defender_mana_shield_p, 0, MAX_PERCENT)
 		var absorb_target := int(damage * shield_p / float(MAX_PERCENT))
 		var actual_absorbed := mini(absorb_target, ctx.defender_current_mana)
 		damage -= actual_absorbed
 		result.mana_absorbed = actual_absorbed
+
+	## Bước 8 — trừ % kháng cuối cùng (KNpc::CalcDamage line 230).
+	damage -= int(damage * resist / float(MAX_PERCENT))
 
 	## Bước 8b — Ma Pháp Độn (Lưỡng Nghi Chân Khí Côn Lôn — staticmagicshield_p):
 	## Giảm sát thương phép (ngũ hành: Băng, Hỏa, Lôi, Độc) dựa trên mức nội lực (18 -> 100 lần nội lực).

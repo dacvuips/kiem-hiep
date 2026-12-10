@@ -26,6 +26,7 @@ func _ready() -> void:
 		print("ALL TOA VONG VO NGA TESTS PASSED!")
 	else:
 		push_error("SOME TESTS FAILED!")
+	get_tree().quit(0 if passed_tests == total_tests else 1)
 
 func test_magic_attrib_and_stats() -> void:
 	print("\n--- Test 1: Thuộc tính manashield_p trong CombatantStats & MagicAttribTable ---")
@@ -35,13 +36,9 @@ func test_magic_attrib_and_stats() -> void:
 	MagicAttribTable.apply(stats, "manashield_p", Vector3i(80, 0, 0))
 	check("Áp dụng manashield_p 80% thành công", stats.mana_shield_p == 80)
 
-	# Kiểm tra giá trị âm không làm giảm khiên
-	MagicAttribTable.apply(stats, "manashield_p", Vector3i(-5, 0, 0))
-	check("Giá trị âm không làm hỏng khiên (vẫn 80%)", stats.mana_shield_p == 80)
-
-	# Kiểm tra trần tối đa 85%
-	MagicAttribTable.apply(stats, "manashield_p", Vector3i(100, 0, 0))
-	check("Capped trần tối đa 85% theo VLTK", stats.mana_shield_p == 85)
+	# Gốc cộng dồn: Võ Đang Quyền Pháp (số âm) trừ bớt khiên
+	MagicAttribTable.apply(stats, "manashield_p", Vector3i(-25, 0, 0))
+	check("Quyền Pháp trừ khiên: 80 - 25 = 55", stats.mana_shield_p == 55)
 
 func test_combat_formulas_mana_shield() -> void:
 	print("\n--- Test 2: Công thức tính toán sát thương & hấp thụ nội lực (CombatFormulas) ---")
@@ -70,6 +67,22 @@ func test_combat_formulas_mana_shield() -> void:
 	var res3 := CombatFormulas.resolve_damage(ctx)
 	check("Hết mana: không hấp thụ được gì", res3.mana_absorbed == 0)
 	check("Sát thương máu chịu đủ 100%", res3.final_damage == 100)
+
+	# Khiên tính TRƯỚC kháng: 1000 sát thương, kháng 50%, khiên 80% -> mất 800 nội lực, 100 máu
+	ctx.min_damage = 1000
+	ctx.max_damage = 1000
+	ctx.defender_current_mana = 5000
+	ctx.defender_resist_percent = 50
+	var res_res := CombatFormulas.resolve_damage(ctx)
+	check("Khiên trước kháng: nội lực mất 800", res_res.mana_absorbed == 800)
+	check("Khiên trước kháng: máu mất 100", res_res.final_damage == 100)
+	ctx.defender_resist_percent = 0
+	ctx.defender_mana_shield_p = 100
+	var res_full := CombatFormulas.resolve_damage(ctx)
+	check("Khiên 100%: vẫn tính trúng, máu không mất", res_full.is_hit and res_full.mana_absorbed == 1000 and res_full.final_damage == 0)
+	ctx.min_damage = 100
+	ctx.max_damage = 100
+	ctx.defender_mana_shield_p = 80
 
 	# Trường hợp Độc sát (POISON): bỏ qua khiên mana theo chuẩn VLTK
 	ctx.damage_type = CombatFormulas.DamageType.POISON
@@ -138,15 +151,20 @@ func test_player_live_toa_vong() -> void:
 	check("Tìm thấy kỹ năng Tọa Vọng Vô Ngã", toa_vong != null)
 
 	if toa_vong != null:
-		# Giả lập học và thi triển Tọa Vọng Vô Ngã (cấp 20 -> khiên 80%)
+		# Giả lập học và thi triển Tọa Vọng Vô Ngã (cấp 20 -> khiên 99%)
 		var payload := toa_vong.get_state_payload(20)
 		check("Payload có thuộc tính manashield_p", payload.attribs.has("manashield_p"))
-		check("Giá trị manashield_p cấp 20 là 80%", payload.attribs["manashield_p"].x == 80)
+		check("Giá trị manashield_p cấp 20 là 99%", payload.attribs["manashield_p"].x == 99)
 
 		# Áp trạng thái lên player
 		player.status_controller.apply_state(toa_vong.id, payload.attribs, 120.0, {"name": toa_vong.skill_name})
 		player.refresh_combat_stats()
-		check("CombatantStats của player nhận mana_shield_p = 80", player.combat_stats.mana_shield_p == 80)
+		check("CombatantStats của player nhận mana_shield_p = 99", player.combat_stats.mana_shield_p == 99)
+
+		# Học Võ Đang Quyền Pháp cấp 20 (nội tại): khiên còn 99 - 25 = 74
+		profile.skill_levels["vo_dang_quyen_phap"] = 20
+		player.refresh_combat_stats()
+		check("Quyền Pháp cấp 20 trừ khiên còn 74 (thực tế %d)" % player.combat_stats.mana_shield_p, player.combat_stats.mana_shield_p == 74)
 
 		player.mana = 2000.0
 		player.max_mana = 2000.0

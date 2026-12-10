@@ -169,8 +169,8 @@ static func apply(s: CombatantStats, attrib_name: String, v: Vector3i) -> bool:
 		"lucky_v":
 			s.lucky_v += v.x
 		"manashield_p":
-			if v.x > 0:
-				s.mana_shield_p = clampi(maxi(s.mana_shield_p, v.x), 0, 85)
+			## Cộng dồn như gốc (Võ Đang Quyền Pháp cho số ÂM, trừ bớt khiên) — CombatFormulas mới chặn 0..100.
+			s.mana_shield_p += v.x
 		"allskill_v", "allskills_v":
 			## nValue[2] = mã skill gốc: "Kỹ năng [Vũ Mục Di Thư] +3 cấp" chỉ cộng skill đó; 0 = Võ công vốn có (mọi skill).
 			if v.z > 0:

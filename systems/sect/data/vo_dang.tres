@@ -204,7 +204,7 @@ vltk_range_damage = 0
 vltk_hit_friend = 0
 vltk_attribs = {
 "addlightingmagic_v": [PackedFloat32Array(1, 20, 0, 15, 250, 0, 20, 915, 0), PackedFloat32Array(1, -1, 0, 2, -1, 0), PackedFloat32Array()],
-"manashield_p": [PackedFloat32Array(1, -5, 0, 20, -5, 0), PackedFloat32Array(1, -1, 0, 20, -1, 0), PackedFloat32Array()]
+"manashield_p": [PackedFloat32Array(1, -5, 0, 15, -15, 0, 19, -20, 0, 20, -25, 0, 21, -25, 0), PackedFloat32Array(1, -1, 0, 20, -1, 0), PackedFloat32Array()]
 }
 req_level = 10
 vltk_skill_id = 152
@@ -344,7 +344,7 @@ vltk_damage_range = 0
 vltk_range_damage = 0
 vltk_hit_friend = 0
 vltk_attribs = {
-"manashield_p": [PackedFloat32Array(1, 25, 0, 5, 75, 0, 20, 80, 0, 26, 85, 0, 27, 85, 0), PackedFloat32Array(1, 2160, 0, 20, 3240, 0), PackedFloat32Array()]
+"manashield_p": [PackedFloat32Array(1, 25, 0, 5, 75, 0, 20, 99, 0, 21, 100, 0, 22, 100, 0),PackedFloat32Array(1, 2160, 0, 20, 3240, 0), PackedFloat32Array()]
 }
 req_level = 50
 vltk_skill_id = 157
