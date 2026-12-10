@@ -216,8 +216,9 @@ func _fit_strip(k: float) -> void:
 	_strip_box.size = _strip_native() * k
 	(_strip_box.get_child(0) as Control).scale = Vector2(k, k)
 
-## Màn dọc (theo ảnh mẫu): dải ô nhập trải gần hết bề ngang, sát đáy; khung tin nằm giữa màn, ngay trên hàng skill
+## Màn dọc: dải ô nhập trải gần hết bề ngang, sát đáy; khung tin sát lề trái, ngay trên hàng skill
 ## (SkillBarUI.PORTRAIT_TOP_Y), bề ngang khoảng nửa màn.
+const PORTRAIT_MARGIN := 8.0
 const PORTRAIT_STRIP_MAX_W := 640.0
 const PORTRAIT_STRIP_MAX_H := 52.0
 
@@ -237,14 +238,14 @@ func _apply_portrait_layout(w: float, sc: float, ox: float, oy: float) -> void:
 		_strip_box.offset_right = sz.x * 0.5
 		_strip_box.offset_bottom = -8.0
 		_strip_box.offset_top = -8.0 - sz.y
-	## Khung tin nằm GIỮA màn (user chốt 2026-12-08), ngay trên hàng skill — nút đánh chính cũng ở giữa nên khung đặt trên nó.
+	## Khung tin CĂN LỀ TRÁI (user chốt 2026-12-10), ngay trên hàng skill — góc phải để trống cho nút Ngựa / Nhảy.
 	var bw := minf(w, vw * 0.5 + 40.0)
 	custom_minimum_size = Vector2(bw, 0)
 	size.x = bw
-	anchor_left = 0.5
-	anchor_right = 0.5
-	grow_horizontal = Control.GROW_DIRECTION_BOTH
-	offset_left = -bw * 0.5 + ox
+	anchor_left = 0.0
+	anchor_right = 0.0
+	grow_horizontal = Control.GROW_DIRECTION_END
+	offset_left = PORTRAIT_MARGIN + ox
 	offset_right = offset_left + bw
 	offset_top = SkillBarUI.PORTRAIT_TOP_Y - 12.0 + oy
 	offset_bottom = offset_top

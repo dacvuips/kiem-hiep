@@ -44,6 +44,18 @@ func _ready() -> void:
 	print("VIEWPORT doc: ", vp)
 	check("khung dọc rộng 720", is_equal_approx(vp.x, 720.0))
 	_check_hud("dọc")
+	## Khung chat căn lề trái, không che nút Ngựa / Nhảy
+	var chat := ChatBox.current
+	if chat != null and is_instance_valid(chat):
+		var cr := chat.get_global_rect()
+		check("dọc: khung chat sát lề trái %s" % cr, cr.position.x <= 16.0)
+		var nodes: Dictionary = (get_tree().get_first_node_in_group(SkillBarUI.GROUP) as SkillBarUI)._layout_nodes()
+		for key in ["horse", "jump"]:
+			var br: Rect2 = (nodes[key] as Control).get_global_rect()
+			check("dọc: khung chat không che nút %s %s" % [key, br], not cr.intersects(br))
+		print("DBG chat ", cr)
+	else:
+		print("DBG không có khung chat (offline)")
 	## Khung phòng train (FieldClient) + huy hiệu phòng PK: không đè thanh máu góc trên-trái
 	var fc := FieldClient.new()
 	get_tree().current_scene.add_child(fc)
