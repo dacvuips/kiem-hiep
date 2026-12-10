@@ -69,6 +69,8 @@ func _init(p: PlayerProfile = null, meta: Dictionary = {}) -> void:
 	_render()
 
 func _subtitle() -> String:
+	if _meta.get("offline", false):
+		return "Chỉ xem — bản đã lưu của nhân vật offline, muốn sửa thì dùng web Admin"
 	if not can_edit():
 		return "Chỉ xem"
 	return "Xoá / tháo đồ, trừ tiền đều phải nhập lý do — ghi vĩnh viễn vào nhật ký của tài khoản này"
@@ -84,7 +86,8 @@ func _exit_tree() -> void:
 
 ## Sửa được khi dữ liệu là hồ sơ server gửi (online), không phải hồ sơ tạm PUBG / Lộn Xộn.
 func can_edit() -> bool:
-	return bool(_meta.get("server", false)) and not bool(_meta.get("temp", false)) and str(_meta.get("id", "")) != ""
+	return bool(_meta.get("server", false)) and not bool(_meta.get("temp", false)) and not bool(_meta.get("offline", false)) \
+		and str(_meta.get("id", "")) != ""
 
 func show_player(data: Dictionary, meta: Dictionary) -> void:
 	var same := str(meta.get("id", "")) == str(_meta.get("id", ""))

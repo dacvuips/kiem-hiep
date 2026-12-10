@@ -232,9 +232,13 @@ func test_characters(api: Node, user: String) -> void:
 	check("không đổi tên qua dữ liệu lưu", str(c.get("data", {}).get("name", "")) == cname, c)
 	r = await api.servers()
 	check("máy chủ đếm số nhân vật", r.ok and int(r.data.servers[0].characters) == 1, r)
-	check("xóa sai mật khẩu", (await api.delete_character(cid, "sai")).code == "wrong_password")
-	r = await api.delete_character(cid, "matkhau1")
-	check("xóa nhân vật", r.ok, r)
+	var email := user + "@example.com"
+	var token: String = api._access
+	check("xóa sai mật khẩu", (await api.delete_character(cid, email, "sai")).code == "wrong_verify")
+	check("xóa sai email", (await api.delete_character(cid, "x" + email, "matkhau1")).code == "wrong_verify")
+	check("xóa thiếu email", (await api.delete_character(cid, "", "matkhau1")).code == "wrong_verify")
+	check("xác minh sai không làm mới phiên", api._access == token)
+	await test_delete_dialog(api, sid, email)
 	r = await api.characters(sid)
 	check("đã xóa khỏi danh sách", r.ok and r.data.characters.is_empty(), r)
 
@@ -250,6 +254,55 @@ func test_characters(api: Node, user: String) -> void:
 		var r2: Dictionary = await api.characters(sid)
 		check("SaveManager lưu lên server", r2.ok and int(r2.data.characters[0].level) == 9, r2)
 		SaveManager.clear_online_character()
+
+## Màn Chọn nhân vật thật: bấm XÓA -> popup xác minh; nhập sai thì còn nguyên, nhập đúng thì ô trống ngay.
+func test_delete_dialog(api: Node, sid: int, email: String) -> void:
+	GameModeManager.set_mode(GameModeManager.Mode.ONLINE)
+	ServerSelectScreen.selected_server_id = sid
+	var roster: CharacterRosterScreen = load("res://ui/character_roster/CharacterRoster.tscn").instantiate()
+	add_child(roster)
+	for i in 100:
+		if roster._slots.size() == CharacterRosterScreen.SLOT_COUNT:
+			break
+		await get_tree().create_timer(0.1).timeout
+	check("màn chọn nhân vật: có nhân vật ở ô 1", roster._slots.size() > 0 and roster._slots[0].has("profile"))
+	roster._delete_btn.pressed.emit()
+	var dialog := _delete_dialog()
+	check("bấm XÓA mở popup xác minh", dialog != null and dialog.password_edit != null and dialog.password_edit.secret)
+	if dialog == null:
+		roster.queue_free()
+		return
+	dialog.submit()
+	check("bỏ trống bị nhắc, không xóa", dialog.error_label.visible and roster._slots[0].has("profile"))
+	dialog.email_edit.text = email
+	dialog.password_edit.text = "sai_mat_khau"
+	dialog.submit()
+	await _wait_dialog(dialog)
+	var left: Dictionary = await api.characters(sid)
+	check("popup: sai mật khẩu báo lỗi, nhân vật còn nguyên", is_instance_valid(dialog) and dialog.error_label.text != ""
+		and roster._slots[0].has("profile") and left.ok and left.data.characters.size() == 1, left)
+	dialog.email_edit.text = email.to_upper()
+	dialog.password_edit.text = "matkhau1"
+	dialog.submit()
+	await _wait_dialog(dialog)
+	check("popup: nhập đúng thì ô nhân vật trống ngay", not roster._slots[0].has("profile"))
+	await get_tree().process_frame
+	check("popup đóng sau khi xóa", _delete_dialog() == null)
+	roster.queue_free()
+	await get_tree().process_frame
+
+func _delete_dialog() -> DeleteCharacterDialog:
+	for w in get_tree().get_nodes_in_group("social_windows"):
+		if w is DeleteCharacterDialog and not w.is_queued_for_deletion():
+			return w
+	return null
+
+## Chờ server trả lời: popup đóng hoặc nút Xóa bấm lại được.
+func _wait_dialog(dialog: Variant) -> void:
+	for i in 100:
+		await get_tree().create_timer(0.1).timeout
+		if not is_instance_valid(dialog) or dialog.is_queued_for_deletion() or not dialog.ok_button.disabled:
+			return
 
 func _read_otp(email: String) -> String:
 	var http := HTTPRequest.new()

@@ -460,22 +460,32 @@ func restore_profile_from_save() -> void:
 		GameManager.local_profile.copy_from(restored)
 		print("SaveManager: khôi phục hồ sơ về bản lưu gần nhất (%s)" % ("OFFLINE" if GameModeManager.is_offline() else "ONLINE"))
 
+## Xoá HẲN nhân vật offline ở 1 ô: mọi file mà ô đó có thể đọc lại (bản chính, .bak, .tmp, bản kiểu cũ) — sót 1 file là
+## nhân vật đã xoá "sống lại" ở lần mở sau.
 func delete_offline_profile(slot: int = -1) -> bool:
 	var s := current_offline_slot if slot < 0 else slot
 	var path := get_offline_profile_path(s)
+	## Bỏ lần lưu EXP đang chờ của ô này, không thì hẹn giờ ghi file lại sau khi xoá.
+	if s == current_offline_slot:
+		if _exp_save_timer != null:
+			_exp_save_timer.stop()
+		_pending_exp_profile = null
+	var targets: Array[String] = [path]
+	if s == 0:
+		targets.append_array([OFFLINE_PROFILE_PATH, PROFILE_PATH])
+	## Bản offline cũ gắn tài khoản (profile_offline_<acc>_slot_N.json): _migrate_account_scoped_offline sẽ chép lại vào ô trống.
+	var suffix := "_slot_%d.json" % s
+	var dir := DirAccess.open("user://")
+	if dir != null:
+		for f in dir.get_files():
+			var base := f.trim_suffix(".bak").trim_suffix(".tmp")
+			if base.begins_with("profile_offline_") and base.ends_with(suffix) and base != path.get_file():
+				targets.append("user://" + base)
 	var removed := false
-	if FileAccess.file_exists(path):
-		var err := DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
-		if err == OK:
-			removed = true
-	if s == 0 and FileAccess.file_exists(OFFLINE_PROFILE_PATH):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(OFFLINE_PROFILE_PATH))
-		removed = true
-	## Xoá luôn bản dự phòng, không thì nhân vật đã xoá "sống lại" từ .bak.
-	for p in [path, OFFLINE_PROFILE_PATH if s == 0 else ""]:
-		for ext in [".bak", ".tmp"]:
-			if p != "" and FileAccess.file_exists(p + ext):
-				DirAccess.remove_absolute(ProjectSettings.globalize_path(p + ext))
+	for p in targets:
+		for ext in ["", ".bak", ".tmp"]:
+			if FileAccess.file_exists(p + ext) and DirAccess.remove_absolute(ProjectSettings.globalize_path(p + ext)) == OK:
+				removed = true
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree and tree.root and tree.root.has_node("GameManager"):
 		var gm = tree.root.get_node("GameManager")

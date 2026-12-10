@@ -278,32 +278,55 @@ func _on_delete_pressed() -> void:
 	var char_name: String = prof.display_name if prof != null else "nhân vật"
 
 	if GameModeManager.is_offline():
-		var msg := tr("Đại hiệp có chắc chắn muốn xóa nhân vật [%s] không?\nHành động này không thể hoàn tác.") % char_name
-		var social_win = load("res://ui/common/social_window.gd")
-		if social_win != null and social_win.has_method("ask_yes_no"):
-			social_win.ask_yes_no(self, tr("XÓA NHÂN VẬT OFFLINE"), msg, func(yes: bool) -> void:
-				if not yes:
-					return
-				var sm := _get_save_manager()
-				if sm != null:
-					sm.delete_offline_profile(_selected)
-				var gm := _get_game_manager()
-				if gm != null and gm.local_profile == prof:
-					gm.local_profile = null
-				_reload_roster()
-				_toast(tr("Đã xóa nhân vật offline thành công!"))
-			, tr("Xóa bỏ"), tr("Hủy"))
-		else:
+		## Offline không có tài khoản: chỉ hỏi xác nhận (modal), đồng ý là xoá hẳn.
+		var index := _selected   ## xoá đúng nhân vật ghi trong hộp, không theo ô đang chọn lúc bấm đồng ý
+		var msg := tr("Đại hiệp có chắc chắn muốn xóa nhân vật [%s] không?
+Hành động này không thể hoàn tác.") % char_name
+		var win := SocialWindow.ask_yes_no(self, tr("XÓA NHÂN VẬT OFFLINE"), msg, func(yes: bool) -> void:
+			if not yes:
+				return
 			var sm := _get_save_manager()
 			if sm != null:
-				sm.delete_offline_profile(_selected)
-			var gm := _get_game_manager()
-			if gm != null and gm.local_profile == prof:
-				gm.local_profile = null
-			_reload_roster()
-			_toast(tr("Đã xóa nhân vật offline thành công!"))
+				sm.delete_offline_profile(index)
+			_empty_slot(index)
+			_toast(tr("Đã xóa nhân vật!"))
+		, tr("Xóa bỏ"), tr("Hủy"))
+		var backdrop := GameUi.dim_rect()
+		win.get_parent().add_child(backdrop)
+		win.get_parent().move_child(backdrop, 0)
 	else:
-		_toast(tr("Chế độ online chưa hỗ trợ xóa trực tiếp trên giao diện này"))
+		var api := _get_account_api()
+		if api == null or not api.is_logged_in() or not slot.has("character"):
+			_toast(tr("Vui lòng đăng nhập lại để xóa nhân vật"))
+			return
+		var index := _selected
+		var character_id := int((slot["character"] as Dictionary).get("id", 0))
+		DeleteCharacterDialog.open(self, char_name, bool(api.account.get("has_password", true)),
+			_delete_online.bind(index, character_id))
+
+## Server kiểm email + mật khẩu rồi mới xóa. Trả "" = đã xóa (gỡ ngay ô khỏi màn hình), ngược lại trả lý do để popup hiện ra.
+func _delete_online(email: String, password: String, index: int, character_id: int) -> String:
+	var r: Dictionary = await _get_account_api().delete_character(character_id, email, password)
+	if not r.ok:
+		return tr(str(r.message))
+	_empty_slot(index)
+	_toast(tr("Đã xóa nhân vật!"))
+	return ""
+
+func _empty_slot(index: int) -> void:
+	var slot: Dictionary = _slots[index]
+	for key in ["card", "portrait", "aura"]:
+		if slot.has(key) and is_instance_valid(slot[key]):
+			var node := slot[key] as CanvasItem
+			node.hide()
+			node.queue_free()
+	_slots[index] = {"card": _make_card(index, null)}
+	var first := index
+	for i in _slots.size():
+		if (_slots[i] as Dictionary).has("profile"):
+			first = i
+			break
+	_select(first)
 
 func _map_name() -> String:
 	if FileAccess.file_exists(MINIMAP_META):

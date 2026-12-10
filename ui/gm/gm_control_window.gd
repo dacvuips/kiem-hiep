@@ -32,6 +32,7 @@ var _aura_filter_category: String = "Tất Cả"
 var _aura_search_keyword: String = ""
 ## Tab Người Chơi: ô tìm, danh sách, nhãn + lưới nút của mục tiêu; danh sách server trả gần nhất (online).
 var _player_query: String = ""
+var _player_filter := "all"   ## online: "all" | "online" | "offline"
 var _player_list_box: VBoxContainer = null
 var _target_label: Label = null
 var _actions_grid: GridContainer = null
@@ -221,7 +222,7 @@ func _render_tab() -> void:
 
 func _build_player_tab() -> void:
 	var online := GmManager.is_online()
-	var info_sec := SocialUi.info_box("🔍 Tìm Kiếm & Lựa Chọn Mục Tiêu" + ("  (tìm trên toàn máy chủ)" if online else "  (offline: bản thân + người chơi giả lập)"))
+	var info_sec := SocialUi.info_box("🔍 Tìm Kiếm & Lựa Chọn Mục Tiêu" + ("  (toàn máy chủ, cả người offline)" if online else "  (offline: bản thân + người chơi giả lập)"))
 	var search_row := HBoxContainer.new()
 	search_row.add_theme_constant_override("separation", 8)
 
@@ -235,6 +236,23 @@ func _build_player_tab() -> void:
 	search_row.add_child(search_btn)
 	search_row.add_child(refresh_all_btn)
 	info_sec[1].add_child(search_row)
+
+	if online:
+		var filter_row := HBoxContainer.new()
+		filter_row.add_theme_constant_override("separation", 8)
+		filter_row.add_child(SocialUi.label("Lọc:", SocialUi.GOLD, 13))
+		for f in PLAYER_FILTERS:
+			var key: String = f[0]
+			var fb := GameUi.button(f[1], GameUi.TAB)
+			fb.custom_minimum_size = Vector2(100, 30)
+			GameUi.set_active(fb, key == _player_filter)
+			fb.pressed.connect(func() -> void:
+				_player_filter = key
+				_player_query = search_input.text.strip_edges()
+				_server_players.clear()
+				_render_tab())
+			filter_row.add_child(fb)
+		info_sec[1].add_child(filter_row)
 
 	_player_list_box = VBoxContainer.new()
 	_player_list_box.add_theme_constant_override("separation", 4)
@@ -310,6 +328,19 @@ func _build_player_tab() -> void:
 	do_search.call(_player_query)
 	_update_target_ui()
 
+const PLAYER_FILTERS := [["all", "Tất cả"], ["online", "Online"], ["offline", "Offline"]]
+
+## offline_checked = máy chủ đã tra cả nhân vật offline.
+func _empty_list_text(offline_checked: bool) -> String:
+	var what := "nhân vật" if _player_query == "" else "nhân vật \"%s\"" % _player_query
+	if not GmManager.is_online():
+		return "Không tìm thấy %s." % what
+	if _player_filter == "offline":
+		return "Không có %s offline trên máy chủ này." % what
+	if offline_checked:
+		return "Không tìm thấy %s (online lẫn offline) trên máy chủ này." % what
+	return "Không tìm thấy %s đang online trên máy chủ này." % what
+
 func _set_player_list_message(text: String) -> void:
 	if _player_list_box == null or not is_instance_valid(_player_list_box):
 		return
@@ -317,11 +348,11 @@ func _set_player_list_message(text: String) -> void:
 		c.queue_free()
 	_player_list_box.add_child(SocialUi.label(text, SocialUi.MUTED, 12))
 
-func _populate_player_list(items: Array) -> void:
+func _populate_player_list(items: Array, offline_checked := false) -> void:
 	if _player_list_box == null or not is_instance_valid(_player_list_box):
 		return
 	if items.is_empty():
-		_set_player_list_message("Không tìm thấy người chơi phù hợp%s." % (" (ID %s không online trên máy chủ này)" % _player_query if _player_query != "" else ""))
+		_set_player_list_message(_empty_list_text(offline_checked))
 		return
 	for c in _player_list_box.get_children():
 		c.queue_free()
@@ -330,12 +361,13 @@ func _populate_player_list(items: Array) -> void:
 		row.add_theme_constant_override("separation", 10)
 		var is_sel: bool = not _selected_player.is_empty() and str(p.get("id")) == str(_selected_player.get("id"))
 		var label_str := "%s  ·  %s (Cấp %d)  ·  ID: %s  ·  %s  ·  %s" % [
-			"[Bản Thân]" if p.get("is_self") else "[Người Chơi]",
+			"[Bản Thân]" if p.get("is_self") else ("[Offline]" if p.get("offline", false) else "[Người Chơi]"),
 			p.get("name"), int(p.get("level")), p.get("id"), p.get("sect", ""), p.get("map")
 		]
 		if p.get("muted", false):
 			label_str += "  ·  🔇"
-		var plabel := SocialUi.label(label_str, SocialUi.LABEL_GREEN if p.get("is_self") else SocialUi.TEXT, 13)
+		var plabel := SocialUi.label(label_str, SocialUi.LABEL_GREEN if p.get("is_self") else (
+			SocialUi.MUTED if p.get("offline", false) else SocialUi.TEXT), 13)
 		plabel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		plabel.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var pick_btn := SocialUi.small_button("Chọn" if not is_sel else "✔ Đang Chọn")
@@ -369,6 +401,18 @@ func _update_target_ui() -> void:
 	if _selected_player.is_empty():
 		_target_label.text = "Vui lòng chọn 1 người chơi từ danh sách bên trên."
 		return
+	## Nhân vật offline: chỉ xem — mọi lệnh khác cần người chơi đang kết nối.
+	if _selected_player.get("offline", false):
+		_target_label.text = "ĐANG CHỌN: [%s] (ID: %s)  ·  Cấp: %d  ·  Phái: %s  ·  %s\nChỉ xem được; muốn sửa thì dùng web Admin." % [
+			_selected_player.get("name", "?"), _selected_player.get("id", "?"), int(_selected_player.get("level", 1)),
+			_selected_player.get("sect", "?"), _selected_player.get("map", "Offline")]
+		var view := SocialUi.small_button("🔎 Xem Tài Khoản")
+		view.custom_minimum_size = Vector2(0, 32)
+		view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		view.pressed.connect(func() -> void: _inspect_player(_selected_player))
+		_actions_grid.add_child(view)
+		return
+
 	var target_prof: PlayerProfile = _selected_player.get("profile")
 	var target_lead: int = target_prof.lead_level if target_prof else int(_selected_player.get("lead_level", 0))
 	var target_level: int = target_prof.level if target_prof else int(_selected_player.get("level", 1))
@@ -524,6 +568,20 @@ func _update_target_ui() -> void:
 	for b in buttons:
 		_actions_grid.add_child(b)
 
+## Dòng ghi chú cuối danh sách: lỗi tra offline / còn nhân vật chưa hiện.
+func _append_list_notes(d: Dictionary) -> void:
+	if _player_list_box == null or not is_instance_valid(_player_list_box):
+		return
+	var notes: Array = []
+	if d.has("note"):
+		notes.append(str(d["note"]))
+	if int(d.get("more", 0)) > 0:
+		notes.append("Còn %d nhân vật chưa hiện — nhập đúng tên hoặc ID để tìm." % int(d["more"]))
+	for t: String in notes:
+		var l := SocialUi.label(t, SocialUi.LABEL_RED if d.has("note") else SocialUi.MUTED, 12)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_player_list_box.add_child(l)
+
 ## Hộp xác nhận cho thao tác nặng (khoá nick).
 func _confirm(text: String, on_yes: Callable) -> void:
 	SocialWindow.prompt(get_tree().current_scene, "Xác Nhận", text + "\nGõ CO để đồng ý:", func(v: String) -> void:
@@ -539,7 +597,7 @@ const FIND_TIMEOUT := 5.0
 func _server_find_with_timeout() -> void:
 	_find_seq += 1
 	var seq := _find_seq
-	GmManager.server_find(_player_query)
+	GmManager.server_find(_player_query, _player_filter)
 	await get_tree().create_timer(FIND_TIMEOUT).timeout
 	if not is_inside_tree() or _find_answered >= seq or seq != _find_seq or _current_tab != Tab.PLAYER:
 		return
@@ -554,6 +612,9 @@ func _server_find_with_timeout() -> void:
 func _on_gm_message(d: Dictionary) -> void:
 	match str(d.get("op", "")):
 		"players":
+			## Trả lời của lần tìm / bộ lọc cũ (tra offline chậm hơn) -> bỏ.
+			if str(d.get("q", _player_query)).strip_edges() != _player_query or str(d.get("filter", _player_filter)) != _player_filter:
+				return
 			_find_answered = _find_seq
 			_server_players.clear()
 			for row in d.get("list", []):
@@ -564,7 +625,8 @@ func _on_gm_message(d: Dictionary) -> void:
 				for p in _server_players:
 					if not _selected_player.is_empty() and str(p["id"]) == str(_selected_player.get("id")):
 						_selected_player = p
-				_populate_player_list(_server_players)
+				_populate_player_list(_server_players, bool(d.get("offline_checked", false)))
+				_append_list_notes(d)
 				_update_target_ui()
 		"inspect":
 			GmInspectWindow.open_data(get_tree().current_scene, d.get("data", {}), d)
@@ -1699,7 +1761,7 @@ func _build_possess_tab() -> void:
 	var sec := SocialUi.info_box("🔎 Xem Tài Khoản Người Chơi")
 	var desc := SocialUi.label("Nhập ID nhân vật (9 số) để xem Thông tin, Trang bị đang mặc, Hành trang, Rương, Kỹ năng của người đó — chỉ xem, không sửa." + (
 		"
-Online: máy chủ gửi đúng hồ sơ thật của người chơi đang online." if online else "
+Online: người đang online -> hồ sơ thật; người offline -> bản đã lưu (chỉ xem)." if online else "
 Offline: chỉ xem được nhân vật của chính bạn."), SocialUi.TEXT, 13)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL

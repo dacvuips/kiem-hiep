@@ -234,9 +234,9 @@ func create_character(server_id: int, slot: int, character_name: String, profile
 func save_character(character_id: int, version: int, profile_data: Dictionary) -> Dictionary:
 	return await _authed(HTTPClient.METHOD_PUT, "/v1/characters/%d" % character_id, {"version": version, "data": profile_data})
 
-## Xóa nhân vật (xóa mềm, admin khôi phục được) — phải nhập lại mật khẩu tài khoản.
-func delete_character(character_id: int, password: String) -> Dictionary:
-	return await _authed(HTTPClient.METHOD_DELETE, "/v1/characters/%d" % character_id, {"password": password})
+## Xóa nhân vật (xóa mềm, admin khôi phục được) — phải nhập lại email + mật khẩu tài khoản (server kiểm; sai: code "wrong_verify").
+func delete_character(character_id: int, email: String, password: String) -> Dictionary:
+	return await _authed(HTTPClient.METHOD_DELETE, "/v1/characters/%d" % character_id, {"email": email, "password": password})
 
 ## Kiểm tra phiên đăng nhập còn hiệu lực hay đã bị đá do thiết bị khác đăng nhập.
 func check_session() -> Dictionary:

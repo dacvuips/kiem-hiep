@@ -6,6 +6,7 @@ extends RefCounted
 ## Mọi lệnh chỉ nhận từ tài khoản GM (Conn.is_gm). Khoá nick / cấm chat ghi vào server tài khoản (như web Admin).
 
 const MAX_LIST := 200
+const FILTERS := ["all", "online", "offline"]
 
 var gs   ## GameServer (không ghi kiểu: bài test dùng server giả)
 
@@ -21,7 +22,7 @@ func on_event(c, a: Dictionary) -> bool:
 		gs.notice(c, "Lệnh này chỉ dành cho GM.")
 		return true
 	if op == "gm_find":
-		_find(c, str(a.get("q", "")))
+		_find(c, str(a.get("q", "")), str(a.get("filter", "all")))
 	elif op == "gm_mass":
 		_mass(c, a)
 	else:
@@ -51,8 +52,75 @@ func _matches(c, key: String) -> bool:
 	var nm: String = c.entity.name if c.entity else (c.profile.display_name if c.profile else "")
 	return nm.to_lower() == key.to_lower()
 
-func _find(c, q: String) -> void:
-	gs.send_gm(c, {"op": "players", "q": q, "list": find(q), "server": gs.process_label()})
+## Bộ lọc của bảng GM: "online" = người đang kết nối vào tiến trình này; "offline" = nhân vật còn lại trên máy chủ (bản đã lưu ở
+## server tài khoản, chỉ xem); "all" = cả hai (người đang kết nối xếp trước). Game cũ không gửi bộ lọc = "all".
+func _find(c, q: String, filter := "all") -> void:
+	if filter not in FILTERS:
+		filter = "all"
+	var d := {"op": "players", "q": q, "filter": filter, "server": gs.process_label()}
+	var list := find(q) if filter != "offline" else []
+	if filter != "online":
+		var r: Dictionary = await gs.account.gm_characters(q.strip_edges())
+		if not gs.is_connected_conn(c):
+			return
+		if not r.get("ok", false):
+			d["note"] = "Không tra được nhân vật offline: %s" % str(r.get("message", "máy chủ tài khoản lỗi"))
+		else:
+			d["offline_checked"] = true
+			var saved: Array = r.get("characters", [])
+			var here := 0   ## số dòng bản lưu thuộc người đang kết nối (bỏ, tránh trùng)
+			for ch in saved:
+				if not ch is Dictionary:
+					continue
+				if _target_of(str(int(ch.get("id", 0)))) != null:
+					here += 1
+				else:
+					list.append(offline_row(ch))
+			d["more"] = maxi(0, int(r.get("total", saved.size())) - saved.size())
+	d["list"] = list
+	gs.send_gm(c, d)
+
+## Hồ sơ dựng từ bản đã lưu (xu lấy theo ví tài khoản, như lúc vào map).
+static func saved_profile(ch: Dictionary) -> PlayerProfile:
+	var data: Variant = ch.get("data")
+	var p := PlayerProfile.from_dict(data if data is Dictionary else {})
+	p.id = int(ch.get("id", 0))
+	p.display_name = str(ch.get("name", p.display_name))
+	p.xu = int(ch.get("xu", p.xu))
+	return p
+
+static func saved_where(ch: Dictionary) -> String:
+	if bool(ch.get("online", false)):
+		return "Đang online ở tiến trình khác"
+	var s := maxi(0, int(ch.get("saved_ago_sec", 0)))
+	var ago := "%d ngày" % (s / 86400) if s >= 86400 else ("%d giờ" % (s / 3600) if s >= 3600 else "%d phút" % (s / 60))
+	return "Offline (lưu %s trước)" % ago
+
+## Dòng danh sách từ bản đã lưu (gm_characters không kèm hồ sơ đầy đủ).
+func offline_row(ch: Dictionary) -> Dictionary:
+	var sect_id := str(ch.get("sect_id", ""))
+	var sect := SectRegistry.get_by_id(sect_id) if sect_id != "" else null
+	return {"id": str(int(ch.get("id", 0))), "eid": 0, "name": str(ch.get("name", "?")), "level": int(ch.get("level", 0)),
+		"sect": sect.sect_name if sect else "Vô môn phái", "map": saved_where(ch), "offline": true}
+
+## Xem tài khoản / nhật ký của người không kết nối vào tiến trình này — chỉ đọc.
+func _act_offline(c, act: String, id: String) -> void:
+	var r := {"ok": true}
+	if id.is_valid_int():
+		r = await gs.account.gm_character(id)
+	if not gs.is_connected_conn(c):
+		return
+	var ch: Variant = r.get("character")
+	if not r.get("ok", false) or not ch is Dictionary or str(int(ch.get("id", 0))) != id:
+		_reply(c, act, false, "Không tìm thấy nhân vật ID %s trên máy chủ này." % id if r.get("ok", false)
+			else "Không tra được nhân vật offline: %s" % str(r.get("message", "lỗi")), null)
+		return
+	if act == "inspect":
+		var p := saved_profile(ch)
+		gs.send_gm(c, {"op": "inspect", "id": id, "name": p.display_name, "where": saved_where(ch), "temp": false,
+			"offline": true, "data": p.to_dict()})
+		print("[GM] %s xem hồ sơ đã lưu của %s (ID %s)" % [c.username, p.display_name, id])
+	await _send_logs_of(c, int(ch.get("account_id", 0)), id)
 
 func row_of(c) -> Dictionary:
 	var p: PlayerProfile = c.profile
@@ -116,6 +184,9 @@ func _act(c, a: Dictionary) -> void:
 	var id := str(a.get("id", "")).strip_edges()
 	var t = _target_of(id)
 	if t == null:
+		if act in ["inspect", "logs"]:
+			await _act_offline(c, act, id)
+			return
 		_reply(c, act, false, "Người chơi ID %s không còn online trên máy chủ này." % id, null)
 		return
 	var gm_name: String = c.entity.name if c.entity else c.username
@@ -328,11 +399,13 @@ func _send_inspect(c, t) -> void:
 
 ## Nhật ký GM của TÀI KHOẢN người đó (bảng account_gm_logs ở server tài khoản) -> S_GM {op: "logs", id, ok, logs}.
 func _send_logs(c, t) -> void:
-	var cid: int = t.character_id
-	var r: Dictionary = await gs.account.gm_logs(t.account_id)
+	await _send_logs_of(c, t.account_id, str(t.character_id))
+
+func _send_logs_of(c, account_id: int, id: String) -> void:
+	var r: Dictionary = await gs.account.gm_logs(account_id)
 	if not gs.is_connected_conn(c):
 		return
-	gs.send_gm(c, {"op": "logs", "id": str(cid), "ok": bool(r.get("ok", false)), "logs": r.get("logs", []),
+	gs.send_gm(c, {"op": "logs", "id": id, "ok": bool(r.get("ok", false)), "logs": r.get("logs", []),
 		"msg": str(r.get("message", ""))})
 
 ## Tìm món theo uid: {item, where: "bag" | "storage" | "equip", part}; rỗng = không có.

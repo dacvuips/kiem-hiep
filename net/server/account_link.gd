@@ -123,6 +123,16 @@ func gm_log(account_id: int, character_id: int, character_name: String, action: 
 func gm_logs(account_id: int, limit := 100) -> Dictionary:
 	return await _call(HTTPClient.METHOD_GET, "/internal/game/gm-log?account_id=%d&limit=%d" % [account_id, limit], {})
 
+## GM tra nhân vật không online trên tiến trình này (theo ID nhân vật hoặc đúng tên, cùng máy chủ) — bản đã lưu, chỉ để xem.
+## Trả {ok, character: {id, account_id, name, level, sect_id, saved_ago_sec, online, xu, data} | null}.
+func gm_character(q: String) -> Dictionary:
+	return await _call(HTTPClient.METHOD_GET, "/internal/game/gm-character?server_id=%d&q=%s" % [server_id, q.uri_encode()], {})
+
+## Danh sách nhân vật đã lưu của máy chủ (mới lưu trước, tối đa 200) cho bộ lọc Offline; q rỗng = tất cả.
+## Trả {ok, characters: [{id, name, level, sect_id, saved_ago_sec, online}], total}.
+func gm_characters(q: String) -> Dictionary:
+	return await _call(HTTPClient.METHOD_GET, "/internal/game/gm-characters?server_id=%d&q=%s" % [server_id, q.uri_encode()], {})
+
 func _call(method: HTTPClient.Method, path: String, body: Dictionary) -> Dictionary:
 	var http := HTTPRequest.new()
 	http.timeout = 10.0

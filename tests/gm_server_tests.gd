@@ -69,6 +69,20 @@ class FakeAccount:
 		logs.push_front({"id": logs.size() + 1, "account_id": account_id, "character_id": character_id, "character_name": character_name,
 			"action": action, "reason": reason, "gm": gm, "gm_account_id": gm_account_id, "detail": detail})
 		return {"ok": true, "id": logs.size()}
+	## nhân vật đã lưu ở server tài khoản (bộ lọc Offline)
+	var saved: Array = []
+	var saved_ok := true
+	func gm_characters(q: String) -> Dictionary:
+		if not saved_ok:
+			return {"ok": false, "message": "mất kết nối giả"}
+		var hit := saved.filter(func(ch: Dictionary) -> bool:
+			return q == "" or str(ch["id"]) == q or str(ch["name"]).to_lower() == q.to_lower())
+		return {"ok": true, "characters": hit, "total": hit.size()}
+	func gm_character(q: String) -> Dictionary:
+		if not saved_ok:
+			return {"ok": false, "message": "mất kết nối giả"}
+		var hit: Array = gm_characters(q)["characters"]
+		return {"ok": true, "character": null if hit.is_empty() else hit[0]}
 	func gm_logs(account_id: int, _limit := 100) -> Dictionary:
 		return {"ok": true, "logs": logs.filter(func(e: Dictionary) -> bool: return int(e["account_id"]) == account_id)}
 
@@ -141,6 +155,49 @@ func _act(c, act: String, id: int, extra := {}) -> Dictionary:
 	d["id"] = str(id)
 	await gm.on_event(c, d)
 	return c.last("done")
+
+## Bộ lọc online / offline + xem bản đã lưu của người offline (chỉ xem).
+func _offline_tests(admin: FakeConn) -> void:
+	var online_n: int = gs.all_player_conns().size()
+	var pr := PlayerProfile.new()
+	pr.gold = 4321
+	gs.account.saved = [
+		{"id": 724693275, "account_id": 77, "name": "CônLôn", "level": 15, "sect_id": "", "saved_ago_sec": 54000, "online": false,
+			"xu": 12, "data": pr.to_dict()},
+		{"id": admin.character_id, "account_id": admin.account_id, "name": "HoaNhan", "level": 200, "sect_id": ""},
+	]
+	var ask := func(q: String, filter: String) -> Dictionary:
+		gm.on_event(admin, {"op": "gm_find", "q": q, "filter": filter})
+		return admin.last("players")
+	var d: Dictionary = ask.call("", "all")
+	var rows: Array = d.get("list", [])
+	check("lọc Tất cả: người online + offline, không trùng người đang online", rows.size() == online_n + 1
+		and rows.back().get("offline", false) and str(rows.back()["id"]) == "724693275", rows)
+	d = ask.call("", "online")
+	check("lọc Online: không có người offline", d.get("list", []).size() == online_n, d)
+	d = ask.call("", "offline")
+	rows = d.get("list", [])
+	check("lọc Offline: chỉ người không kết nối", rows.size() == 1 and rows[0]["name"] == "CônLôn"
+		and rows[0]["map"] == "Offline (lưu 15 giờ trước)", rows)
+	d = ask.call("cônlôn", "all")
+	check("tìm người offline theo tên", d.get("list", []).size() == 1 and d.get("offline_checked", false), d)
+	var cid := 724693275
+	admin.gm_msgs.clear()
+	await _act(admin, "inspect", cid)
+	var ins := admin.last("inspect")
+	var got := PlayerProfile.from_dict(ins.get("data", {}))
+	check("xem người offline: đúng hồ sơ đã lưu + xu theo ví, đánh dấu offline", ins.get("offline", false)
+		and got.display_name == "CônLôn" and got.gold == 4321 and got.xu == 12 and not admin.last("logs").is_empty(), ins.get("name"))
+	var n_logs: int = gs.account.logs.size()
+	var r := await _act(admin, "money", cid, {"field": "gold", "amount": 1, "reason": "x"})
+	check("người offline: không sửa được", not r.get("ok", true) and gs.account.logs.size() == n_logs, r)
+	r = await _act(admin, "inspect", 111111111)
+	check("ID không tồn tại: báo không tìm thấy", not r.get("ok", true) and str(r.get("msg", "")).contains("Không tìm thấy"), r)
+	gs.account.saved_ok = false
+	d = ask.call("", "all")
+	check("server tài khoản lỗi: vẫn liệt kê người online + ghi chú", d.get("list", []).size() == online_n and d.has("note"), d)
+	gs.account.saved_ok = true
+	gs.account.saved = []
 
 func _ready() -> void:
 	gm = GmServer.new(gs)
@@ -342,6 +399,7 @@ func _ready() -> void:
 	check("khoá nick 3 ngày: ghi tài khoản + đá ra", far.kicked == "banned" and gs.account.calls.back().get("action") == "ban" and r.get("ok", false), r)
 	gm.on_event(admin, {"op": "gm_find", "q": ""})
 	check("sau khi đá: danh sách còn 2 người", admin.last("players").get("list", []).size() == 2)
+	await _offline_tests(admin)
 
 	print("gm_server_tests: %d đạt, %d hỏng" % [_pass, _fail])
 	get_tree().quit(1 if _fail > 0 else 0)

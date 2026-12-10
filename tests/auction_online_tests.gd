@@ -199,7 +199,8 @@ func test_auction_online() -> void:
 	if uid2 != "":
 		var r15 := await _do(s, "sell", {"uid": uid2, "start": 5, "buyout": 0, "cur": 1, "hours": 6, "note": ""})
 		if bool(r15.get("ok", false)):
-			var del := await http_delete("/v1/characters/%d" % si[1], {"password": "matkhau1"}, si[0])
+			var me := await http("GET", "/v1/account/me", {}, si[0])
+			var del := await http_delete("/v1/characters/%d" % si[1], {"email": str(me.get("email", "")), "password": "matkhau1"}, si[0])
 			check("Xoá nhân vật: còn phiên đấu giá thì bị chặn", str(del.get("code", "")) == "character_in_auction", del)
 	for x in [s, a, b, w]:
 		x.close()

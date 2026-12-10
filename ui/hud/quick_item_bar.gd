@@ -122,9 +122,9 @@ func apply_hud_layout() -> void:
 		## Khung chat cao lên / thấp xuống thì hàng ô đi theo.
 		var chat: Control = null
 		if get_parent() != null:
-			for n in get_parent().get_children():
-				if n is ChatBox:
-					chat = n as Control
+			for child in get_parent().get_children():
+				if child is ChatBox:
+					chat = child as Control
 					break
 		var chat_h := 0.0
 		if chat != null:

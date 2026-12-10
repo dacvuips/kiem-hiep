@@ -728,9 +728,10 @@ func search_players(keyword: String) -> Array[Dictionary]:
 func is_online() -> bool:
 	return NetClient.is_in_world()
 
-## Tìm người chơi trên CẢ server theo ID nhân vật (9 số) / mã thực thể / đúng tên; q rỗng = tất cả. Trả lời: S_GM "players".
-func server_find(q: String) -> void:
-	NetClient.send_event("gm_find", {"q": q.strip_edges()})
+## Tìm người chơi trên CẢ server theo ID nhân vật (9 số) / mã thực thể / đúng tên; q rỗng = tất cả; filter "all" | "online" |
+## "offline". Trả lời: S_GM "players".
+func server_find(q: String, filter := "all") -> void:
+	NetClient.send_event("gm_find", {"q": q.strip_edges(), "filter": filter})
 
 ## Mục tiêu là người chơi khác lấy từ danh sách server (không phải bản thân) -> mọi thao tác phải qua server.
 func is_server_target(info: Dictionary) -> bool:
@@ -760,6 +761,7 @@ func info_from_row(row: Dictionary) -> Dictionary:
 		"pos": Vector2(float(row.get("x", 0)), float(row.get("y", 0))),
 		"hub": bool(row.get("hub", false)),
 		"muted": bool(row.get("muted", false)),
+		"offline": bool(row.get("offline", false)),   ## bản đã lưu ở server tài khoản — chỉ xem
 		"is_self": is_self,
 		"profile": local_p if is_self else null,
 		"server": true,
