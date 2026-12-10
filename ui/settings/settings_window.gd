@@ -67,6 +67,7 @@ var _sys_label: Label
 var _char_btn: Button
 var _server_btn: Button
 var _quit_btn: Button
+var _account_btn: Button
 
 # HUD Tab Controls
 var _hud_title_lbl: Label
@@ -547,6 +548,8 @@ func _refresh_texts() -> void:
 		_server_btn.text = tr("Trở Về Chọn Server")
 	if _quit_btn != null:
 		_quit_btn.text = tr("Thoát Game")
+	if _account_btn != null:
+		_account_btn.text = tr("Đổi Tài Khoản")
 
 	if _hud_title_lbl != null:
 		_hud_title_lbl.text = tr("🎨 TÙY CHỈNH BỐ CỤC GIAO DIỆN TRỰC QUAN")
@@ -661,6 +664,10 @@ func _build_hub_system_section() -> void:
 		_server_btn.pressed.connect(_on_server_select_clicked)
 		sys_buttons.add_child(_server_btn)
 
+		_account_btn = SocialUi.stone_button(tr("Đổi Tài Khoản"))
+		_account_btn.pressed.connect(_on_switch_account_clicked)
+		_basic_container.add_child(_account_btn)
+
 		var quit_row := HBoxContainer.new()
 		quit_row.add_theme_constant_override("separation", 8)
 		_basic_container.add_child(quit_row)
@@ -710,6 +717,15 @@ func _on_server_select_clicked() -> void:
 			SaveManager.save_profile(GameManager.local_profile)
 			await SaveManager.flush_online()
 		get_tree().change_scene_to_file("res://ui/server_select/ServerSelect.tscn")
+	)
+
+## Về màn Đăng Nhập; màn đó thấy còn phiên thì tự đăng xuất (xoá luôn phiên ghi nhớ).
+func _on_switch_account_clicked() -> void:
+	SocialWindow.confirm(self, tr("Đổi Tài Khoản"), tr("Lưu dữ liệu, đăng xuất và trở về màn hình đăng nhập?"), func() -> void:
+		if GameManager.local_profile != null:
+			SaveManager.save_profile(GameManager.local_profile)
+			await SaveManager.flush_online()
+		get_tree().change_scene_to_file(AccountScreen.LOGIN_SCENE)
 	)
 
 func _on_quit_game_clicked() -> void:

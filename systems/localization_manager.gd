@@ -2656,6 +2656,26 @@ Chiến Báo": {
 		"th": "กลับไปเลือกเซิร์ฟเวอร์",
 		"zh": "返回选服"
 	},
+	"Đổi Tài Khoản": {
+		"vi": "Đổi Tài Khoản",
+		"en": "Switch Account",
+		"ja": "アカウント切替",
+		"ko": "계정 전환",
+		"ru": "Сменить аккаунт",
+		"fr": "Changer de compte",
+		"th": "เปลี่ยนบัญชี",
+		"zh": "切换账号"
+	},
+	"Lưu dữ liệu, đăng xuất và trở về màn hình đăng nhập?": {
+		"vi": "Lưu dữ liệu, đăng xuất và trở về màn hình đăng nhập?",
+		"en": "Save, sign out and return to the login screen?",
+		"ja": "保存してログアウトし、ログイン画面に戻りますか？",
+		"ko": "저장 후 로그아웃하고 로그인 화면으로 돌아갈까요?",
+		"ru": "Сохранить, выйти и вернуться на экран входа?",
+		"fr": "Sauvegarder, se déconnecter et revenir à l'écran de connexion ?",
+		"th": "บันทึก ออกจากระบบ และกลับไปหน้าเข้าสู่ระบบ?",
+		"zh": "保存数据、退出登录并返回登录界面？"
+	},
 	"Thoát Game": {
 		"vi": "Thoát Game",
 		"en": "Quit Game",
