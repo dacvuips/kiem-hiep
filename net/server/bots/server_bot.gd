@@ -157,6 +157,16 @@ var hurt_until := 0.0                       ## đang thọ thương: không đi 
 func is_hurting(now: float) -> bool:
 	return now < hurt_until
 
+## Hỗn loạn: có trạng thái mang "randmove" còn chạy.
+func is_confused(now: float) -> bool:
+	for st in states.values():
+		if (st.attribs as Dictionary).has("randmove") and float(st.until) > now:
+			return true
+	return false
+
+var _confuse_until := 0.0                    ## giờ đổi hướng kế tiếp khi hỗn loạn
+var _confuse_dir := Vector2.ZERO
+
 ## KNpc::DoHurt: đang thọ thương thì không làm mới.
 func start_hurt(now: float) -> void:
 	if dead or is_hurting(now):
@@ -354,7 +364,7 @@ func drink_potion(now: float) -> bool:
 # ------------------------------------------------------------------ chiêu
 
 func skill_ready(sk: SkillDefinition, now: float) -> bool:
-	return sk != null and not dead and not is_stunned(now) and not is_hurting(now) and now >= action_until and now >= float(ready_at.get(sk.id, 0.0)) \
+	return sk != null and not dead and not is_stunned(now) and not is_hurting(now) and not is_confused(now) and now >= action_until and now >= float(ready_at.get(sk.id, 0.0)) \
 		and mana >= _mana_cost(sk)
 
 func _mana_cost(sk: SkillDefinition) -> float:
@@ -403,7 +413,7 @@ func stop() -> void:
 
 ## Nhảy (khinh công) theo hướng `to` — bay JUMP_SEC giây, qua được ô nhảy được, miễn sát thương lúc bay.
 func jump_toward(to: Vector2, now: float) -> bool:
-	if dead or now < _jump_ready or is_jumping(now) or is_stunned(now) or is_hurting(now) or to == pos:
+	if dead or now < _jump_ready or is_jumping(now) or is_stunned(now) or is_hurting(now) or is_confused(now) or to == pos:
 		return false
 	_jump_dir = (to - pos).normalized()
 	jump_until = now + JUMP_SEC
@@ -437,6 +447,14 @@ func tick_body(grid: MapGrid, now: float, dt: float) -> bool:
 			touch()
 		return false
 	var spd := speed * (SLOW_FACTOR if now < slow_until else 1.0)
+	## Hỗn loạn: đè điểm đến của bộ não bằng hướng ngẫu nhiên, đi bộ.
+	if is_confused(now) and not is_jumping(now):
+		if now >= _confuse_until:
+			_confuse_until = now + StatusEffectController.CONFUSE_REPICK_SEC
+			_confuse_dir = StatusEffectController.random_confuse_dir()
+		move_dest = pos + _confuse_dir * 100.0
+		sitting = false
+		spd *= StatusEffectController.CONFUSE_WALK_RATIO
 	if is_jumping(now):
 		var left := jump_until - now
 		var t := 1.0 - left / JUMP_SEC

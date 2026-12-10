@@ -179,6 +179,22 @@ func is_frozen(now: float) -> bool:
 func is_stunned(now: float) -> bool:
 	return float(vis_states.get(NetProto.MSTATE_STUN, 0.0)) > now
 
+## Hỗn loạn (NetProto.MSTATE_CONFUSED): bỏ mục tiêu, đi bộ ngẫu nhiên đổi hướng mỗi 10 frame, không ra đòn.
+var _confuse_frames := 0
+
+func is_confused(now: float) -> bool:
+	return float(vis_states.get(NetProto.MSTATE_CONFUSED, 0.0)) > now
+
+func _tick_confused(gs: GameServer, frames: int) -> void:
+	_target_eid = 0
+	_game_time += frames
+	_state_frames += frames
+	_confuse_frames -= frames
+	if _confuse_frames <= 0 or state != State.WALK:
+		_confuse_frames = 10
+		_walk_to(VltkMath.to_logic(pos) + StatusEffectController.random_confuse_dir() * 100.0)
+	_tick_walk(gs, frames)
+
 func tick(gs: GameServer, frames := 1) -> void:
 	if state != State.DEAD and is_stunned(gs._now):
 		return
@@ -190,6 +206,9 @@ func tick(gs: GameServer, frames := 1) -> void:
 			return
 	else:
 		_freeze_acc = 0
+	if state != State.DEAD and state != State.HURT and is_confused(gs._now):
+		_tick_confused(gs, frames)
+		return
 	_game_time += frames
 	if state == State.DEAD:
 		return

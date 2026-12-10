@@ -344,6 +344,10 @@ func _physics_process(delta: float) -> void:
 	if not active or status_controller.is_stunned or _hurt_left > 0.0:
 		_move(delta)
 		return
+	if status_controller.is_confused:
+		velocity = status_controller.confused_direction(delta) * SPEED * StatusEffectController.CONFUSE_WALK_RATIO * status_controller.move_speed_multiplier
+		_move(delta)
+		return
 	if PlayerStealth.local_hidden() and target != null and target.is_in_group("player"):
 		target = null
 	if target == null or not is_instance_valid(target):

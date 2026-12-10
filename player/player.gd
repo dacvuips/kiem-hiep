@@ -970,6 +970,11 @@ func _physics_process(delta: float) -> void:
 	## Choáng (m_StunState gốc): đứng yên, không di chuyển/ra chiêu (_try_cast cũng tự chặn).
 	if _rush_time_left > 0.0:
 		input_vector = _tick_rush(delta)  ## đang lao tới mục tiêu: bỏ qua phím/điểm bấm
+	## Hỗn loạn (randmove): bỏ qua phím / điểm bấm, đi loạng choạng.
+	if is_confused():
+		_rush_time_left = 0.0
+		input_vector = status_controller.confused_direction(delta)
+		_move_stuck_time = 0.0
 	## Thọ thương (do_hurt gốc): không nhận lệnh đi cho tới khi hết khựng.
 	if status_controller.is_stunned or is_hurting():
 		_rush_time_left = 0.0
@@ -991,6 +996,8 @@ func _physics_process(delta: float) -> void:
 	## fastwalkrun_p (buff tốc chạy, VD Thanh Phong phù) cộng % tốc độ gốc.
 	var gm_spd: float = GmManager.speed_mult if GmManager else 1.0
 	var speed := SPEED * (1.0 + combat_stats.move_speed_p / 100.0) * status_controller.move_speed_multiplier * PlayerStats.move_speed_multiplier * gm_spd
+	if is_confused():
+		speed *= StatusEffectController.CONFUSE_WALK_RATIO
 	if _is_jumping:
 		velocity = _jump_dir * JUMP_SPEED
 	elif _rush_time_left > 0.0 and input_vector != Vector2.ZERO:
@@ -2133,8 +2140,11 @@ func start_hurt() -> void:
 	## avatar.play tự chia tốc độ theo time_scale nên truyền thời lượng chưa nhân.
 	avatar.play("hurt", seconds * avatar.get_time_scale())
 
+func is_confused() -> bool:
+	return status_controller != null and status_controller.is_confused
+
 func can_cast() -> bool:
-	return not _is_jumping and not is_hurting()
+	return not _is_jumping and not is_hurting() and not is_confused()
 
 func _jump_height() -> float:
 	var t := _jump_time * VLTK_FPS
@@ -2143,7 +2153,7 @@ func _jump_height() -> float:
 
 ## Nhảy theo hướng đang chạy/đang quay hoặc hướng điểm đến (chuẩn VLTK gốc: tối đa 40 frame = 480 pixel).
 func start_jump(frames: int = JUMP_DEFAULT_FRAMES, target_pos: Vector2 = Vector2.INF) -> bool:
-	if _is_jumping or is_attacking or is_casting or status_controller.is_stunned or is_hurting():
+	if _is_jumping or is_attacking or is_casting or status_controller.is_stunned or is_hurting() or is_confused():
 		return false
 	_clear_chase_main()
 	## Trên ngựa không nhảy được.
@@ -2399,7 +2409,7 @@ func toggle_sit() -> void:
 	if avatar.is_riding():
 		_notice("Đang cưỡi ngựa, không thể ngồi")
 		return
-	if _is_jumping or is_attacking or is_casting or status_controller.is_stunned or is_hurting():
+	if _is_jumping or is_attacking or is_casting or status_controller.is_stunned or is_hurting() or is_confused():
 		return
 	_is_sitting = true
 	_sit_time = 0.0

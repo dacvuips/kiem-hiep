@@ -11,6 +11,7 @@ func check(n: String, c: bool) -> void:
 func _ready() -> void:
 	test_formulas()
 	await test_player()
+	await test_confused_monsters()
 	print("RESULT fail=", _fail)
 	get_tree().quit(1 if _fail > 0 else 0)
 
@@ -74,4 +75,54 @@ func test_player() -> void:
 	mods.do_hurt_p = 0
 	p.take_damage_from(atk, 5, 5, CombatFormulas.DamageType.PHYSICS, ElementTypes.ElementType.KIM, mods)
 	check("trúng đòn DoHurt 0% -> không khựng", not p.is_hurting())
+	await test_confused(p)
 	p.queue_free()
+
+## Quái hỗn loạn tự đi: quái offline (VltkMonster) và quái của game server.
+func test_confused_monsters() -> void:
+	var vm := VltkMonster.new()
+	vm.monster_id = 36
+	vm.data = MonsterData.monster(36).duplicate(true)
+	vm.level = 20
+	add_child(vm)
+	vm.global_position = Vector2(2000, 2000)
+	await get_tree().physics_frame
+	var at := vm.global_position
+	vm.status_controller.apply_state("debuff_hoang_loan", {"randmove": Vector3i(1, 0, 0)}, 5.0, {"state_id": 121, "is_debuff": true})
+	for i in 30:
+		await get_tree().physics_frame
+	check("quái offline hỗn loạn tự đi", vm.global_position.distance_to(at) > 1.0)
+	vm.queue_free()
+
+	var gs := GameServer.new()
+	var open := MapGrid.new()   ## lưới trống 200x200 ô, đi được hết
+	open.cols = 200
+	open.rows = 200
+	open._cells.resize(200 * 200)
+	gs.grid = open
+	var sm := ServerMonster.from_entry({"t": 36, "lv": 20, "px": 2000.0, "py": 2000.0, "respawn": 40}, 1)
+	sm.eid = 5
+	sm.vis_states[NetProto.MSTATE_CONFUSED] = 100.0
+	var from := sm.pos
+	for i in 20:
+		sm.tick(gs, 2)
+	check("quái server hỗn loạn tự đi", sm.pos.distance_to(from) > 1.0)
+	gs.free()
+
+## Hỗn loạn (randmove): mất điều khiển, tự đi lung tung, hết giờ / bị xoá trạng thái thì lại điều khiển được.
+func test_confused(p: Node2D) -> void:
+	var s := CombatantStats.new()
+	check("fastrecovery_v tính như thời gian phục hồi", MagicAttribTable.apply(s, "fastrecovery_v", Vector3i(40, 0, 0)) and s.hit_recover == 40)
+	var st: StatusEffectController = p.status_controller
+	st.apply_state("debuff_hoang_loan", {"randmove": Vector3i(1, 0, 0)}, 1.0, {"state_id": 121, "is_debuff": true})
+	check("hỗn loạn: không ra chiêu / nhảy", p.is_confused() and not p.can_cast() and not p.start_jump())
+	var at := p.global_position
+	for i in 20:
+		await get_tree().physics_frame
+	check("hỗn loạn: tự đi dù không bấm gì", p.global_position.distance_to(at) > 1.0)
+	for i in 60:
+		await get_tree().physics_frame
+	check("hết hỗn loạn", not p.is_confused() and p.can_cast())
+	st.apply_state("debuff_hoang_loan", {"randmove": Vector3i(1, 0, 0)}, 5.0, {"state_id": 121, "is_debuff": true})
+	st.clear_all()
+	check("xoá mọi trạng thái -> hết hỗn loạn", not p.is_confused())

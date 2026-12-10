@@ -318,6 +318,7 @@ func clear_all() -> void:
 	var had_states := not _states.is_empty()
 	_states.clear()
 	_recalculate_derived_state()
+	_update_confused_status()
 	if had_states:
 		stats_changed.emit()
 
@@ -350,6 +351,24 @@ func _update_confused_status() -> void:
 			confused = true
 			break
 	is_confused = confused
+
+## ---- HỖN LOẠN (randmove / m_RandMove gốc): mất điều khiển, cứ GAME_UPDATE_TIME = 10 frame lại ĐI BỘ sang một điểm ngẫu nhiên
+## lệch tối đa 100 mỗi trục; không nhận lệnh đi / ra chiêu. Người chơi, bot, quái dùng chung hướng ở đây.
+const CONFUSE_REPICK_SEC := 10.0 / 18.0
+const CONFUSE_WALK_RATIO := 0.5   ## đi bộ / chạy của nhân vật gốc (WalkSpeed 5 / RunSpeed 10)
+var _confuse_dir := Vector2.ZERO
+var _confuse_left := 0.0
+
+static func random_confuse_dir() -> Vector2:
+	var v := Vector2(randf_range(-100.0, 100.0), randf_range(-100.0, 100.0))
+	return v.normalized() if v != Vector2.ZERO else Vector2.RIGHT
+
+func confused_direction(delta: float) -> Vector2:
+	_confuse_left -= delta
+	if _confuse_left <= 0.0 or _confuse_dir == Vector2.ZERO:
+		_confuse_left = CONFUSE_REPICK_SEC
+		_confuse_dir = random_confuse_dir()
+	return _confuse_dir
 
 ## Hình báo trạng thái trúng đòn (giống VLTK gốc, dùng chung người chơi/quái/NPC):
 ##   - Độc sát (poison)    : nhân vật nhuộm XANH LÁ ĐẬM suốt lúc còn độc.

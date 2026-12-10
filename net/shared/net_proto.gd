@@ -147,6 +147,8 @@ const MSTATE_FREEZE := 999001
 ## Hình trạng thái CHOÁNG (StateSpecialId 50, mag_spe_眩晕 — StatusEffectController áp khi Lôi sát/stun_p trúng): máy người đánh
 ## gửi qua C_MSTATE như mọi hình bùa; server coi là quái đang choáng (ServerMonster đứng im, như m_StunState gốc).
 const MSTATE_STUN := 50
+## Hình trạng thái HỖN LOẠN (StateSpecialId 121 — Ma Âm Kích / Ma Âm Phệ Phách): server cho quái đi loạng choạng.
+const MSTATE_CONFUSED := 121
 const S_LONXON := 44     ## json nén {op: "hosts" | "match" | "reject" | "board" | "tokens" | "died" | "respawn" | "level" | "none", ...}
 const S_FIELD := 41       ## str json {op: "room" | "reject", id, map_id, tier, stars, host, members, max} — phòng train chung Vượt Ải
 const S_PLAYER_GUILD := 42 ## u32 eid, str guild_name, u16 guild_emblem — tên + biểu tượng bang hội trên đầu người chơi khác

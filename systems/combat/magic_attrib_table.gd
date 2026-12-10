@@ -150,7 +150,7 @@ static func apply(s: CombatantStats, attrib_name: String, v: Vector3i) -> bool:
 			s.attack_speed += v.x
 		"castspeed_v", "castspeed_yan_v":
 			s.cast_speed += v.x
-		"fasthitrecover_v", "fasthitrecover_yan_v":
+		"fasthitrecover_v", "fasthitrecover_yan_v", "fastrecovery_v":   ## fastrecovery_v: dòng "Thời gian phục hồi" của đồ bản 15 phái
 			s.hit_recover += v.x
 		"do_hurt_p":
 			s.do_hurt_p += v.x

@@ -514,7 +514,9 @@ func _physics_process(delta: float) -> void:
 	var frozen := GameManager.is_game_over or status_controller.is_stunned
 	_state_frames += frames * _action_scale()
 	velocity = Vector2.ZERO
-	if not frozen:
+	if not frozen and status_controller.is_confused and _state != State.HURT:
+		_tick_confused(frames)
+	elif not frozen:
 		match _state:
 			State.WALK:
 				_tick_walk(frames)
@@ -554,6 +556,17 @@ func _target_approach_pos(target_node: Node2D) -> Vector2:
 		var angle := (int(get_instance_id()) % 8) * (PI * 0.25)
 		return t_logic + Vector2(cos(angle), sin(angle)) * desired_dist
 	return t_logic + diff.normalized() * desired_dist
+
+## Hỗn loạn: bỏ mục tiêu, không nghĩ / không ra đòn, đi bộ theo hướng ngẫu nhiên (đổi mỗi 10 frame).
+var _confused_heading := Vector2.ZERO
+
+func _tick_confused(frames: float) -> void:
+	target = null
+	var heading := status_controller.confused_direction(get_physics_process_delta_time())
+	if _state != State.WALK or heading != _confused_heading:
+		_confused_heading = heading
+		_walk_to(VltkMath.to_logic(global_position) + heading * 100.0)
+	_tick_walk(frames)
 
 func _tick_walk(frames: float) -> void:
 	var here := VltkMath.to_logic(global_position)
