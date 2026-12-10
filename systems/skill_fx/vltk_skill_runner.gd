@@ -114,10 +114,14 @@ static func execute(caster: Node2D, target: Node2D, stats: ResolvedSkillStats, s
 	## chỉ giữ ID đối tượng rồi tra lại lúc bắn.
 	var aim_id: int = aim_node.get_instance_id() if aim_node != null else 0
 	var caster_id := caster.get_instance_id()
+	var serial := hurt_serial(caster)
 	var fire := func() -> void:
 		if shadow:
 			set_blur(instance_from_id(caster_id), false)
 		if not ctx.is_valid():
+			return
+		## Thọ thương trước khi chiêu bay ra -> mất chiêu (DoHurt thay động tác). Chiêu PvP đã gửi gói đòn đi thì vẫn bắn.
+		if not ctx.pvp_armed and hurt_serial(instance_from_id(caster_id)) != serial:
 			return
 		var des := aim_point
 		var live_aim: Node2D = instance_from_id(aim_id) as Node2D if aim_id != 0 else null
@@ -133,6 +137,10 @@ static func execute(caster: Node2D, target: Node2D, stats: ResolvedSkillStats, s
 
 ## ---- Skill CẬN CHIẾN (KNpc::CastMeleeSkill / OnManyAttack / OnRunAttack gốc) ----
 ## Mục tiêu tra lại bằng ID mỗi bước (quái có thể chết giữa chừng) — không giữ node qua các lần chờ.
+## Số lần người thi triển đã thọ thương — đổi giữa chừng tức chiêu đang vận bị ngắt (quái / node không có = 0).
+static func hurt_serial(caster: Object) -> int:
+	return int(caster.get("hurt_serial")) if is_instance_valid(caster) and "hurt_serial" in caster else 0
+
 static func _melee_aim(target_id: int, fallback_logic: Vector2) -> Dictionary:
 	var node: Node2D = instance_from_id(target_id) as Node2D if target_id != 0 else null
 	if node != null and node.is_inside_tree():
@@ -177,16 +185,18 @@ static func is_melee_busy(caster: Node) -> bool:
 static func _run_melee_form(ctx: VltkCastContext, caster: Node2D, target_id: int, fallback_logic: Vector2, level: int, s: Dictionary, attack_radius: float) -> void:
 	match int(s["form"]):
 		MELEE_MANY_ATTACK:
+			var serial := hurt_serial(caster)
 			var near := await _melee_approach(ctx, caster, target_id, fallback_logic, attack_radius)
-			if ctx.is_valid():
+			if ctx.is_valid() and hurt_serial(caster) == serial:
 				await _melee_many(ctx, caster, target_id, near["logic"], level, s)
 		MELEE_RUN_ATTACK:
 			await _melee_run(ctx, caster, target_id, fallback_logic, level, s)
 		MELEE_MOVE_WITH_BLUR:
 			await _melee_move_blur(ctx, caster, target_id, fallback_logic, level, s)
 		_:
+			var serial_single := hurt_serial(caster)
 			var near_single := await _melee_approach(ctx, caster, target_id, fallback_logic, attack_radius)
-			if ctx.is_valid():
+			if ctx.is_valid() and hurt_serial(caster) == serial_single:
 				await _melee_single(ctx, caster, target_id, near_single["logic"], level, s)
 
 ## 1 đòn: diễn động tác đánh, tới 60% động tác thì trúng.
@@ -196,8 +206,11 @@ static func _melee_single(ctx: VltkCastContext, caster: Node2D, target_id: int, 
 	if caster.has_method("begin_skill_action"):
 		duration = caster.begin_skill_action(true, VltkMath.to_world(aim["logic"]))
 	set_blur(caster, true)  ## DoBlurAttack: bật bóng mờ, OnSkill tắt ở 60% động tác
+	var serial := hurt_serial(caster)
 	await caster.get_tree().create_timer(duration * ATTACK_EFFECT_PERCENT, false).timeout
 	set_blur(caster, false)
+	if hurt_serial(caster) != serial:
+		return
 	_melee_hit(ctx, s, level, _melee_aim(target_id, aim["logic"]))
 
 ## DoManyAttack/OnManyAttack: ChildSkillNum đòn liên tiếp; mỗi đòn dài GetMissleGenerateTime(i) nhịp, diễn động tác đánh rồi
@@ -205,6 +218,7 @@ static func _melee_single(ctx: VltkCastContext, caster: Node2D, target_id: int, 
 static func _melee_many(ctx: VltkCastContext, caster: Node2D, target_id: int, fallback_logic: Vector2, level: int, s: Dictionary) -> void:
 	var steps := maxi(1, int(s.get("child_num", 1)))
 	var aim := _melee_aim(target_id, fallback_logic)
+	var serial := hurt_serial(caster)
 	for step in steps:
 		if not ctx.is_valid():
 			return
@@ -216,7 +230,7 @@ static func _melee_many(ctx: VltkCastContext, caster: Node2D, target_id: int, fa
 			seconds = caster.begin_skill_action(true, VltkMath.to_world(aim["logic"]), seconds)
 		set_blur(caster, true)  ## DoManyAttack: bật bóng mờ mỗi đòn
 		await caster.get_tree().create_timer(seconds, false).timeout
-		if not ctx.is_valid():
+		if not ctx.is_valid() or hurt_serial(caster) != serial:
 			return
 		aim = _melee_aim(target_id, aim["logic"])
 		_melee_hit(ctx, s, level, aim)
@@ -225,6 +239,7 @@ static func _melee_many(ctx: VltkCastContext, caster: Node2D, target_id: int, fa
 ## thi triển skill con; bước 1 = đứng lại đánh, tới 60% động tác thì trúng.
 static func _melee_run(ctx: VltkCastContext, caster: Node2D, target_id: int, fallback_logic: Vector2, level: int, s: Dictionary) -> void:
 	var aim := _melee_aim(target_id, fallback_logic)
+	var serial := hurt_serial(caster)
 	if aim["node"] != null and caster.has_method("rush_toward"):
 		## Thời gian lao tối thiểu theo dữ liệu gốc (GetMissleGenerateTime(0) nhịp), kéo dài đủ để TỚI nơi nếu mục tiêu còn xa.
 		var rush_seconds := float(maxi(2, VltkSkillCaster.generate_time(s, 0))) / VltkMath.FPS
@@ -238,7 +253,7 @@ static func _melee_run(ctx: VltkCastContext, caster: Node2D, target_id: int, fal
 			if ctx.is_valid() and caster.is_rushing():
 				aim = _melee_aim(target_id, aim["logic"])
 				_melee_hit(ctx, s, level, aim)
-	if not ctx.is_valid():
+	if not ctx.is_valid() or hurt_serial(caster) != serial:
 		return
 	await _melee_single(ctx, caster, target_id, aim["logic"], level, s)
 

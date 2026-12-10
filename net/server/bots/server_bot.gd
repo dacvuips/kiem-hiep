@@ -152,6 +152,22 @@ func state_left(source_id: String, now: float) -> float:
 func is_stunned(now: float) -> bool:
 	return now < stun_until
 
+var hurt_until := 0.0                       ## đang thọ thương: không đi / không ra chiêu / không nhảy
+
+func is_hurting(now: float) -> bool:
+	return now < hurt_until
+
+## KNpc::DoHurt: đang thọ thương thì không làm mới.
+func start_hurt(now: float) -> void:
+	if dead or is_hurting(now):
+		return
+	var seconds := CombatFormulas.player_hurt_seconds(stats.hit_recover)
+	if seconds <= 0.0:
+		return
+	hurt_until = now + seconds
+	move_dest = Vector2.INF
+	sitting = false
+
 ## Bật hào quang (skill is_aura) — thuộc tính tính như nguồn cố định khi đang bật (CombatantBuild).
 func set_aura(skill_id: String) -> void:
 	if profile.active_aura_id == skill_id:
@@ -282,6 +298,7 @@ func die(now: float) -> void:
 	potion_until = 0.0
 	sitting = false
 	stun_until = 0.0
+	hurt_until = 0.0
 	slow_until = 0.0
 	_poison = {}
 	if not states.is_empty():
@@ -337,7 +354,7 @@ func drink_potion(now: float) -> bool:
 # ------------------------------------------------------------------ chiêu
 
 func skill_ready(sk: SkillDefinition, now: float) -> bool:
-	return sk != null and not dead and not is_stunned(now) and now >= action_until and now >= float(ready_at.get(sk.id, 0.0)) \
+	return sk != null and not dead and not is_stunned(now) and not is_hurting(now) and now >= action_until and now >= float(ready_at.get(sk.id, 0.0)) \
 		and mana >= _mana_cost(sk)
 
 func _mana_cost(sk: SkillDefinition) -> float:
@@ -386,7 +403,7 @@ func stop() -> void:
 
 ## Nhảy (khinh công) theo hướng `to` — bay JUMP_SEC giây, qua được ô nhảy được, miễn sát thương lúc bay.
 func jump_toward(to: Vector2, now: float) -> bool:
-	if dead or now < _jump_ready or is_jumping(now) or is_stunned(now) or to == pos:
+	if dead or now < _jump_ready or is_jumping(now) or is_stunned(now) or is_hurting(now) or to == pos:
 		return false
 	_jump_dir = (to - pos).normalized()
 	jump_until = now + JUMP_SEC
@@ -414,7 +431,7 @@ func tick_body(grid: MapGrid, now: float, dt: float) -> bool:
 		if move_dest != Vector2.INF or is_jumping(now):
 			sitting = false
 	var old := pos
-	if is_stunned(now):
+	if is_stunned(now) or is_hurting(now):
 		if action != NetProto.action_index("hurt"):
 			action = NetProto.action_index("hurt")
 			touch()

@@ -943,6 +943,7 @@ func _build_move_marker() -> void:
 func _physics_process(delta: float) -> void:
 	_tick_stall()
 	_tick_stealth()
+	_hurt_left = maxf(0.0, _hurt_left - delta)
 	if _dead:
 		return
 	var camera_zoom: float = $Camera2D.zoom.x
@@ -969,7 +970,8 @@ func _physics_process(delta: float) -> void:
 	## Choáng (m_StunState gốc): đứng yên, không di chuyển/ra chiêu (_try_cast cũng tự chặn).
 	if _rush_time_left > 0.0:
 		input_vector = _tick_rush(delta)  ## đang lao tới mục tiêu: bỏ qua phím/điểm bấm
-	if status_controller.is_stunned:
+	## Thọ thương (do_hurt gốc): không nhận lệnh đi cho tới khi hết khựng.
+	if status_controller.is_stunned or is_hurting():
 		_rush_time_left = 0.0
 		input_vector = Vector2.ZERO
 		_move_stuck_time = 0.0
@@ -1014,7 +1016,7 @@ func _physics_process(delta: float) -> void:
 	if _is_jumping and get_slide_collision_count() > 0:
 		_end_jump()  ## đụng vật cản: hạ xuống tại chỗ (gốc cắt quãng nhảy trước vật cản)
 
-	if not is_attacking and not is_casting and not _is_jumping and not _is_sitting:
+	if not is_attacking and not is_casting and not _is_jumping and not _is_sitting and not is_hurting():
 		update_move_animation(input_vector)
 
 	if _key_pressed("jump"):
@@ -1140,7 +1142,7 @@ func _tick_stealth() -> void:
 		avatar.set_stealth(hidden)
 
 func play_attack() -> void:
-	if _is_jumping:
+	if _is_jumping or is_hurting():
 		return
 	_is_sitting = false
 	is_attacking = true
@@ -1149,7 +1151,7 @@ func play_attack() -> void:
 
 ## Ra chiêu: quay về phía mục tiêu gần nhất rồi diễn động tác thi triển (chạy 1 lần, xong tự về đứng/chạy).
 func play_cast() -> void:
-	if is_attacking or is_casting or _is_jumping:
+	if is_attacking or is_casting or _is_jumping or is_hurting():
 		return
 	_is_sitting = false
 	if _has_move_target and not _move_follow_held and (skill_controller == null or skill_controller.use_action_lock):
@@ -1494,7 +1496,6 @@ func begin_skill_action(physical: bool, aim_position: Vector2, duration: float =
 	_is_sitting = false
 	if _has_move_target and not _move_follow_held and (skill_controller == null or skill_controller.use_action_lock):
 		_clear_move_target()
-	is_casting = true
 	var speed_mult: float = maxf(0.5, PlayerStats.attack_speed_multiplier)
 	## Độ dài động tác như gốc (ảnh SPR được kéo giãn cho vừa): 18 frame ngoại công / 20 frame nội công theo tốc độ đánh —
 	## khớp khoá động tác của SectSkillController.
@@ -1502,7 +1503,10 @@ func begin_skill_action(physical: bool, aim_position: Vector2, duration: float =
 	var speed_factor: float = 100.0 / maxf(1.0, float(speed + 100))
 	var base_dur := (duration * speed_factor) if duration > 0.0 else SectSkillController.action_seconds(physical, combat_stats)
 	var act_duration := base_dur / speed_mult
-	avatar.play("attack" if physical else "cast", act_duration)
+	## Đang thọ thương (chiêu tự kích hoạt khi bị đánh): giữ động tác khựng, chiêu vẫn ra.
+	if not is_hurting():
+		is_casting = true
+		avatar.play("attack" if physical else "cast", act_duration)
 	## Băng sát: động tác chạy chậm (avatar.get_time_scale) -> thời điểm ra đòn 60% / hết đòn cũng lùi theo.
 	return act_duration / avatar.get_time_scale()
 
@@ -1865,7 +1869,7 @@ func take_damage_from(attacker_stats: CombatantStats, min_damage: int, max_damag
 	if health <= 0:
 		die()
 	else:
-		_on_hurt()
+		_on_hurt(mods != null and CombatFormulas.roll_hurt(mods, attacker_stats, combat_stats))
 		if hurt_invincible:
 			start_invincibility()
 		if health <= max_health * 0.25 and skill_controller != null and not _dead:
@@ -2099,19 +2103,38 @@ func _refresh_aura_sprite() -> void:
 
 # ------------------------------------------------------------ nhảy / ngựa / đi theo
 
-## Bị trúng đòn: đang ngồi thì đứng dậy (KNpc::DoHurt kết thúc bằng DoStand). Diễn động tác khựng đòn (hurt).
-func _on_hurt() -> void:
+## Bị trúng đòn: đang ngồi thì đứng dậy (KNpc::DoHurt kết thúc bằng DoStand). `staggers` = đòn này gây thọ thương.
+func _on_hurt(staggers: bool = false) -> void:
 	avatar.play_event_sound("hurt")
 	if _is_sitting:
 		_stand_up()
-	if not is_attacking and not is_casting and not _is_jumping and avatar.action != "die":
-		var recover := int(combat_stats.hit_recover) if combat_stats else 0
-		if recover < 100:
-			var duration := 0.28 * float(100 - recover) / 100.0
-			avatar.play("hurt", maxf(0.08, duration))
+	if staggers:
+		start_hurt()
+
+var _hurt_left := 0.0
+var hurt_serial := 0   ## tăng mỗi lần thọ thương — VltkSkillRunner huỷ chiêu đang vận
+
+func is_hurting() -> bool:
+	return _hurt_left > 0.0
+
+## KNpc::DoHurt: đang thọ thương thì không làm mới; ngắt động tác đang làm (đi, đánh, thi triển, lao tới).
+func start_hurt() -> void:
+	if _dead or _is_jumping or is_hurting():
+		return
+	var seconds := CombatFormulas.player_hurt_seconds(combat_stats.hit_recover if combat_stats else 0)
+	if seconds <= 0.0:
+		return
+	seconds /= avatar.get_time_scale()  ## Băng sát: mọi động tác chậm lại, kể cả khựng
+	_hurt_left = seconds
+	hurt_serial += 1
+	is_attacking = false
+	is_casting = false
+	_rush_time_left = 0.0
+	## avatar.play tự chia tốc độ theo time_scale nên truyền thời lượng chưa nhân.
+	avatar.play("hurt", seconds * avatar.get_time_scale())
 
 func can_cast() -> bool:
-	return not _is_jumping
+	return not _is_jumping and not is_hurting()
 
 func _jump_height() -> float:
 	var t := _jump_time * VLTK_FPS
@@ -2120,7 +2143,7 @@ func _jump_height() -> float:
 
 ## Nhảy theo hướng đang chạy/đang quay hoặc hướng điểm đến (chuẩn VLTK gốc: tối đa 40 frame = 480 pixel).
 func start_jump(frames: int = JUMP_DEFAULT_FRAMES, target_pos: Vector2 = Vector2.INF) -> bool:
-	if _is_jumping or is_attacking or is_casting or status_controller.is_stunned:
+	if _is_jumping or is_attacking or is_casting or status_controller.is_stunned or is_hurting():
 		return false
 	_clear_chase_main()
 	## Trên ngựa không nhảy được.
@@ -2376,7 +2399,7 @@ func toggle_sit() -> void:
 	if avatar.is_riding():
 		_notice("Đang cưỡi ngựa, không thể ngồi")
 		return
-	if _is_jumping or is_attacking or is_casting or status_controller.is_stunned:
+	if _is_jumping or is_attacking or is_casting or status_controller.is_stunned or is_hurting():
 		return
 	_is_sitting = true
 	_sit_time = 0.0

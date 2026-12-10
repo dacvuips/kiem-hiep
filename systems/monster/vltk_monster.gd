@@ -1169,6 +1169,7 @@ func _fire_skill() -> void:
 			if target != null and is_instance_valid(target) and target.has_method("take_damage_from"):
 				var hit_stats := _make_hit_stats(skill_id, skill_level)
 				var mods := hit_stats.make_hit_mods(self, true)
+				mods.do_hurt_p = int(s.get("do_hurt", CombatFormulas.DEFAULT_SKILL_DO_HURT))
 				target.take_damage_from(combat_stats, int(hit_stats.damage_min), int(hit_stats.damage_max), hit_stats.main_damage_type, hit_stats.element, mods)
 			return
 
@@ -1435,7 +1436,7 @@ func take_damage_from(attacker_stats: CombatantStats, min_damage: int, max_damag
 	if is_lane_creep and mods != null and mods.attacker_node is VltkMonster and (mods.attacker_node as VltkMonster).is_lane_creep:
 		final_damage = int(float(final_damage) * 2.8)
 	## DoHurt của skill: % khựng khi trúng (KNpc::ReceiveDamage gốc: g_RandPercent(nDoHurtP) -> DoHurt()).
-	var staggers := mods == null or randi_range(0, 99) < mods.do_hurt_p
+	var staggers := CombatFormulas.roll_hurt(mods, attacker_stats, combat_stats)
 	if net_eid != 0:
 		_net_damage(float(final_damage), staggers)
 		return

@@ -152,6 +152,10 @@ static func apply(s: CombatantStats, attrib_name: String, v: Vector3i) -> bool:
 			s.cast_speed += v.x
 		"fasthitrecover_v", "fasthitrecover_yan_v":
 			s.hit_recover += v.x
+		"do_hurt_p":
+			s.do_hurt_p += v.x
+		"anti_do_hurt_p":
+			s.anti_do_hurt_p += v.x
 		"five_elements_enhance_v", "seriesdamage_p":
 			s.five_elements_enhance += v.x
 		"five_elements_resist_v":

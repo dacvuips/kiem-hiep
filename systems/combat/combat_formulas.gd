@@ -282,6 +282,31 @@ static func is_monster_hit(attacker: Node, defender: Node) -> bool:
 static func scale_monster_damage(amount: float) -> float:
 	return amount * MONSTER_DAMAGE_RATE_PERCENT / 100.0
 
+## ---- Thọ thương (KNpc::DoHurt gốc) ----
+const PLAYER_HURT_FRAMES := 10        ## HurtFrame trong BaseValue.ini của server gốc
+const PLAYER_BASE_HIT_RECOVER := 6    ## BASE_HIT_RECOVER (KPlayer.cpp)
+const DEFAULT_SKILL_DO_HURT := 1      ## KSkill ctor gốc: đòn không khai DoHurt chỉ 1%
+
+## % thọ thương của 1 đòn: DoHurt của skill + do_hurt_p người đánh - anti_do_hurt_p người bị đánh. Mã C++ tham khảo không xử lý
+## 2 thuộc tính sau (của bản 15 phái) nên cộng/trừ thẳng điểm %.
+static func hurt_chance(mods: HitModifiers, attacker: CombatantStats, defender: CombatantStats) -> int:
+	var p := mods.do_hurt_p if mods != null else 100
+	if attacker != null:
+		p += attacker.do_hurt_p
+	if defender != null:
+		p -= defender.anti_do_hurt_p
+	return clampi(p, 0, 100)
+
+static func roll_hurt(mods: HitModifiers, attacker: CombatantStats, defender: CombatantStats) -> bool:
+	return randi_range(0, 99) < hurt_chance(mods, attacker, defender)
+
+## Thời gian người chơi bị khựng; "Thời gian phục hồi" (hit_recover) rút ngắn, đủ 100 thì không khựng.
+static func player_hurt_seconds(hit_recover: int) -> float:
+	var recover := PLAYER_BASE_HIT_RECOVER + hit_recover
+	if recover >= 100:
+		return 0.0
+	return maxi(1, PLAYER_HURT_FRAMES * (100 - recover) / 100) / SkillDefinition.VLTK_GAME_FPS
+
 class HitModifiers:
 	var extra_damages: Dictionary = {}
 	var is_deadly_strike: bool = false

@@ -668,6 +668,7 @@ func _deal_contact_damage(body: Node) -> void:
 		var mods := CombatFormulas.HitModifiers.new()
 		mods.attacker_node = self
 		mods.is_melee = true
+		mods.do_hurt_p = CombatFormulas.DEFAULT_SKILL_DO_HURT
 		if not combat_stats.outer_element_damage.is_empty():
 			mods.extra_damages = combat_stats.outer_element_damage.duplicate()
 		body.take_damage_from(combat_stats, min_dmg, max_dmg, CombatFormulas.DamageType.PHYSICS, combat_stats.element, mods)

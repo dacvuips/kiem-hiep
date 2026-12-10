@@ -27,6 +27,8 @@ static func roll_skill_hit(bot: ServerBot, sk: SkillDefinition) -> Dictionary:
 	var low := int(st.damage_min) if st.damage_min >= 0.0 else int(st.damage)
 	var high := int(st.damage_max) if st.damage_max >= 0.0 else int(st.damage)
 	var mods := st.make_hit_mods(null, sk.is_physical())
+	if sk.vltk_skill_id > 0 and VltkSkillData.has_skill(sk.vltk_skill_id):
+		mods.do_hurt_p = int(VltkSkillData.skill(sk.vltk_skill_id, bot.skill_level(sk)).get("do_hurt", CombatFormulas.DEFAULT_SKILL_DO_HURT))
 	return {"min": maxi(0, low), "max": maxi(low, high), "type": st.main_damage_type if st.main_damage_type >= 0 else CombatFormulas.DamageType.PHYSICS,
 		"element": st.element, "mods": mods, "physical": sk.is_physical()}
 
@@ -68,6 +70,8 @@ static func resolve_on_bot(bot: ServerBot, attacker: CombatantStats, min_damage:
 		mods, dealt, int(bot.mana))
 	if not bot.is_jumping(bot.now_cache):
 		bot.apply_hit_effects(mods, dealt, bot.now_cache, from_eid, CombatFormulas.poison_tick_damage(bot.stats, parts, is_pk))
+		if final > 0 and CombatFormulas.roll_hurt(mods, attacker, bot.stats):
+			bot.start_hurt(bot.now_cache)
 	return maxi(final, 0)
 
 ## Gói C_PVP_HIT của người thật (đã PvpHit.decode + sanitize) vào bot.
@@ -104,4 +108,6 @@ static func monster_hit_on_bot(m: ServerMonster, bot: ServerBot) -> int:
 	var hi := maxi(lo, MonsterData.stat_at_level(m.data, "max_damage", m.level))
 	if hi <= 0:
 		return MISSED
-	return resolve_on_bot(bot, a, lo, hi, CombatFormulas.DamageType.PHYSICS, m.series, null, false, true, 0, m.hell_stars > 0)
+	var mods := CombatFormulas.HitModifiers.new()
+	mods.do_hurt_p = CombatFormulas.DEFAULT_SKILL_DO_HURT
+	return resolve_on_bot(bot, a, lo, hi, CombatFormulas.DamageType.PHYSICS, m.series, mods, false, true, 0, m.hell_stars > 0)

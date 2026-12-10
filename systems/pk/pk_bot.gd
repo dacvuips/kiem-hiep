@@ -255,6 +255,15 @@ func take_damage_from(attacker_stats: CombatantStats, min_damage: int, max_damag
 	_lose(float(final_damage))
 	if not _dead:
 		avatar.play_event_sound("hurt")
+		if mods != null and _hurt_left <= 0.0 and CombatFormulas.roll_hurt(mods, attacker_stats, combat_stats):
+			_hurt_left = CombatFormulas.player_hurt_seconds(combat_stats.hit_recover)
+			if _hurt_left > 0.0:
+				_casting = false
+				hurt_serial += 1
+				avatar.play("hurt", _hurt_left)
+
+var _hurt_left := 0.0
+var hurt_serial := 0   ## tăng mỗi lần thọ thương — VltkSkillRunner huỷ chiêu đang vận
 
 ## Hồi sinh bot tại toạ độ chỉ định (chế độ Lộn Xộn / Loạn đả).
 func respawn_at(spawn_pos: Vector2) -> void:
@@ -331,7 +340,8 @@ func _physics_process(delta: float) -> void:
 	skill_controller.tick(delta)
 	skill_controller.tick_aura(self, delta)
 	velocity = Vector2.ZERO
-	if not active or status_controller.is_stunned:
+	_hurt_left = maxf(0.0, _hurt_left - delta)
+	if not active or status_controller.is_stunned or _hurt_left > 0.0:
 		_move(delta)
 		return
 	if PlayerStealth.local_hidden() and target != null and target.is_in_group("player"):
