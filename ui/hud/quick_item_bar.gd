@@ -118,13 +118,29 @@ func apply_hud_layout() -> void:
 	scale = Vector2.ONE * sc
 
 	if GameSettings.portrait():
-		## Màn dọc (theo ảnh mẫu): hàng 4 ô ngay dưới nút Auto, mép phải thẳng bản đồ nhỏ.
-		set_anchors_preset(Control.PRESET_TOP_RIGHT)
-		var top := MiniMap.SCREEN_MARGIN + MiniMap.BASE_SIZE.y * MiniMap.UI_SCALE + 10.0 + SkillBarUI.AUTO_BUTTON_SIZE.y + 10.0
-		offset_right = -MiniMap.SCREEN_MARGIN + ox
-		offset_left = -MiniMap.SCREEN_MARGIN - width + ox
-		offset_top = top + oy
-		offset_bottom = top + SLOT_SIZE * sc + oy
+		## Màn dọc (user chốt 2026-12-09): hàng 4 ô thuốc nằm NGAY TRÊN khung chat, giữa màn (chat cũng ở giữa, ngay trên hàng skill).
+		## Khung chat cao lên / thấp xuống thì hàng ô đi theo.
+		var chat: Control = null
+		if get_parent() != null:
+			for n in get_parent().get_children():
+				if n is ChatBox:
+					chat = n as Control
+					break
+		var chat_h := 0.0
+		if chat != null:
+			chat_h = chat.size.y * chat.scale.y
+			if not chat.resized.is_connected(apply_hud_layout):
+				chat.resized.connect(apply_hud_layout, CONNECT_DEFERRED)
+		var chat_oy := float(HudLayout.get_element("chat_box").get("offset_y", 0.0))
+		var bottom_y := SkillBarUI.PORTRAIT_TOP_Y - 12.0 + chat_oy - chat_h - 6.0
+		anchor_left = 0.5
+		anchor_right = 0.5
+		anchor_top = 1.0
+		anchor_bottom = 1.0
+		offset_left = -width * 0.5 + ox
+		offset_right = width * 0.5 + ox
+		offset_bottom = bottom_y + oy
+		offset_top = bottom_y - SLOT_SIZE * sc + oy
 		return
 
 	set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)

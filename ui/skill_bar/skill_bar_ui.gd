@@ -501,8 +501,8 @@ signal layout_applied
 const PORTRAIT_ROW_Y := -126.0 - 10.0 - 54.0
 const PORTRAIT_HALF_W := 360.0      ## nửa bề ngang khung dọc
 const PORTRAIT_EDGE := 6.0          ## lề 2 mép màn
-const PORTRAIT_GAP := 5.0           ## khe giữa các ô
-const PORTRAIT_SIDE_BTN := 52.0     ## chỗ dành cho ∞ (trái) / đổi trang (phải) ở 2 đầu hàng
+const PORTRAIT_GAP := 2.0           ## khe giữa các ô (hẹp lại cho ô phụ to hơn)
+const PORTRAIT_SIDE_BTN := 44.0     ## chỗ dành cho ∞ (trái) / đổi trang (phải) ở 2 đầu hàng
 const PORTRAIT_SLOTS_PER_SIDE := 4  ## 8 ô phụ chia đôi
 const PORTRAIT_MAIN_SIZE := 108.0   ## nút đánh chính (cỡ gốc trong SkillBarUI.tscn)
 const PORTRAIT_TOP_Y := PORTRAIT_ROW_Y - PORTRAIT_MAIN_SIZE * 0.5 - 4.0   ## mép trên hàng (Main xếp khung chat / joystick)
@@ -512,7 +512,7 @@ const PORTRAIT_SWAP_CENTER := Vector2(PORTRAIT_HALF_W - PORTRAIT_EDGE - PORTRAIT
 const PORTRAIT_FIXED := {
 	"main": Vector2(0, PORTRAIT_ROW_Y),
 	"loop0": Vector2(-PORTRAIT_HALF_W + PORTRAIT_EDGE + PORTRAIT_SIDE_BTN * 0.5, PORTRAIT_ROW_Y),
-	"jump": Vector2(300, PORTRAIT_ROW_Y - 97.0), "horse": Vector2(236, PORTRAIT_ROW_Y - 97.0),
+	"jump": Vector2(316, PORTRAIT_ROW_Y - 100.0), "horse": Vector2(240, PORTRAIT_ROW_Y - 100.0),
 	"sit": Vector2(-272, PORTRAIT_ROW_Y - 97.0),
 }
 
@@ -597,6 +597,8 @@ func apply_layout() -> void:
 			k = (PORTRAIT_CELL - PORTRAIT_GAP) / maxf(b[2] - b[0], 1.0)
 		elif portrait and key == "main":
 			k = minf(k, 1.0)
+		elif portrait and (key == "jump" or key == "horse"):
+			k = 1.3   ## Nhảy / Lên-xuống ngựa to hơn cho dễ bấm
 		k *= hud_sc
 		c.pivot_offset = Vector2(b[2] - b[0], b[3] - b[1]) * 0.5
 		c.scale = Vector2(k, k)

@@ -71,6 +71,13 @@ static func _wrap_long_labels(root: Node, min_w: float) -> int:
 		## Trong hàng ngang, label xuống dòng không có bề ngang tối thiểu -> phải giãn ra chiếm chỗ trống
 		if l.get_parent() is HBoxContainer:
 			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			## Cả chuỗi hàng cha cũng phải giãn + chữ có bề ngang tối thiểu, không thì chỉ còn ~0 px -> chữ rớt từng ký tự một dòng
+			## (VD "Nhóm: chưa có (tối đa N người...)" ở cửa sổ Lập Nhóm).
+			l.custom_minimum_size.x = maxf(l.custom_minimum_size.x, 140.0)
+			var up := l.get_parent() as Control
+			while up != null and up != root and up.get_parent() is BoxContainer:
+				up.size_flags_horizontal |= Control.SIZE_EXPAND_FILL
+				up = up.get_parent() as Control
 	return count
 
 static func _measure_next_frame(c: Control) -> void:
@@ -136,7 +143,9 @@ static func _walk(c: Control, vp: Vector2, on: bool, depth: int) -> void:
 		return   ## con nằm trong khung này, không cần đo tiếp
 	var k := minf(room.x / maxf(sz.x, 1.0), room.y / maxf(sz.y, 1.0))
 	c.set_meta(META_FIT, c.scale)
-	c.pivot_offset = Vector2.ZERO
+	## Khung nằm trong CenterContainer (VD bảng Kỹ năng 1200 px): container đã căn GIỮA theo cỡ chưa thu, nên thu quanh TÂM
+	## (không thì khung co về góc trên-trái và lệch ra mép trái màn).
+	c.pivot_offset = c.size * 0.5 if c.get_parent() is CenterContainer else Vector2.ZERO
 	c.scale = c.scale * k
 	if not (c.get_parent() is Container):
 		## Góc trên-trái làm gốc thu: đặt sao cho khung ĐÃ THU nằm giữa màn.

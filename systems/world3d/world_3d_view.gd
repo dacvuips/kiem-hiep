@@ -2311,6 +2311,8 @@ func _sync_name_hp_2d(e: Dictionary, src: Node2D, label: Label3D, hp: Node3D) ->
 		label.modulate = Color(col, col.a * nn.modulate.a)
 		label.visible = nn.is_visible_in_tree()
 		_sync_name_icon(label, icon, txt)
+	var guild_up := _sync_guild_tag(e, src, label)
+	_sync_stall_sign(e, src, label, guild_up)
 	if hp_n != null and is_instance_valid(hp_n):
 		var hb: Node2D = hp_n
 		hp.visible = hb.is_visible_in_tree()
@@ -2320,6 +2322,109 @@ func _sync_name_hp_2d(e: Dictionary, src: Node2D, label: Label3D, hp: Node3D) ->
 		var bar := hb.get_node_or_null("Bar") as ProgressBar
 		if bar != null and bar.max_value > 0.0:
 			(hp.get_child(1) as Sprite3D).region_rect = Rect2(0, 0, maxf(1.0, HP_TEX_W * clampf(bar.value / bar.max_value, 0.0, 1.0)), 1)
+
+## BIỂN "Mở giao dịch" / tên quầy trên đầu người chơi: chép từ StallSign 2D (Player._stall_sign, RemotePlayer._sign) thành
+## Label3D nằm ngay trên dòng tên (cùng chữ, cùng màu như 2D: xanh ngọc = mở giao dịch, vàng = tên quầy).
+func _sync_stall_sign(e: Dictionary, src: Node2D, label: Label3D, guild_up: bool = false) -> void:
+	var sg: Variant = e.get("sign2d")
+	if sg == null or not is_instance_valid(sg):
+		sg = null
+		for k in ["_stall_sign", "_sign"]:
+			if k in src and src.get(k) is StallSign:
+				sg = src.get(k)
+				break
+		if sg == null:
+			return
+		e["sign2d"] = sg
+	var s2: StallSign = sg
+	var l3 := label.get_node_or_null("Bien") as Label3D
+	if not s2.is_visible_in_tree() or s2.title == "":
+		if l3 != null:
+			l3.visible = false
+		return
+	if l3 == null:
+		l3 = Label3D.new()
+		l3.name = "Bien"
+		l3.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		l3.no_depth_test = true
+		l3.render_priority = 10
+		l3.font_size = label.font_size
+		l3.outline_size = 8
+		l3.pixel_size = label.pixel_size
+		l3.outline_modulate = Color(0, 0, 0, 0.95)
+		l3.position.y = 0.2
+		label.add_child(l3)
+	var t := s2.title   ## bỏ emoji 🤝 / 🏷 (font 3D có thể không vẽ được)
+	if t.begins_with("🤝"):
+		t = "Mở giao dịch"
+	if l3.text != t:
+		l3.text = t
+	l3.modulate = s2._label.get_theme_color("font_color")
+	l3.position.y = 0.4 if guild_up else 0.2   ## như 2D: biển nằm trên nhãn bang, nhãn bang nằm trên tên
+	l3.visible = true
+
+## NHÃN BANG HỘI "[Tên bang]" + huy hiệu trên dòng tên (chép từ GuildTag 2D). Trả true khi đang hiện.
+func _sync_guild_tag(e: Dictionary, src: Node2D, label: Label3D) -> bool:
+	var gt: Variant = e.get("guild2d")
+	if gt == null or not is_instance_valid(gt):
+		gt = null
+		if "_guild_tag" in src and src.get("_guild_tag") is GuildTag:
+			gt = src.get("_guild_tag")
+		if gt == null:
+			return false
+		e["guild2d"] = gt
+	var g2: GuildTag = gt
+	var l3 := label.get_node_or_null("Bang") as Label3D
+	if not g2.visible or not g2.has_guild():
+		if l3 != null:
+			l3.visible = false
+		return false
+	if l3 == null:
+		l3 = Label3D.new()
+		l3.name = "Bang"
+		l3.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		l3.no_depth_test = true
+		l3.render_priority = 10
+		l3.font_size = int(label.font_size * 0.85)
+		l3.outline_size = 8
+		l3.pixel_size = label.pixel_size
+		l3.outline_modulate = Color(0, 0, 0, 0.95)
+		l3.modulate = GuildTag.GUILD_COLOR
+		l3.position.y = 0.2
+		label.add_child(l3)
+	var sig := "%s|%d" % [g2._text, g2._emblem_id]
+	if l3.get_meta("sig", "") != sig:
+		l3.set_meta("sig", sig)
+		l3.text = g2._text
+		var font: Font = l3.font if l3.font != null else ThemeDB.fallback_font
+		var tw := font.get_string_size(g2._text, HORIZONTAL_ALIGNMENT_LEFT, -1, l3.font_size).x
+		var sp := l3.get_node_or_null("Icon") as Sprite3D
+		var icon: Texture2D = g2._icon
+		if icon == null:
+			if sp != null:
+				sp.visible = false
+			l3.offset = Vector2.ZERO
+		else:
+			if sp == null:
+				sp = Sprite3D.new()
+				sp.name = "Icon"
+				sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+				sp.no_depth_test = true
+				sp.render_priority = 10
+				sp.shaded = false
+				sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+				sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				l3.add_child(sp)
+			var k := float(l3.font_size) / float(GuildTag.FONT_SIZE)
+			var iw := GuildTag.ICON_DRAW_SIZE.x * k
+			var total := iw + GuildTag.GAP * k + tw
+			sp.texture = icon
+			sp.pixel_size = l3.pixel_size * iw / maxf(1.0, float(icon.get_width()))
+			sp.offset = Vector2((-total * 0.5 + iw * 0.5) * float(icon.get_width()) / iw, font.get_ascent(l3.font_size) * 0.35 * float(icon.get_width()) / iw)
+			sp.visible = true
+			l3.offset = Vector2(-total * 0.5 + iw + GuildTag.GAP * k + tw * 0.5, 0.0)
+	l3.visible = true
+	return true
 
 ## Ảnh hệ ngũ hành trước tên quái (như NamePlate 2D). Tấm quay về camera; dời sang trái bằng offset (tính trong mặt
 ## phẳng tấm) nên xoay camera góc nào cũng nằm sát đầu tên. Cỡ theo tỉ lệ chữ 3D / chữ 2D.
