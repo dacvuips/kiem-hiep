@@ -6,6 +6,7 @@ class_name SectRegistry
 const DATA_DIR := "res://systems/sect/data/"
 const BASIC_ATTACK_PATH := "res://systems/sect/common/basic_attack.tres"
 const BASIC_ATTACK_RANGED_PATH := "res://systems/sect/common/basic_attack_ranged.tres"
+const JUMP_SKILL_PATH := "res://systems/sect/common/khinh_cong.tres"
 
 static var _cache: Array[SectDefinition] = []
 static var _loaded: bool = false
@@ -43,6 +44,25 @@ static func _add_basic_attack(sect: SectDefinition) -> void:
 ## còn lại (tay không, vũ khí cận chiến) = cận chiến (icon bàn tay).
 static func basic_attack_for(equipment: Dictionary) -> SkillDefinition:
 	return load(BASIC_ATTACK_RANGED_PATH if Equipment.get_weapon_class(equipment) >= 100 else BASIC_ATTACK_PATH)
+
+static func jump_skill() -> SkillDefinition:
+	return load(JUMP_SKILL_PATH)
+
+## Skill ai cũng có, không cần học, luôn nằm đầu bảng Kỹ năng: đánh thường hợp vũ khí + khinh công.
+static func common_skills(equipment: Dictionary) -> Array[SkillDefinition]:
+	return [basic_attack_for(equipment), jump_skill()]
+
+static func is_common(skill: SkillDefinition) -> bool:
+	return skill != null and (skill.is_basic_attack or skill.is_jump)
+
+## Tra id trong nhóm skill chung (null nếu không phải). Ô lưu id đánh thường nào cũng ra đòn hợp vũ khí đang cầm.
+static func common_skill(skill_id: String, equipment: Dictionary) -> SkillDefinition:
+	match skill_id:
+		"basic_attack", "basic_attack_ranged":
+			return basic_attack_for(equipment)
+		"khinh_cong":
+			return jump_skill()
+	return null
 
 static func get_by_id(id: String) -> SectDefinition:
 	for sect in load_all():

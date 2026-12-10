@@ -347,7 +347,10 @@ func _drop_bar(at: Vector2, data: Variant, i: int) -> void:
 ## Bấm trái ô 1..9: nếu đang gắn skill -> thi triển; nếu có vật phẩm -> sử dụng vật phẩm.
 func _on_item_up(i: int) -> void:
 	_item_down_at = -1.0
-	if _bar_skill(i) != null:
+	var skill := _bar_skill(i)
+	if skill != null and skill.is_jump:
+		_player.start_jump()   ## bấm bằng chuột: con trỏ đang ở trên thanh, bay theo hướng nhân vật
+	elif skill != null:
 		_cast_bar_skill(i)
 	elif _items != null and _items._mid(i) != "":
 		_items.use_slot(i)

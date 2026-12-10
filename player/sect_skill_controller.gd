@@ -97,9 +97,18 @@ func get_cooldown_ratio(skill_id: String) -> float:
 func get_main_skill() -> SkillDefinition:
 	if sect != null and _profile():
 		var custom := _find_skill(_profile().main_skill_id)
-		if custom and is_skill_usable(custom) and not custom.is_basic_attack:
+		if custom and is_skill_usable(custom) and not SectRegistry.is_common(custom):
 			return custom
 	return get_default_main_skill()
+
+## Skill HIỆN ở nút chính / chuột phải: như get_main_skill, thêm trường hợp gắn khinh công. get_main_skill luôn là đòn đánh
+## (Auto, đuổi đánh, tầm đánh đọc nó) nên không bao giờ trả khinh công.
+func get_right_skill() -> SkillDefinition:
+	var profile := _profile()
+	var jump := SectRegistry.jump_skill()
+	if profile != null and profile.main_skill_id == jump.id:
+		return jump
+	return get_main_skill()
 
 ## Nút chính trống: đánh thường — tay không / vũ khí cận chiến = bàn tay, phi tiêu / phi đao / tụ tiễn = phi đao.
 ## Vô Môn Phái (sect == null) cũng đánh thường được.
@@ -112,7 +121,7 @@ func is_skill_usable(skill: SkillDefinition) -> bool:
 	if GameModeManager.is_offline() and (GameManager.game_mode == GameManager.GameMode.STAGE or (GameManager.field_map != null and GameManager.field_map.get("survivor_mode", false) == true)):
 		if PlayerStats.get_skill_star(skill.id) > 0:
 			return true
-	return skill.is_main_attack or skill.is_basic_attack or DEBUG_UNLOCK_ALL_SKILLS or _profile().get_skill_level(skill.id) > 0
+	return skill.is_main_attack or SectRegistry.is_common(skill) or DEBUG_UNLOCK_ALL_SKILLS or _profile().get_skill_level(skill.id) > 0
 
 ## Luôn đủ PlayerProfile.HOTBAR_SLOT_COUNT phần tử theo đúng thứ tự ô người chơi đã gắn trong bảng
 ## Kỹ Năng Võ Công — phần tử null = ô trống (chưa gắn, hoặc skill đã gắn không còn hợp lệ). Chỉ số
@@ -123,7 +132,7 @@ func get_loop_skill(index: int) -> SkillDefinition:
 	if sect == null or profile == null or index < 0 or index >= profile.loop_skill_ids.size():
 		return null
 	var skill := _find_skill(profile.loop_skill_ids[index])
-	return skill if skill != null and is_skill_usable(skill) else null
+	return skill if skill != null and not skill.is_jump and is_skill_usable(skill) else null
 
 ## Ô liên tục đang bật (bấm vào ô để tạm dừng/tiếp tục — chỉ lưu trong phiên chơi).
 var loop_enabled: Array[bool] = [true]
@@ -143,7 +152,7 @@ func is_in_active_loop_slot(skill_id: String) -> bool:
 func get_sub_skills() -> Array[SkillDefinition]:
 	var result: Array[SkillDefinition] = []
 	result.resize(PlayerProfile.HOTBAR_SLOT_COUNT)
-	if sect == null or _profile() == null:
+	if _profile() == null:
 		return result
 	var ids := _profile().hotbar_skill_ids
 	for i in PlayerProfile.HOTBAR_SLOT_COUNT:
@@ -151,6 +160,9 @@ func get_sub_skills() -> Array[SkillDefinition]:
 	return result
 
 func _find_skill(skill_id: String) -> SkillDefinition:
+	var common := SectRegistry.common_skill(skill_id, _profile().equipment if _profile() else {})
+	if common != null:
+		return common
 	if skill_id == "" or sect == null:
 		return null
 	for skill in sect.skills:
@@ -199,7 +211,7 @@ func try_cast_loop(skill: SkillDefinition, caster: Node2D, target: Variant = nul
 ## Buff hỗ trợ (skill chủ động không nhắm địch, VD Thanh Phong phù, Skill 180...) — tâm là người thi triển, không
 ## cần mục tiêu. Kỹ năng lướt / tốc biến (vltk_missle_form == 13 hoặc cận chiến) không phải buff bản thân.
 static func is_self_buff(skill: SkillDefinition) -> bool:
-	if skill == null or skill.is_aura or skill.target_enemy:
+	if skill == null or skill.is_aura or skill.is_jump or skill.target_enemy:
 		return false
 	if skill.vltk_missle_form in [8, 11, 12, 13]:
 		return false
@@ -240,6 +252,8 @@ func get_resource_shortage(skill: SkillDefinition, caster: Node2D) -> String:
 func _try_cast(skill: SkillDefinition, caster: Node2D, target: Variant = null) -> bool:
 	if skill == null:
 		return false
+	if skill.is_jump:
+		return caster.has_method("jump_by_skill") and caster.jump_by_skill()
 	if target != null and (not is_instance_valid(target) or not (target is Node2D) or (target is Node and (target as Node).is_queued_for_deletion())):
 		target = null
 	var tgt_node: Node2D = target as Node2D

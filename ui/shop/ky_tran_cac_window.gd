@@ -817,6 +817,7 @@ func _populate_cart_items(win: SocialWindow, list_box: VBoxContainer, total_lbl:
 		row.add_child(plus)
 
 		var del_btn := SocialUi.small_button("✕")
+		del_btn.tooltip_text = "Xoá khỏi giỏ"
 		del_btn.pressed.connect(func() -> void:
 			KyTranCacShop.remove_from_cart(it_id)
 			_populate_cart_items(win, list_box, total_lbl, cur_xu)

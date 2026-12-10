@@ -1173,6 +1173,9 @@ func use_main_skill() -> void:
 		return
 	if _is_sitting:
 		_stand_up()
+	if skill_controller and skill_controller.get_right_skill().is_jump:
+		start_jump()
+		return
 
 	# Trong chế độ vượt ải / survivor: khi bấm đánh, thi triển toàn bộ các kỹ năng đã học đang sẵn sàng
 	if GameModeManager.is_offline() and (GameManager.game_mode == GameManager.GameMode.STAGE or (GameManager.field_map != null and GameManager.field_map.get("survivor_mode", false) == true)):
@@ -2162,6 +2165,14 @@ func start_jump(frames: int = JUMP_DEFAULT_FRAMES, target_pos: Vector2 = Vector2
 	avatar.play("jump", _jump_frames / VLTK_FPS)  ## co giãn động tác cho vừa đúng thời gian bay
 	_apply_name_y()
 	return true
+
+## Khinh công gắn ở ô kĩ năng. Bản web: bay về phía con trỏ; còn lại bay theo hướng đang chạy / quay mặt.
+func jump_by_skill() -> bool:
+	if _dead:
+		return false
+	if WebHudBar.enabled():
+		return start_jump(JUMP_DEFAULT_FRAMES, World3DView.mouse_world(self))
+	return start_jump()
 
 func _tick_jump(delta: float) -> void:
 	_jump_time += delta

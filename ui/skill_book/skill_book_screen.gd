@@ -74,6 +74,9 @@ var _slots: Dictionary = {}  ## skill_id -> Button ô lưới
 var _wheel_slots: Dictionary = {}  ## slot (MAIN_SLOT / 0-3) -> Control
 var _dragged_wheel_slot: int = NO_DRAG
 const NO_DRAG := -100
+var _portrait := false
+var _wheel_swap_home := Vector2.ZERO
+var _reset_button: Button
 var _toast: Label
 var _toast_tween: Tween
 
@@ -85,8 +88,9 @@ static func open(parent: Node, profile: PlayerProfile, skills: Array[SkillDefini
 	if screen._profile == null and GameManager.local_profile != null:
 		screen._profile = GameManager.local_profile
 	screen._all_skills = skills
-	## Đánh thường không hiện trong bảng: nút chính trống tự dùng đòn đánh thường hợp vũ khí (SectSkillController.get_default_main_skill).
-	screen._skills = skills.filter(func(s: SkillDefinition) -> bool: return not s.is_hidden and not s.is_basic_attack)
+	## Đánh thường (hợp vũ khí) + khinh công luôn đứng đầu bảng để kéo vào ô.
+	screen._skills = SectRegistry.common_skills(screen._profile.equipment if screen._profile else {})
+	screen._skills.append_array(skills.filter(func(s: SkillDefinition) -> bool: return not s.is_hidden and not s.is_basic_attack))
 	screen._on_closed = on_closed
 	parent.add_child(screen)
 	return screen
@@ -111,13 +115,17 @@ func _ready() -> void:
 	_bind_setting(%NoTargetCheck, "no_target")
 	_bind_setting(%FaceDirectionCheck, "face_direction")
 	_bind_setting(%TapReleaseCheck, "tap_release")
+	_portrait = GameSettings.portrait()
 	_build_grid()
 	if WebHudBar.enabled():
 		_build_web_keys_panel()
 	else:
 		_build_wheel()
+	if _portrait:
+		_apply_portrait_layout()
 	_refresh()
-	_select(_skills[0] if not _skills.is_empty() else null)
+	var sect_skills := _skills.filter(func(s: SkillDefinition) -> bool: return not SectRegistry.is_common(s))
+	_select(sect_skills[0] if not sect_skills.is_empty() else _skills[0])
 	if SaveManager != null and SaveManager.has_signal("profile_changed"):
 		SaveManager.profile_changed.connect(_on_profile_changed)
 
@@ -152,6 +160,32 @@ static func _make_check_icon(checked: bool) -> Texture2D:
 		img.fill_rect(Rect2i(5, 5, SIZE - 10, SIZE - 10), GameUi.GOLD)
 	return ImageTexture.create_from_image(img)
 
+## Màn DỌC: 3 cột xếp chồng (lưới trên, chi tiết giữa, tuỳ chỉnh + hàng ô kĩ năng dưới), cửa sổ rộng hết màn.
+func _apply_portrait_layout() -> void:
+	var view := get_viewport().get_visible_rect().size
+	($Center/Frame as Control).custom_minimum_size = Vector2(SocialWindow.PORTRAIT_W, minf(view.y - 80.0, 1300.0))
+	var row := $Center/Frame/Root/Body as Control
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 8)
+	column.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.get_parent().add_child(column)
+	for part_name in ["Left", "Detail", "Right"]:
+		var part := row.get_node(part_name) as Control
+		part.reparent(column, false)
+		part.custom_minimum_size = Vector2.ZERO
+		part.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		part.size_flags_vertical = Control.SIZE_SHRINK_END if part_name == "Right" else Control.SIZE_EXPAND_FILL
+		if part_name == "Detail":
+			part.size_flags_stretch_ratio = 1.4
+	row.visible = false
+	(%Grid as GridContainer).columns = 8
+	if not _wheel_slots.is_empty():
+		var wheel: Control = %Wheel
+		wheel.custom_minimum_size = Vector2(0, SkillBarUI.PREVIEW_HEIGHT)
+		wheel.size_flags_vertical = Control.SIZE_FILL
+		wheel.resized.connect(_apply_slot_looks)
+		_apply_slot_looks()
+
 # ---------------------------------------------------------------- lưới skill (trái)
 
 func _build_grid() -> void:
@@ -165,10 +199,10 @@ func _build_grid() -> void:
 		b.pressed.connect(_select.bind(skill))
 		b.set_drag_forwarding(_get_grid_drag_data.bind(skill, b), Callable(), Callable())
 		# Gán group hướng dẫn cho tất cả ô kỹ năng 1x của môn phái
-		if skill.req_level <= 10:
+		if skill.req_level <= 10 and not SectRegistry.is_common(skill):
 			b.add_to_group("tutorial_1x_skill_slot")
 		# Gán group tương thích cũ cho ô kỹ năng đánh đầu tiên có thể học
-		var is_attack_skill := (skill.category == SkillDefinition.SkillCategory.ACTIVE)
+		var is_attack_skill := (skill.category == SkillDefinition.SkillCategory.ACTIVE) and not SectRegistry.is_common(skill)
 		var can_learn := (_profile != null and _profile.level >= skill.req_level)
 		if not found_first_learnable and is_attack_skill and can_learn:
 			b.add_to_group("tutorial_learnable_skill_slot")
@@ -210,11 +244,12 @@ func _refresh() -> void:
 		var b: Button = _slots[skill.id]
 		var lv := _profile.get_skill_level(skill.id) if _profile != null else 0
 		var label: Label = b.get_node("LevelLabel")
-		label.text = str(lv) if lv > 0 else "Chưa"
-		label.add_theme_color_override("font_color", COLOR_STAT if lv > 0 else COLOR_NOT_LEARNED)
+		var common := SectRegistry.is_common(skill)
+		label.text = "Sẵn" if common else (str(lv) if lv > 0 else "Chưa")
+		label.add_theme_color_override("font_color", COLOR_STAT if lv > 0 or common else COLOR_NOT_LEARNED)
 		## Khung ảnh ô skill: đang chọn = viền vàng GameUi, đã học = viền xanh lục, chưa học = viền xám.
 		var selected := _selected != null and _selected.id == skill.id
-		var border: Color = GameUi.BORDER_ACTIVE if selected else (GameUi.SECTION_ACCENT if lv > 0 else GameUi.BORDER)
+		var border: Color = GameUi.BORDER_ACTIVE if selected else (GameUi.SECTION_ACCENT if lv > 0 or common else GameUi.BORDER)
 		(b.get_node("Frame") as Panel).add_theme_stylebox_override("panel",
 				GameUi.box(GameUi.BG_INNER, border, 4, 3 if selected else 2, 0))
 	if WebHudBar.enabled():
@@ -242,7 +277,7 @@ func _select(skill: SkillDefinition) -> void:
 	# Tiêu đề kèm hệ ngũ hành chuẩn VNG (VD: Huy Sư Diệt Lỗ (hệ Hỏa))
 	var elem_name: String = ElementTypes.ELEMENT_NAME.get(skill.element, "") if skill.element in ElementTypes.ELEMENT_NAME else ""
 	var full_name := skill.skill_name
-	if elem_name != "" and not ("(" in full_name):
+	if elem_name != "" and not ("(" in full_name) and not SectRegistry.is_common(skill):
 		full_name += " (hệ %s)" % elem_name
 	(%SkillName as Label).text = full_name
 	(%SkillIcon as TextureRect).texture = skill.icon
@@ -259,6 +294,13 @@ func _select(skill: SkillDefinition) -> void:
 		school = "Võ công lưu phái: %s" % school
 	(%SkillSchool as Label).text = school
 	%StatScroll.scroll_vertical = 0
+
+	if SectRegistry.is_common(skill):
+		_add_line(stat_box, "Luôn có sẵn, không cần học. Kéo vào ô để dùng.", COLOR_CURRENT_LEVEL, 15)
+		%LearnButton.visible = false
+		if has_node("%TestButton"):
+			%TestButton.visible = false
+		return
 
 	_add_line(stat_box, "Đẳng cấp hiện thời: %d" % learned, COLOR_CURRENT_LEVEL, 16)
 	if skill.req_level > 1:
@@ -521,14 +563,12 @@ func _can_drop_web(_pos: Vector2, data: Variant, slot: int) -> bool:
 		return false
 	var skill := _find_skill(str(data.get("skill_id", "")))
 	if skill == null:
-		skill = SectRegistry.basic_attack_for(_profile.equipment)
-		if skill == null or skill.id != str(data.get("skill_id", "")):
-			return false
+		return false
 	if slot == WEB_T:
-		return skill.is_basic_attack or WebMouseSkills.is_eligible(skill, true)
+		return skill.is_basic_attack or WebMouseSkills.is_eligible(skill, true)  ## T không nhận khinh công
 	if slot == WEB_P:
 		return skill.is_basic_attack or WebMouseSkills.is_eligible(skill, false)
-	return not skill.is_basic_attack and skill.can_assign_to_hotbar()
+	return skill.can_assign_to_hotbar()
 
 func _drop_web(_pos: Vector2, data: Variant, slot: int) -> void:
 	var skill_id := str(data.get("skill_id", ""))
@@ -604,6 +644,7 @@ func _build_wheel() -> void:
 	_wheel_swap.add_theme_font_size_override("font_size", 16)
 	_wheel_swap.size = Vector2(48, 36)
 	_wheel_swap.position = origin - _wheel_swap.size
+	_wheel_swap_home = _wheel_swap.position
 	_wheel_swap.pressed.connect(func() -> void:
 		_profile.hotbar_page = 1 - _profile.hotbar_page
 		_save_hotbar())
@@ -621,6 +662,7 @@ func _build_wheel() -> void:
 	reset.custom_minimum_size = Vector2(92, 26)
 	reset.pressed.connect(_reset_layout)
 	wheel.add_child(reset)
+	_reset_button = reset
 	## Ô đang chọn (bật "Sắp xếp" rồi bấm 1 ô): thêm / ẩn ô, chỉnh cỡ ô — hàng nút thay chỗ dòng hướng dẫn phía trên khung.
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
@@ -657,6 +699,9 @@ func _set_arranging(on: bool) -> void:
 	_apply_slot_looks()
 	for slot in _wheel_slots:
 		(_wheel_slots[slot] as Control).mouse_default_cursor_shape = Control.CURSOR_MOVE if on else Control.CURSOR_ARROW
+	if _portrait and on:
+		_show_toast("Bấm 1 nút để thêm / ẩn ô")
+		return
 	_show_toast("Kéo để dời nút · bấm 1 nút để thêm / ẩn / đổi cỡ — tắt \"Sắp xếp\" để gắn kỹ năng" if on else "Đã lưu vị trí các nút")
 
 func _reset_layout() -> void:
@@ -681,7 +726,7 @@ func _on_wheel_slot_input(event: InputEvent, slot: int) -> void:
 			holder.move_to_front()
 		elif _arrange_drag_slot == slot:
 			_arrange_drag_slot = NO_DRAG
-			if holder.position.distance_to(_press_pos) < 4.0:   ## bấm không kéo = chọn ô
+			if _portrait or holder.position.distance_to(_press_pos) < 4.0:   ## bấm không kéo = chọn ô
 				_selected_slot = slot
 				_refresh_slot_controls()
 			else:
@@ -690,7 +735,7 @@ func _on_wheel_slot_input(event: InputEvent, slot: int) -> void:
 				SaveManager.save_profile(_profile)
 				_update_hud_layout()
 		holder.accept_event()
-	elif event is InputEventMouseMotion and _arrange_drag_slot == slot:
+	elif event is InputEventMouseMotion and _arrange_drag_slot == slot and not _portrait:
 		var wheel: Control = %Wheel
 		var limit := wheel.size if wheel.size.x > 1.0 else wheel.custom_minimum_size
 		holder.position = (holder.position + event.relative).clamp(Vector2.ZERO, (limit - holder.size).max(Vector2.ZERO))
@@ -800,12 +845,44 @@ func _refresh_wheel() -> void:
 				else "Ô trống — kéo kỹ năng vào đây")
 
 ## Ô tắt hiện mờ, cỡ ô theo SkillSlotPrefs (scale quanh tâm).
+## Màn dọc: ô xếp 1 hàng ngang y như ngoài trận; màn ngang: cụm tròn mobile (kèm độ dời người chơi tự sắp).
+func _place_wheel_slots() -> void:
+	if _wheel_slots.is_empty():
+		return
+	var wheel: Control = %Wheel
+	var portrait: bool = _portrait
+	var width := maxf(wheel.size.x, wheel.custom_minimum_size.x)
+	var centers := {}
+	if portrait:
+		var on: Array[String] = []
+		for i in 8:
+			if _arranging or _profile.is_skill_slot_on("s%d" % i):
+				on.append("s%d" % i)
+		centers = SkillBarUI.portrait_centers(on)
+	for slot in _wheel_slots:
+		var holder: Control = _wheel_slots[slot]
+		var key := _layout_key(slot)
+		var center: Vector2 = _wheel_default_center[slot] + _profile.get_layout_offset(key) * WHEEL_SCALE
+		if portrait:
+			center = SkillBarUI.preview_pos(centers.get(key, Vector2(0, SkillBarUI.PORTRAIT_ROW_Y)), width)
+		holder.position = center - holder.size * 0.5
+	if _wheel_swap != null:
+		_wheel_swap.position = (SkillBarUI.preview_pos(SkillBarUI.PORTRAIT_SWAP_CENTER, width) - _wheel_swap.size * 0.5) \
+				if portrait else _wheel_swap_home
+	if _reset_button != null:   ## màn dọc: 2 nút này ra giữa mép trên, chừa góc trái cho nút Ngồi
+		_arrange_button.position = Vector2(width * 0.5 - _arrange_button.size.x - 4.0, 2) if portrait else Vector2(2, 2)
+		_reset_button.position = Vector2(width * 0.5 + 4.0, 2) if portrait else Vector2(2, 32)
+
 func _apply_slot_looks() -> void:
+	_place_wheel_slots()
 	for slot in _wheel_slots:
 		var holder: Control = _wheel_slots[slot]
 		var key := _layout_key(slot)
 		var k := _profile.get_skill_slot_size(key)
 		holder.pivot_offset = holder.size * 0.5
+		if _portrait:   ## cỡ như HUD dọc; cỡ riêng chỉ còn tác dụng thu nhỏ nút chính / ô liên tục
+			var own := minf(k, 1.0) if key == "main" or key == "loop0" else 1.0
+			k = SkillBarUI.preview_diameter(key) / holder.size.x * own
 		holder.scale = Vector2(k, k)
 		var is_on: bool = (slot == MAIN_SLOT or _profile.is_skill_slot_on(key))
 		holder.visible = is_on or _arranging
@@ -865,6 +942,9 @@ func _update_hud_layout() -> void:
 func _find_skill(skill_id: String) -> SkillDefinition:
 	if skill_id == "":
 		return null
+	var common := SectRegistry.common_skill(skill_id, _profile.equipment)
+	if common != null:
+		return common
 	for s in _all_skills:
 		if s.id == skill_id:
 			return s
@@ -875,7 +955,7 @@ func _get_grid_drag_data(_pos: Vector2, skill: SkillDefinition, source: Control)
 		_show_toast("Kỹ năng nội tại không thi triển được — không gắn vào thanh kỹ năng")
 		return null
 	var learned_lv: int = _profile.get_skill_level(skill.id) if _profile != null else 0
-	if not SectSkillController.DEBUG_UNLOCK_ALL_SKILLS and learned_lv <= 0:
+	if not SectSkillController.DEBUG_UNLOCK_ALL_SKILLS and learned_lv <= 0 and not SectRegistry.is_common(skill):
 		_show_toast("Chưa học kỹ năng này — học ít nhất 1 cấp để gắn")
 		return null
 	source.set_drag_preview(SkillBarUI.make_drag_preview(skill))
@@ -895,6 +975,8 @@ func _can_drop_wheel(_pos: Vector2, data: Variant, slot: int) -> bool:
 	if _arranging or _is_tool(slot):
 		return false
 	if slot != MAIN_SLOT and not _profile.is_skill_slot_on(_layout_key(slot)):
+		return false
+	if slot >= LOOP_BASE and data is Dictionary and data.get("skill_id") == SectRegistry.jump_skill().id:
 		return false
 	return data is Dictionary and data.get("type") == SkillBarUI.DRAG_TYPE
 

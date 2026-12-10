@@ -518,7 +518,6 @@ const PORTRAIT_FIXED := {
 
 ## Tâm từng ô ở màn dọc: ô phụ đang bật xếp từ giữa ra 2 bên theo thứ tự s0..s7.
 func _portrait_centers(nodes: Dictionary) -> Dictionary:
-	var out := PORTRAIT_FIXED.duplicate()
 	var on: Array[String] = []
 	for i in 8:
 		var key := "s%d" % i
@@ -526,6 +525,10 @@ func _portrait_centers(nodes: Dictionary) -> Dictionary:
 			continue
 		if _slot_on(key):   ## ô đã tắt trong bảng Kỹ năng không chiếm chỗ trên hàng
 			on.append(key)
+	return portrait_centers(on)
+
+static func portrait_centers(on: Array[String]) -> Dictionary:
+	var out := PORTRAIT_FIXED.duplicate()
 	var n_left := int(ceil(on.size() / 2.0))
 	var first := PORTRAIT_MAIN_SIZE * 0.5 + PORTRAIT_GAP + PORTRAIT_CELL * 0.5
 	for j in on.size():
@@ -535,6 +538,21 @@ func _portrait_centers(nodes: Dictionary) -> Dictionary:
 		else:
 			out[on[j]] = Vector2(first + PORTRAIT_CELL * (j - n_left), PORTRAIT_ROW_Y)
 	return out
+
+## ---- Bảng Kỹ năng ở màn dọc vẽ lại đúng hàng skill ngoài trận, thu nhỏ cho vừa khung bảng ----
+const PREVIEW_SCALE := 0.86
+const PREVIEW_ROW_Y := 120.0        ## tâm hàng tính từ mép trên khung xem trước (chừa chỗ Nhảy / Ngựa phía trên)
+const PREVIEW_HEIGHT := 176.0
+
+## Vị trí trong khung xem trước rộng `width` của 1 tâm theo toạ độ HUD dọc.
+static func preview_pos(hud_center: Vector2, width: float) -> Vector2:
+	return Vector2(width * 0.5, PREVIEW_ROW_Y) + (hud_center - Vector2(0, PORTRAIT_ROW_Y)) * PREVIEW_SCALE
+
+## Đường kính ô `key` trong khung xem trước (cỡ như HUD dọc).
+static func preview_diameter(key: String) -> float:
+	var d: float = {"main": PORTRAIT_MAIN_SIZE, "loop0": PORTRAIT_SIDE_BTN, "jump": 72.8, "horse": 83.2, "sit": 52.0}.get(
+			key, PORTRAIT_CELL - PORTRAIT_GAP)
+	return d * PREVIEW_SCALE
 
 var _p_centers: Dictionary = {}
 
@@ -822,7 +840,7 @@ func refresh_sub_skills() -> void:
 
 	apply_layout()
 
-	var main_skill: SkillDefinition = _player.skill_controller.get_main_skill()
+	var main_skill: SkillDefinition = _player.skill_controller.get_right_skill()
 
 	var in_survivor := is_survivor_mode()
 	_main_button.visible = (main_skill != null and not in_survivor)
@@ -908,6 +926,9 @@ func _get_slot_drag_data(_at_position: Vector2, slot: int) -> Variant:
 	return make_drag_data(button.skill.id, slot)
 
 func _can_drop_on_slot(_at_position: Vector2, data: Variant, _slot: int) -> bool:
+
+	if _slot >= LOOP_SLOT_BASE and data is Dictionary and data.get("skill_id") == SectRegistry.jump_skill().id:
+		return false   ## khinh công không tự lặp được
 
 	return editing_hotbar and data is Dictionary and data.get("type") == DRAG_TYPE
 
@@ -1078,7 +1099,9 @@ func _process(delta: float) -> void:
 
 	## Đang ngắm: mũi tên chỉ hướng + đánh liên tục theo hướng đó (hồi chiêu của skill vẫn áp dụng).
 
-	if _aiming and _aim_dir != Vector2.ZERO and not editing_hotbar:
+	var main_jump := _main_button.skill != null and _main_button.skill.is_jump
+
+	if _aiming and _aim_dir != Vector2.ZERO and not editing_hotbar and not main_jump:
 
 		_player.set_aim(_aim_dir, _aim_fraction)
 
@@ -1087,7 +1110,7 @@ func _process(delta: float) -> void:
 			_player.play_cast()
 
 	## Giữ đè nút chính (không kéo ngắm): đánh liên tục theo hồi chiêu của skill.
-	elif _main_held and not editing_hotbar and _main_button.visible:
+	elif _main_held and not editing_hotbar and _main_button.visible and not main_jump:
 
 		_main_hold_time += delta
 
@@ -1106,6 +1129,10 @@ func _process(delta: float) -> void:
 		var right_sk: SkillDefinition = WebMouseSkills.right_skill(_player.skill_controller) if web_mode else _main_button.skill
 		if web_mode and right_sk != null and right_sk.is_aura:
 			_player.right_cast_held = false
+		elif not editing_hotbar and right_sk != null and right_sk.is_jump:
+			_player.right_cast_held = false   ## mỗi lần bấm phải bay 1 lần về phía con trỏ
+			if not _player.is_dead():
+				_player.start_jump(_player.JUMP_DEFAULT_FRAMES, World3DView.mouse_world(_player))
 		elif not editing_hotbar and right_sk != null:
 			## Ngắm + đánh ÍT NHẤT 1 lần kể cả khi nhấp nhanh (nhấn và nhả trong cùng khung hình) — cờ chỉ tắt ở đây, Player không tự tắt.
 			if not _player.is_dead():
@@ -1174,7 +1201,7 @@ func _process(delta: float) -> void:
 
 			profile = _player.get("profile") as PlayerProfile
 
-		var learned := SectSkillController.DEBUG_UNLOCK_ALL_SKILLS or (profile != null and profile.get_skill_level(button.skill.id) > 0)
+		var learned := SectSkillController.DEBUG_UNLOCK_ALL_SKILLS or SectRegistry.is_common(button.skill) or (profile != null and profile.get_skill_level(button.skill.id) > 0)
 
 		button.refresh(controller.get_cooldown_ratio(button.skill.id), learned)
 

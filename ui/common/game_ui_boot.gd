@@ -14,6 +14,7 @@ func _enter_tree() -> void:
 	_init_keyboard_bar.call_deferred()
 	add_child(preload("res://ui/common/portrait_popup_fit.gd").new())   ## màn dọc: popup rộng hơn màn tự thu nhỏ vừa khung
 	add_child(preload("res://ui/common/portrait_font_bump.gd").new())   ## chữ to thêm 2 px (ngang + dọc, trừ màn trước game)
+	add_child(preload("res://ui/common/phone_close_button_bump.gd").new())   ## điện thoại: nút ✕ to gấp đôi
 
 func _init_keyboard_bar() -> void:
 	if _keyboard_bar == null:

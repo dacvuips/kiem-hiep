@@ -56,6 +56,8 @@ static func _save() -> void:
 static func is_eligible(skill: SkillDefinition, left: bool) -> bool:
 	if skill == null or skill.is_hidden:
 		return false
+	if skill.is_jump:
+		return not left
 	var row: Variant = _lr_table().get(str(skill.vltk_skill_id))
 	if not (row is Array) or (row as Array).size() < 3:
 		return skill.can_assign_to_hotbar() and not (left and skill.is_aura)
@@ -76,6 +78,8 @@ static func eligible_skills(controller: SectSkillController, left: bool) -> Arra
 	var basic := controller.get_default_main_skill()
 	if basic != null:
 		out.append(basic)
+	if not left:
+		out.append(SectRegistry.jump_skill())
 	var p := GameManager.local_profile
 	if controller.sect == null or p == null:
 		return out
@@ -93,12 +97,15 @@ static func eligible_skills(controller: SectSkillController, left: bool) -> Arra
 static func _find(controller: SectSkillController, skill_id: String) -> SkillDefinition:
 	if controller == null or skill_id == "":
 		return null
+	var profile := GameManager.local_profile
+	var common := SectRegistry.common_skill(skill_id, profile.equipment if profile else {})
+	if common != null:
+		return common
 	if controller.sect != null:
 		for s in controller.sect.skills:
 			if s != null and s.id == skill_id:
 				return s
-	var basic := controller.get_default_main_skill()
-	return basic if basic != null and basic.id == skill_id else null
+	return null
 
 ## Skill chuột trái hiện tại (mặc định / skill không còn dùng được = đòn vũ khí đang cầm — KPlayer::UpdateWeaponSkill).
 static func left_skill(controller: SectSkillController) -> SkillDefinition:
@@ -112,7 +119,7 @@ static func left_skill_id() -> String:
 	return str(_config().get_value(_section(), "left", ""))
 
 static func right_skill(controller: SectSkillController) -> SkillDefinition:
-	return controller.get_main_skill() if controller else null
+	return controller.get_right_skill() if controller else null
 
 static func set_left(skill: SkillDefinition) -> void:
 	_config().set_value(_section(), "left", skill.id if skill != null else "")

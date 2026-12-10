@@ -39,6 +39,8 @@ enum SkillCategory { ACTIVE, PASSIVE }
 ## true = skill ĐÁNH THƯỜNG chung (VLTK gốc SkillId 1 "Công kích vật lý"): phái nào cũng có, cấp 1, dùng ngay không cần học.
 ## SectRegistry gắn skill này vào đầu danh sách của MỌI phái (systems/sect/common/basic_attack.tres).
 @export var is_basic_attack: bool = false
+## Khinh công (systems/sect/common/khinh_cong.tres): kéo vào ô kĩ năng để bay, không phải đòn đánh.
+@export var is_jump: bool = false
 ## KHÔNG CÒN DÙNG — hotbar giờ do người chơi tự gắn (PlayerProfile.hotbar_skill_ids). Giữ field để
 ## các file .tres cũ vẫn load được.
 @export var is_hotbar: bool = false
