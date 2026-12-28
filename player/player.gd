@@ -1681,6 +1681,10 @@ func _tick_loop_skills(delta: float) -> void:
 		elif not skill.is_aura and not SectSkillController.is_self_buff(skill):
 			if is_attacking or is_casting:
 				continue
+			## Luyện / Tinh anh offline: ô liên tục cũng chỉ ra chiêu đánh nằm trong danh sách của màn (ưu tiên đánh xa).
+			if GameModeManager.is_offline() and GameManager.field_map.get("survivor_mode", false) \
+					and not PlayerStats.survivor_pool.is_empty() and not skill.id in PlayerStats.survivor_pool:
+				continue
 			var target: Node2D = get_nearest_enemy(get_skill_radius(skill))
 			if target != null and skill_controller.try_cast_loop(skill, self, target):
 				play_cast()
@@ -2356,9 +2360,23 @@ func _ensure_notice_box() -> VBoxContainer:
 	_notice_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_notice_box.offset_left = -360.0
 	_notice_box.offset_right = 360.0
-	_notice_box.offset_bottom = -165.0
 	_notice_layer.add_child(_notice_box)
+	_place_notice_box()
 	return _notice_box
+
+## Ngang: giữa phía dưới. DỌC: ngay trên hàng ô thuốc, không che nhân vật.
+func _place_notice_box() -> void:
+	var half := 360.0
+	var bottom := -165.0
+	if GameSettings.portrait():
+		half = 340.0
+		var bar := get_tree().get_first_node_in_group(QuickItemBar.GROUP) as Control
+		if bar != null and bar.is_visible_in_tree():
+			bottom = bar.get_global_rect().position.y - get_viewport().get_visible_rect().size.y - 6.0
+	_notice_box.offset_left = -half
+	_notice_box.offset_right = half
+	_notice_box.offset_top = bottom   ## cao 0 rồi nở LÊN theo số dòng
+	_notice_box.offset_bottom = bottom
 
 func _notice(text: String) -> String:
 	var now := Time.get_ticks_msec()
@@ -2367,6 +2385,7 @@ func _notice(text: String) -> String:
 	_last_notice_text = text
 	_last_notice_ms = now
 	var box := _ensure_notice_box()
+	_place_notice_box()   ## đổi ngang <-> dọc, khung chat cao thêm thì ô thuốc dời theo
 	while box.get_child_count() >= NOTICE_MAX_ITEMS:
 		var oldest := box.get_child(0)
 		box.remove_child(oldest)

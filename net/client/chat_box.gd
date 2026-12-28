@@ -556,6 +556,13 @@ func _update_exp(delta: float) -> void:
 	## web + mobile: giữa màn hình theo chiều ngang; web ngay trên thanh công cụ dưới, mobile ngay trên khung chat
 	var vp := get_viewport_rect().size
 	anchor_x = vp.x * 0.5
+	## Màn dọc: bên phải hàng ô thuốc, ngang tầm ô — không đè ô, không lên tới nhân vật.
+	if GameSettings.portrait() and not WebHudBar.enabled():
+		var bar := get_tree().get_first_node_in_group(QuickItemBar.GROUP) as Control
+		if bar != null and bar.is_visible_in_tree():
+			var br := bar.get_global_rect()
+			anchor_x = (br.end.x + vp.x) * 0.5
+			base_y = br.end.y
 	if WebHudBar.enabled():
 		base_y = vp.y - WebHudBar.total_height() - EXP_GAP
 	for i in range(_exp_rows.size() - 1, -1, -1):
@@ -823,7 +830,7 @@ func _handle_slash_command(cmd: String) -> bool:
 
 	if keyword == "/knb":
 
-		if not GmManager.is_gm() and not OS.is_debug_build():
+		if not GmManager.is_gm():
 
 			push_system("[color=#ff4444][Hệ thống][/color] Lệnh này chỉ dành cho GM (Quản trị viên).")
 
@@ -857,7 +864,7 @@ func _handle_slash_command(cmd: String) -> bool:
 
 	if keyword == "/xu":
 
-		if not GmManager.is_gm() and not OS.is_debug_build():
+		if not GmManager.is_gm():
 
 			push_system("[color=#ff4444][Hệ thống][/color] Lệnh này chỉ dành cho GM (Quản trị viên).")
 
@@ -891,7 +898,7 @@ func _handle_slash_command(cmd: String) -> bool:
 
 	if keyword in ["/ttl", "/tienthaolo"]:
 
-		if not GmManager.is_gm() and not OS.is_debug_build():
+		if not GmManager.is_gm():
 
 			push_system("[color=#ff4444][Hệ thống][/color] Lệnh này chỉ dành cho GM (Quản trị viên).")
 
@@ -937,7 +944,7 @@ func _handle_slash_command(cmd: String) -> bool:
 
 	if keyword in ["/lead", "/lanhdao"]:
 
-		if not GmManager.is_gm() and not OS.is_debug_build():
+		if not GmManager.is_gm():
 
 			push_system("[color=#ff4444][Hệ thống][/color] Lệnh này chỉ dành cho GM (Quản trị viên).")
 
@@ -973,7 +980,7 @@ func _handle_slash_command(cmd: String) -> bool:
 
 	if keyword in ["/leadexp", "/lanhdaoexp"]:
 
-		if not GmManager.is_gm() and not OS.is_debug_build():
+		if not GmManager.is_gm():
 
 			push_system("[color=#ff4444][Hệ thống][/color] Lệnh này chỉ dành cho GM (Quản trị viên).")
 
@@ -996,7 +1003,7 @@ func _handle_slash_command(cmd: String) -> bool:
 		return true
 
 	if keyword == "/camp" or keyword == "/gmcamp":
-		if not GmManager.is_gm() and not OS.is_debug_build():
+		if not GmManager.is_gm():
 			push_system("[color=#ff4444][Hệ thống][/color] Lệnh này chỉ dành cho GM (Quản trị viên).")
 			return true
 		if parts.size() < 2 or not parts[1].is_valid_int():

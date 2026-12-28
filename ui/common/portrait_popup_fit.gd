@@ -44,8 +44,8 @@ func _refit_all() -> void:
 			fit_layer(layer as CanvasLayer)
 
 static func fit_layer(layer: CanvasLayer) -> void:
-	if layer == null or not layer.visible:
-		return
+	if layer == null or not layer.visible or layer.name.begins_with("PlayerNoticeLayer"):
+		return   ## thông báo nổi tự đặt chỗ (Player._place_notice_box), không phải popup để kéo ra giữa màn
 	var vp := layer.get_viewport().get_visible_rect().size
 	var on := GameSettings.portrait()
 	for c in layer.get_children():
