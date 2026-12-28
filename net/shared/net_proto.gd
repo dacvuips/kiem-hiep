@@ -85,7 +85,7 @@ const C_DA_TAU := 30      ## str json {op, ...} — Dã Tẩu (claim_option / cl
 ## Máy người chơi gom mọi đòn trong ~0.1 giây thành 1 gói (skill đánh nhiều nhịp như Tạo Hóa Thái Thanh trúng cả bầy quái
 ## ra hàng chục đòn/giây — gửi từng gói C_DAMAGE thì vượt giới hạn gói/giây của server, bị bỏ đòn hoặc bị đá).
 const C_DAMAGE_BATCH := 37
-const DAMAGE_POISON := 2          ## bit1: nhịp rút độc — chồng độc không trần (StatusEffectController.merge_poison) nên server không chặn max_hit
+const DAMAGE_POISON := 2          ## bit1: nhịp rút độc — chồng lớp lớn hơn 1 đòn thường nên server cho trần x DamageBudget.POISON_HIT_MULT
 const DAMAGE_HITS_SHIFT := 2
 const DAMAGE_MAX_HITS := 63
 const C_SONGJIN := 43    ## str json {op: "exp" {points (0 = tất cả)} | "buy" {mid, n} | "gold" {i} | "sword" | "claim"} — Quân Nhu Quan đổi điểm Tống Kim (SongjinExchange) -> S_NOTICE + S_PROFILE

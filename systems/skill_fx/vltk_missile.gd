@@ -66,6 +66,7 @@ var _phases: Array = []
 var _variant_b := false       ## đang dùng bộ ảnh/âm B (MultiShow)
 var _effects: Array = []       ## [{end: nhịp kết thúc (theo _cur_life), target}] — SpecialMovieIsAllEnd / 1 hiệu ứng/mục tiêu
 var _acc := 0.0
+var _drawn := false            ## đã vẽ lần đầu sau khi sinh (vẽ ngay, không chờ nhịp đầu)
 var _anim: Dictionary = {}
 var _ground_fx := false         ## ảnh bay là hình vẽ trên mặt đất (ground_anims.json)
 
@@ -81,6 +82,45 @@ var survivor_bounce_left: int = 0
 var _hit_nodes: Array[Node] = []
 
 @onready var _sprite: Sprite2D = $Sprite
+
+## CHƠI OFFLINE, chiêu của người chơi: sát thương chờ hình hiện ra (quái yếu chết ngay đòn đầu, trông như chết trước khi ra chiêu).
+##   - Đạn vô hình: lùi cả viên tới khi chiêu hình đã hiện (VltkSkillCaster.wait_for_visual).
+##   - Đạn đứng yên nổ tại chỗ: hình ra như cũ, đòn ĐẦU lùi HIT_AFTER_SHOWN nhịp; các đòn sau giữ đúng lịch cũ -> đủ số đòn.
+const HIT_AFTER_SHOWN := 3      ## nhịp game (1/18 giây) ~ 0,17 giây
+var _hit_from := 0              ## _cur_life từ mức này mới được trúng đòn
+
+var _owed_blast := false        ## vụ nổ lúc bắt đầu (auto_explode) đang bị lùi, chưa tính
+
+## Trả vụ nổ mở đầu còn nợ (tới nhịp _hit_from, hoặc đạn chạm đất / hết đời sớm hơn) — trước mọi va chạm khác, như thứ tự gốc.
+func _pay_blast() -> void:
+	if _owed_blast:
+		_owed_blast = false
+		_process_collision_at(logic, maxi(int(data.get("dmg_range", 0)), int(data.get("collide_range", 0))))
+
+static func has_image(m_data: Dictionary) -> bool:
+	var a: Array = m_data.get("anims", [])
+	return a.size() > Phase.FLY and a[Phase.FLY] is Dictionary and not (a[Phase.FLY] as Dictionary).is_empty()
+
+func _delay_hit(parent: VltkMissile) -> void:
+	_hit_from = _start_life
+	_owed_blast = false
+	if parent != null or ctx.stats == null or ctx.launcher == null or int(data.get("dmg_range", 0)) <= 0 \
+			or int(skill.get("stop_when_move", 0)) or not GameModeManager.is_offline() or not ctx.launcher.is_in_group("player"):
+		return
+	if not has_image(data):
+		var wait := VltkSkillCaster.wait_for_visual(skill)
+		_start_life += wait
+		_life += wait
+		_hit_from = _start_life
+	elif _move_kind == MoveKind.STAND:
+		var hold := mini(HIT_AFTER_SHOWN, _life - _start_life - 1)
+		var interval := int(data.get("dmg_interval", 0))
+		if interval > 0:
+			hold = mini(hold, interval - 1)
+		elif int(data.get("col_vanish", 0)) == 0:
+			hold = 0   ## trúng mỗi nhịp: lùi là mất đòn
+		_hit_from = _start_life + maxi(0, hold)
+		_owed_blast = _hit_from > _start_life and int(data.get("auto_explode", 0)) != 0
 
 ## Sinh 1 viên đạn của skill `skill_lv` tại `logic_pos` (KSkill::Cast* + CreateMissle). null nếu skill không có đạn.
 static func create(cast_ctx: VltkCastContext, skill_lv: Dictionary, logic_pos: Vector2, missile_dir: int,
@@ -118,6 +158,7 @@ func _setup(cast_ctx: VltkCastContext, skill_lv: Dictionary, m_data: Dictionary,
 	_last_col = null
 	_effects.clear()
 	_acc = 0.0
+	_drawn = false
 	_cur_life = 0
 	_start_life = start_life
 	_hit_nodes.clear()
@@ -142,6 +183,7 @@ func _setup(cast_ctx: VltkCastContext, skill_lv: Dictionary, m_data: Dictionary,
 	elif ctx != null and ctx.launcher != null and ctx.launcher.is_in_group("player"):
 		range_mult = PlayerStats.range_multiplier
 	_life = int((int(data.get("life", 0)) + start_life) * range_mult)
+	_delay_hit(parent)
 	_launcher_src = ctx.launcher_logic() if ctx.is_valid() else logic
 	## MultiShow: cùng 1 đạn có 2 bộ ảnh, chọn ngẫu nhiên (KMissle::operator=).
 	_phases = data.get("anims", [])
@@ -186,11 +228,14 @@ func _phase(phase: int) -> Variant:
 
 func _physics_process(delta: float) -> void:
 	_acc += delta
+	if _acc < VltkMath.TICK and _drawn:
+		return   ## vị trí / frame chỉ đổi theo nhịp game (18 lần / giây) -> giữa 2 nhịp không có gì để vẽ lại
 	while _acc >= VltkMath.TICK:
 		_acc -= VltkMath.TICK
 		if not _activate():
 			ObjectPool.release(self)
 			return
+	_drawn = true
 	_update_visual()
 
 ## KMissle::Activate — false = đạn đã xong (trả về pool).
@@ -202,6 +247,8 @@ func _activate() -> bool:
 	if follow_target != null and (not (is_instance_valid(follow_target) and follow_target.is_inside_tree()) or (follow_target != ctx.launcher and PlayerStealth.is_hidden(follow_target))):
 		follow_target = null
 	if _cur_life >= _life and status != Phase.VANISH and status != Phase.COLLISION:
+		_hit_from = 0
+		_pay_blast()
 		if int(data.get("auto_explode", 0)):
 			_process_collision_at(logic, int(data.get("dmg_range", 0)))
 			if int(skill.get("collide_event", 0)):
@@ -221,6 +268,8 @@ func _activate() -> bool:
 			_do_vanish()
 			return false
 	if status == Phase.FLY:
+		if _cur_life == _hit_from:
+			_pay_blast()
 		_on_fly()
 		var fly_time := int(skill.get("fly_time", 0))
 		if int(skill.get("fly_event", 0)) and fly_time > 0 and (_cur_life - _start_life) % fly_time == 0:
@@ -344,6 +393,8 @@ func _on_fly() -> void:
 				off = Vector2(x_factor * _speed, y_factor * _speed)
 	logic += off / 1024.0
 	if _check_collision() == -1:
+		_hit_from = 0   ## chạm đất: nổ luôn
+		_pay_blast()
 		## Đạn parabol (lựu đạn) rơi chạm đất thì nổ ngay điểm rơi — z giảm nhanh nên hay lọt qua khung z ≤ 20 mà chưa kịp trúng.
 		if int(data.get("auto_explode", 0)) or _move_kind == MoveKind.PARABOLA:
 			_process_collision_at(logic, int(data.get("dmg_range", 0)))
@@ -385,7 +436,7 @@ func _check_collision() -> int:
 		return 0  # Đang trong giai đoạn tỏa tròn quanh Player, chưa va chạm
 	if _z <= MIN_COLLISION_Z:
 		return -1
-	if _z > MAX_COLLISION_Z:
+	if _z > MAX_COLLISION_Z or _cur_life < _hit_from:
 		return 0
 	var collide_range := int(data.get("collide_range", 0))
 	var dmg_range := int(data.get("dmg_range", 0))
@@ -403,11 +454,11 @@ func _check_collision() -> int:
 			_do_collision()
 		return 1
 	var cell := VltkMath.cell_of(logic)
-	for t in ctx.targets():
-		if not _is_target(t):
-			continue
+	for t in ctx.targets_near(logic, collide_range):
 		var c := VltkMath.cell_of(VltkMath.logic_of(t)) - cell
-		if absi(c.x) <= collide_range and absi(c.y) <= collide_range:
+		if absi(c.x) <= collide_range and absi(c.y) <= collide_range:   ## so ô (rẻ) trước, xét địch / ta sau
+			if not _is_target(t):
+				continue
 			var hit_count := 0
 			if dmg_range <= collide_range or int(data.get("is_range_dmg", 0)) == 0:
 				hit_count = _process_collision_at(VltkMath.logic_of(t), dmg_range)
@@ -425,11 +476,9 @@ func _check_collision() -> int:
 func _nearest_collision() -> Node2D:
 	var best: Node2D = null
 	var best_d := INF
-	for t in ctx.targets():
-		if not _is_target(t):
-			continue
+	for t in ctx.targets_near(logic, 1):
 		var d := VltkMath.logic_of(t) - logic
-		if absf(d.x) <= VltkMath.CELL and absf(d.y) <= VltkMath.CELL and d.length_squared() < best_d:
+		if absf(d.x) <= VltkMath.CELL and absf(d.y) <= VltkMath.CELL and d.length_squared() < best_d and _is_target(t):
 			best_d = d.length_squared()
 			best = t
 	return best
@@ -460,21 +509,21 @@ func _is_target(t: Node) -> bool:
 
 ## KMissle::ProcessCollision: mọi mục tiêu trong ±range/2 ô quanh tâm — hiệu ứng trúng đòn + sát thương.
 func _process_collision_at(center: Vector2, dmg_range: int) -> int:
+	if _cur_life < _hit_from:
+		return 0
 	var interval := int(data.get("dmg_interval", 0))
 	if interval:
 		if _next_dmg_tick > _cur_life:
 			return 0
-		_next_dmg_tick = _cur_life + interval
+		_next_dmg_tick = (_start_life if _cur_life == _hit_from else _cur_life) + interval
 	if dmg_range <= 0:
 		return 0
 	var r := dmg_range if int(data.get("range_dmg", data.get("is_range_dmg", 0))) else dmg_range / 2
 	var center_cell := VltkMath.cell_of(center)
 	var hits: Array = []
-	for t in ctx.targets():
-		if not _is_target(t):
-			continue
+	for t in ctx.targets_near(center, r):
 		var c := VltkMath.cell_of(VltkMath.logic_of(t)) - center_cell
-		if absi(c.x) <= r and absi(c.y) <= r:
+		if absi(c.x) <= r and absi(c.y) <= r and _is_target(t):
 			hits.append([c.x, c.y, t])
 	hits.sort()  ## thứ tự quét ô gốc: x rồi y
 	var count := 0
@@ -703,6 +752,7 @@ func _on_pool_release() -> void:
 func detonate(bonus_mult: float = 1.0) -> void:
 	if status == Phase.VANISH or not is_inside_tree():
 		return
+	_hit_from = 0
 	if ctx != null and ctx.is_valid():
 		if bonus_mult > 1.0:
 			ctx.detonate_mult = bonus_mult

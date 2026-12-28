@@ -137,7 +137,7 @@ func test_all_outer_skills() -> void:
 	me.combat_stats.steal_mana_p = 5
 	me.combat_stats.steal_life_p = 3
 	me.combat_stats.unarmed_min_damage = 42   ## sát thương vũ khí (Huyền Thiết Kiếm 42~78)
-	me.combat_stats.unarmed_max_damage = 78
+	me.combat_stats.unarmed_max_damage = 780   ## đủ lớn để 3% hút của đòn yếu nhất không bị làm tròn về 0
 	add_child(me)
 	var total := 0
 	var bad_stats: Array[String] = []

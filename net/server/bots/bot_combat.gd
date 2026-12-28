@@ -59,7 +59,7 @@ static func resolve_on_bot(bot: ServerBot, attacker: CombatantStats, min_damage:
 	var parts: Dictionary = mods.extra_damages.duplicate()
 	var main: Vector2i = parts.get(damage_type, Vector2i.ZERO)
 	parts[damage_type] = main + Vector2i(min_damage, max_damage)
-	if not from_monster or monster_elite:   ## quái map thường: đúng bảng C++; chỉ ải Tinh anh mới nhân hệ số server
+	if from_monster and monster_elite:   ## chỉ quái ải Tinh anh nhân hệ số server; người / bot / quái thường: đúng bảng gốc
 		parts = CombatFormulas.apply_server_damage_scaling(parts, element)
 	if from_monster:
 		for t in parts.keys():
@@ -98,7 +98,6 @@ static func damage_vs_monster(bot: ServerBot, m: ServerMonster, hit: Dictionary)
 		return MISSED
 	var parts: Dictionary = mods.extra_damages.duplicate()
 	parts[int(hit.type)] = parts.get(int(hit.type), Vector2i.ZERO) + Vector2i(int(hit.min), int(hit.max))
-	parts = CombatFormulas.apply_server_damage_scaling(parts, int(hit.element))
 	return maxi(0, CombatFormulas.resolve_multi_damage(bot.stats, def, int(m.cur_hp), parts, int(hit.element) as ElementTypes.ElementType, mods))
 
 ## Quái `m` đánh trúng bot (chỉ số đánh của quái theo cấp, sát thương quái đánh người x MONSTER_DAMAGE_RATE_PERCENT như máy người chơi).

@@ -141,7 +141,9 @@ static func apply_five_elements_clash(
 ## ==============================================================================================
 
 ## ==============================================================================================
-## HỆ SỐ SÁT THƯƠNG CỦA SERVER THẬT (Coreserver.dll chạy trên máy ảo, KHÁC mã nguồn trong repo)
+## HỆ SỐ SÁT THƯƠNG CỦA Coreserver.dll — CHỈ CÒN ÁP CHO QUÁI ải Tinh anh / Địa Ngục (monster_uses_server_scaling).
+## Đòn của người chơi / bot KHÔNG nhân: theo server 15 phái (jx_linux_y, KNpc::ReceiveDamage) mọi loại sát thương dùng chung 1 hệ số
+## (mặc định x1), không có x5 vật lý hay hệ số riêng Băng / Hỏa / Lôi.
 ## Lấy từ bản giải mã Ghidra của KNpc::ReceiveDamage thật (tools/ghidra_output/real_damage_functions.txt, hàm @10010860): trước khi
 ## vào CalcDamage, mỗi loại damage của đòn bị NHÂN riêng:
 ##   - Vật lý        : x (500 + k) / 100  (k = 1, hoặc 2 với xác suất không rõ — dùng 1)  => khoảng x5
@@ -149,7 +151,7 @@ static func apply_five_elements_clash(
 ##   - Băng          : như Hỏa; X = 7 nếu hệ đạn Kim/Hỏa, = rand 0..9 + 5 nếu Thổ/Thủy, = 0 nếu Mộc
 ##   - Lôi           : như trên nhưng chia 10 (không phải 5); X = 7 nếu hệ đạn Kim/Thủy/Hỏa/Thổ, = rand 0..9 + 5 nếu Mộc
 ##   - Độc           : giữ nguyên (cú đánh đầu = roll giữa damage và nhịp)
-## `false` để quay về công thức thuần của mã nguồn.
+## `false` = quái Tinh anh cũng dùng công thức thuần của mã nguồn.
 ## ==============================================================================================
 const SERVER_DAMAGE_SCALING := true
 const SERVER_SCALE_K := 1
@@ -262,7 +264,7 @@ static func roll_monster_hit(attack_rating: int, defense: int, ignore_defense_pe
 	return randi_range(1, 100) <= calc_monster_hit_percent(attack_rating, defense, ignore_defense_percent)
 
 ## Quái đánh người: hệ số server thật (apply_server_damage_scaling, vật lý ~x5) CHỈ áp cho quái ải Tinh anh (hell_stars > 0);
-## map thường dùng đúng số mã nguồn C++. Đòn của người chơi / bot vào quái vẫn luôn qua hệ số này như cũ.
+## map thường dùng đúng số mã nguồn C++. Đòn của người chơi / bot không bao giờ qua hệ số này.
 static func monster_uses_server_scaling(attacker: Node) -> bool:
 	return attacker != null and is_instance_valid(attacker) and int(attacker.get("hell_stars") if "hell_stars" in attacker else 0) > 0
 

@@ -730,7 +730,7 @@ func _learned_level(skill: SkillDefinition) -> int:
 ##               max(…, COLD_DAMAGE_TIME + ColdEnhance).
 ##   Trúng độc = poisondamage_v {damage, thời gian, nhịp}; nhịp × (100% - m_CurrentPoisonEnhance), ≥ 1;
 ##               rồi GỘP với "Độc sát" của nhân vật {damage, POISON_DAMAGE_TIME, POISON_DAMAGE_INTERVAL}
-##               bằng MixPoisonDamage (ngoại công: mọi skill ngoại công; nội công: skill có Độc sát).
+##               bằng MixPoisonDamage (ngoại công: mọi skill ngoại công; nội công: skill có Độc sát, cộng thêm điểm Nội công).
 ##   Choáng    = stun_p {% tỷ lệ, frame}.
 func _resolve_hit_effects(stats: ResolvedSkillStats, skill: SkillDefinition, level: int,
 		elements: Dictionary, is_physical: bool, attacker: CombatantStats) -> void:
@@ -761,8 +761,11 @@ func _resolve_hit_effects(stats: ResolvedSkillStats, skill: SkillDefinition, lev
 		var interval_base: int = raw.z if raw.z > 0 else 10
 		var interval_frames: int = maxi(1, interval_base * (100 - attacker.poison_enhance_p) / 100) if attacker.poison_enhance_p > 0 else interval_base
 		poison = Vector3i(tick_damage, duration_frames, interval_frames)
-		if not is_physical and attacker.inner_element_damage.has(poison_type):
-			poison = _mix_poison(poison, _bonus_poison(attacker.inner_element_damage[poison_type]))
+		if not is_physical:
+			## "Độc sát nội công" + điểm Nội công (CalcPoisonAttribDamage của server 15 phái).
+			var magic: Vector2i = attacker.inner_element_damage.get(poison_type, Vector2i.ZERO)
+			if raw.x > 0:
+				poison = _mix_poison(poison, _bonus_poison(magic + Vector2i(attacker.energy, attacker.energy)))
 		elif is_physical and attacker.outer_element_damage.has(poison_type):
 			poison = _mix_poison(poison, _bonus_poison(attacker.outer_element_damage[poison_type]))
 	if poison.x > 0 and poison.z > 0:
@@ -932,8 +935,11 @@ func _resolve_stats(skill: SkillDefinition, caster: Node2D = null, level_overrid
 			lo = v.x + (v.y - v.x) * combat_stats.lighting_enhance_p / 100
 		elements[damage_type] = Vector2i(lo, v.y + v.y * int(add_damage_p) / 100)
 		## Độc sát của nhân vật KHÔNG cộng thẳng — gốc gộp bằng MixPoisonDamage (_resolve_hit_effects).
+		## Server 15 phái (jx_linux_y, KNpc::Calc{Cold,Fire,Light}AttribDamage): chiêu nội công cộng thẳng điểm Nội công vào cả
+		## min lẫn max, sau % tăng sát thương. Độc cộng vào lượng rút mỗi nhịp (_resolve_hit_effects).
 		if not is_physical and damage_type != CombatFormulas.DamageType.POISON:
-			elements[damage_type] += combat_stats.inner_element_damage.get(damage_type, Vector2i.ZERO)
+			elements[damage_type] += combat_stats.inner_element_damage.get(damage_type, Vector2i.ZERO) \
+					+ Vector2i(combat_stats.energy, combat_stats.energy)
 	if is_physical:
 		for damage_type in combat_stats.outer_element_damage:
 			if damage_type != CombatFormulas.DamageType.POISON:

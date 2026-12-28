@@ -157,6 +157,37 @@ static func _emit_rear_bullets(ctx: VltkCastContext, s: Dictionary, dir: int, sr
 		_emit(ctx, s, 200 + i, src, sub_dir, null, wait, null)
 
 ## GetMissleGenerateTime: thời điểm xuất hiện (nhịp) của viên thứ i, tính cả WaitTime của skill.
+## CHƠI OFFLINE: nhiều chiêu gốc gây sát thương bằng 1 viên đạn VÔ HÌNH, hình là skill kích lúc bắt đầu (start_skill) ra trễ hơn
+## (Ma Diệm Thất Sát: đánh ngay, lửa trễ 8 nhịp) -> quái chết trước khi thấy chiêu. Trả số nhịp đạn vô hình phải chờ thêm để
+## trúng sau khi hình đã hiện VltkMissile.HIT_AFTER_SHOWN nhịp; 0 = đạn có hình, hoặc chiêu không có hình nào để chờ.
+static var _show_wait := {}
+static func wait_for_visual(s: Dictionary) -> int:
+	var key := "%d:%d" % [int(s.get("id", 0)), int(s.get("level", 1))]
+	if not _show_wait.has(key):
+		var wait := 0
+		if int(s.get("start_event", 0)) and int(s.get("start_skill", 0)) > 0 and not VltkMissile.has_image(VltkSkillData.missile_for(s)):
+			var level := int(s.get("event_level", 0))
+			if level <= 0 or (level <= 1 and int(s.get("level", 1)) > 1):   ## như _cast
+				level = int(s.get("level", 1))
+			var shown := _first_shown(VltkSkillData.skill(int(s["start_skill"]), level))
+			if shown >= 0:
+				wait = maxi(0, shown + VltkMissile.HIT_AFTER_SHOWN - _min_wait(s))
+		_show_wait[key] = wait
+	return _show_wait[key]
+
+## Nhịp sớm nhất skill này có đạn hiện hình; -1 = không có.
+static func _first_shown(s: Dictionary, depth := 0) -> int:
+	if s.is_empty() or depth > 3:
+		return -1
+	if int(s.get("base", 1)) == 1:
+		return _min_wait(s) if VltkMissile.has_image(VltkSkillData.missile_for(s)) else -1
+	var child_level := int(s.get("child_level", 0))
+	var sub := _first_shown(VltkSkillData.skill(int(s["child"]), child_level if child_level > 0 else int(s["level"])), depth + 1)
+	return sub + _min_wait(s) if sub >= 0 else -1
+
+static func _min_wait(s: Dictionary) -> int:
+	return int(s["wait"]) + (int(s["gen_data"]) if int(s["gen_style"]) == Generate.SAME_TIME else 0)
+
 static func generate_time(s: Dictionary, i: int) -> int:
 	var w := int(s["wait"])
 	var g := int(s["gen_data"])

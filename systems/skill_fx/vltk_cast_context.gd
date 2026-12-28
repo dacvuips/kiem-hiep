@@ -75,6 +75,49 @@ func targets() -> Array[Node]:
 		_cached_list = launcher.get_tree().get_nodes_in_group(target_group)
 	return _cached_list
 
+## Mục tiêu có thể nằm trong ±`cells` ô quanh `center` (toạ độ logic), GIỮ ĐÚNG THỨ TỰ của targets(). Chỉ là lọc thô để khỏi
+## xét cả trăm quái cho từng viên đạn: chỉ mục dựng 1 lần / khung vật lý, nới thêm GRID_PAD ô vì quái còn nhích trong khung
+## -> người gọi vẫn phải tự kiểm tra ô chính xác. Ít mục tiêu thì trả nguyên danh sách.
+const GRID_MIN_TARGETS := 12
+const GRID_SHIFT := 3      ## 1 ô chỉ mục = 8 ô logic
+const GRID_PAD := 2
+static var _grid_list: Array[Node] = []
+static var _grid_frame: int = -1
+static var _grid: Dictionary = {}   ## Vector2i -> Array (chỉ số trong danh sách)
+
+func targets_near(center: Vector2, cells: int) -> Array[Node]:
+	var list := targets()
+	if list.size() < GRID_MIN_TARGETS:
+		return list
+	if _grid_frame != _cached_frame or not is_same(_grid_list, list):
+		_grid_frame = _cached_frame
+		_grid_list = list
+		_grid = {}
+		for i in list.size():
+			var t: Variant = list[i]
+			if not is_instance_valid(t) or not t is Node2D:
+				continue
+			var cell := VltkMath.cell_of(VltkMath.logic_of(t))
+			var key := Vector2i(cell.x >> GRID_SHIFT, cell.y >> GRID_SHIFT)
+			if _grid.has(key):
+				(_grid[key] as Array).append(i)
+			else:
+				_grid[key] = [i]
+	var cc := VltkMath.cell_of(center)
+	var r := cells + GRID_PAD
+	var idx: Array = []
+	for gx in range((cc.x - r) >> GRID_SHIFT, ((cc.x + r) >> GRID_SHIFT) + 1):
+		for gy in range((cc.y - r) >> GRID_SHIFT, ((cc.y + r) >> GRID_SHIFT) + 1):
+			var bucket: Variant = _grid.get(Vector2i(gx, gy))
+			if bucket != null:
+				idx.append_array(bucket)
+	idx.sort()
+	var out: Array[Node] = []
+	for i: int in idx:
+		if is_instance_valid(list[i]):
+			out.append(list[i])
+	return out
+
 ## KMissle::ProcessDamage -> ReceiveDamage: mỗi lần trúng roll chí mạng riêng.
 func deal_damage(target: Node, skill: Dictionary = {}) -> void:
 	if stats == null:

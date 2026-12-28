@@ -4,6 +4,39 @@ extends Node2D
 
 var _tween: Tween = null
 
+## GIỚI HẠN SỐ TRÊN QUÁI hiện cùng lúc: đông quái dính đòn liên tục sinh cả trăm số chồng nhau, không đọc được và rất nặng.
+## Hết chỗ thì quái cộng dồn đòn, có chỗ mới hiện 1 số TỔNG (VltkMonster._flush_damage_number). Chỉ đổi phần HIỆN SỐ.
+const MAX_ON_MONSTERS := 30
+const MIN_SHOWN_TICKS := 12     ## bước vật lý (~0,2 giây): số đã hiện đủ lâu mới được thu lại nhường chỗ
+static var _shown: Array = []   ## đang hiện, cũ nhất đứng đầu
+static var _pending := 0        ## đã giữ chỗ, node chưa vào cảnh (acquire_deferred)
+static var _pending_tick := -1
+var _shown_tick := 0
+
+## Xin 1 chỗ; `limit` thấp hơn MAX = ưu tiên thấp hơn. true thì phải gọi use_slot() trên số vừa lấy.
+## `first` = đòn ĐẦU lên 1 con quái: phải thấy ngay -> hết chỗ thì thu số cũ nhất để nhường.
+static func take_slot(limit := MAX_ON_MONSTERS, first := false) -> bool:
+	var tick := Engine.get_physics_frames()
+	if tick != _pending_tick:
+		_pending_tick = tick
+		_pending = 0
+	if _shown.size() + _pending >= limit:
+		if not first or _shown.is_empty() or tick - _shown[0]._shown_tick < MIN_SHOWN_TICKS:
+			return false
+		ObjectPool.release(_shown[0])   ## rời cây -> _exit_tree bỏ khỏi _shown
+	_pending += 1
+	return true
+
+func use_slot() -> void:
+	_pending = maxi(0, _pending - 1)
+	_shown_tick = Engine.get_physics_frames()
+	if not _shown.has(self):
+		_shown.append(self)
+
+## Trả pool, đổi map hay bị xoá đều đi qua đây -> không bao giờ kẹt chỗ.
+func _exit_tree() -> void:
+	_shown.erase(self)
+
 func _ready() -> void:
 	## Số sát thương luôn nằm TRÊN quái/người (bản đồ y-sort nên quái đứng thấp hơn sẽ vẽ đè lên số).
 	z_as_relative = false

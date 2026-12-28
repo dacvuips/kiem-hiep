@@ -43,7 +43,7 @@ static func receive(defender: Node, defender_stats: CombatantStats, defender_hp:
 	var parts := mods.extra_damages.duplicate() if mods else {}
 	var main_part: Vector2i = parts.get(damage_type, Vector2i.ZERO)
 	parts[damage_type] = main_part + Vector2i(min_damage, max_damage)
-	if not monster_hit or CombatFormulas.monster_uses_server_scaling(mods.attacker_node):
+	if monster_hit and CombatFormulas.monster_uses_server_scaling(mods.attacker_node):
 		parts = CombatFormulas.apply_server_damage_scaling(parts, int(attacker_element))
 	if monster_hit:
 		for t in parts.keys():

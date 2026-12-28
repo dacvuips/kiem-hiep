@@ -92,6 +92,9 @@ class Conn:
 	var cast_rejects := 0
 	var cast_reject_logged_at := -100.0
 	var damage_window := 0.0
+	var damage_budget := DamageBudget.new()   ## ngân sách sát thương lên quái, nạp theo nhịp ra chiêu
+	var damage_cuts := 0
+	var damage_cut_logged_at := -100.0
 	var mstate_window := 0.0
 	var mstate_msgs := 0
 	## Bản dữ liệu nhân vật của SERVER (PlayerProfile.to_dict) — nguồn sự thật về cấp / kinh nghiệm khi online.
@@ -222,6 +225,7 @@ var test_idle_exit := 0.0
 var _idle_for := 0.0
 ## CHỈ KHI PHÁT TRIỂN (GAME_DEV_TRUST_CLIENT=1): nhận nguyên hồ sơ game gửi (cấp / đồ / tiền từ nút TEST) — xem ProfileGuard.merge.
 var dev_trust_client := true
+var damage_budget_enforced := true
 ## Dấu phiên bản gói (res://build_info.json do server/dev.sh ghi lúc build): {commit, dirty, built_at} — {} khi chạy thẳng từ mã nguồn.
 var build_info: Dictionary = {}
 ## ---- Vận hành từ web Admin (nhịp tim tới server tài khoản — xem _heartbeat)
@@ -263,6 +267,7 @@ func _ready() -> void:
 		push_warning("GAME_TEST_MODE=1: mỗi quái chết rớt thêm tiền (chỉ dùng khi kiểm thử)")
 		test_idle_exit = float(_env("GAME_TEST_IDLE_EXIT", "600"))
 	dev_trust_client = _env("GAME_DEV_TRUST_CLIENT", "0") == "1"   ## mặc định TẮT: thiếu biến = máy thật, mọi dữ liệu phải qua ProfileGuard
+	damage_budget_enforced = _env("GAME_DAMAGE_BUDGET", "1") != "0"
 	if dev_trust_client:
 		push_warning("GAME_DEV_TRUST_CLIENT=1: nhận nguyên hồ sơ game gửi (chỉ dùng khi phát triển, KHÔNG bật trên máy chủ thật)")
 	add_child(account)
@@ -1379,7 +1384,8 @@ func _flush_casts() -> void:
 ## nội công theo tốc độ đánh), skill có hồi chiêu riêng (TimePerCast / skill_mintimepercast_v) phải chờ hết hồi. Gói đến sớm bị
 ## bác -> người xung quanh không thấy chiêu. Chừa CAST_SLACK giây cho trễ mạng / gói dồn và chỉ đòi CAST_RATE_TOLERANCE nhịp
 ## (buff tạm tăng tốc đánh server chưa biết). Mốc sau tính từ mốc trước nên gói dồn không làm tăng nhịp trung bình.
-## Sát thương lên quái (C_DAMAGE / C_DAMAGE_BATCH) không gắn với chiêu nào (độc, phản đòn, hào quang cũng gửi) nên vẫn chỉ giới hạn trần 1 đòn + số đòn/giây.
+## Sát thương lên quái (C_DAMAGE / C_DAMAGE_BATCH) không gắn với chiêu nào (độc, phản đòn, hào quang cũng gửi) nên không bác theo
+## từng chiêu mà trừ vào ngân sách nạp theo nhịp ra chiêu (DamageBudget).
 const CAST_SLACK := 0.25
 const CAST_RATE_TOLERANCE := 0.8
 const CAST_REJECT_LOG_SECONDS := 30.0
@@ -1405,6 +1411,7 @@ func _cast_allowed(c: Conn, skill_id: int, level: int, support: bool) -> bool:
 		var physical := skill.is_physical() if skill else true   ## skill lạ: dùng nhịp ngắn nhất (18 frame)
 		var action := SectSkillController.action_seconds_at_speed(physical, c.attack_speed if physical else c.cast_speed)
 		c.next_action_at = maxf(c.next_action_at, _now) + action * CAST_RATE_TOLERANCE
+		c.damage_budget.on_cast()
 	return true
 
 ## Bùa người chơi vừa áp lên quái (C_MSTATE): server chỉ nhớ để báo hình cho người khác đang thấy quái (không tính thuộc tính).
@@ -1483,7 +1490,8 @@ func _on_damage_batch(c: Conn, b: StreamPeerBuffer) -> void:
 		_apply_client_damage(c, m_eid, amount, b.get_u8())
 
 ## 1 mục sát thương người chơi báo lên: `flags` bit0 = khựng, bit1..7 = số đòn gộp (0 = 1 đòn, gói C_DAMAGE cũ).
-## Chống gian: mỗi đòn tối đa c.max_hit (trừ nhịp rút độc — cờ DAMAGE_POISON), tổng số đòn mỗi giây tối đa MAX_DAMAGE_PER_SEC.
+## Chống gian: mỗi đòn tối đa c.max_hit (nhịp rút độc — cờ DAMAGE_POISON — được x POISON_HIT_MULT), tổng số đòn mỗi giây tối
+## đa MAX_DAMAGE_PER_SEC, và tổng sát thương theo ngân sách DamageBudget (GM / chế độ dev không bị).
 func _apply_client_damage(c: Conn, m_eid: int, amount: float, flags: int) -> void:
 	var staggers := (flags & 1) != 0
 	var hits := clampi(flags >> NetProto.DAMAGE_HITS_SHIFT, 1, NetProto.DAMAGE_MAX_HITS)
@@ -1503,8 +1511,13 @@ func _apply_client_damage(c: Conn, m_eid: int, amount: float, flags: int) -> voi
 		return
 	if m.battle_side != "" and (battle == null or not battle.can_hit_monster(c, m)):
 		return   ## Nguyên Soái: chỉ người phe kia đánh được
-	if (flags & NetProto.DAMAGE_POISON) == 0:   ## rút độc: chồng lớp không trần (merge_poison) -> không chặn max_hit
-		amount = minf(amount, c.max_hit * allowed)
+	var per_hit := c.max_hit
+	if (flags & NetProto.DAMAGE_POISON) != 0:   ## cờ do máy người chơi đặt -> vẫn phải có trần
+		per_hit *= DamageBudget.POISON_HIT_MULT
+	amount = minf(amount, per_hit * allowed)
+	amount = _limit_damage(c, m_eid, amount)
+	if amount <= 0.0:
+		return
 	## Khi quái bị khựng: ép trạng thái "hurt" ngay vào entity để S_STATE tiếp theo broadcast cho mọi người thấy
 	if staggers and not m.is_dead():
 		var hurt_action := NetProto.monster_action_index("hurt")
@@ -1513,6 +1526,21 @@ func _apply_client_damage(c: Conn, m_eid: int, amount: float, flags: int) -> voi
 			m.touch()
 	if m.receive_damage(c.entity.eid, amount, staggers):
 		_on_monster_killed(m)
+
+## Cắt `amount` theo ngân sách sát thương. GAME_DAMAGE_BUDGET=0: chỉ ghi log, không cắt (dùng khi nghi cắt nhầm người chơi thật).
+func _limit_damage(c: Conn, m_eid: int, amount: float) -> float:
+	if c.is_gm or dev_trust_client or c.max_hit <= 0.0:
+		return amount
+	var want := amount / c.max_hit
+	var got := c.damage_budget.take(m_eid, want, _now)
+	if got >= want - 0.001:
+		return amount
+	c.damage_cuts += 1
+	if _now - c.damage_cut_logged_at >= CAST_REJECT_LOG_SECONDS:
+		c.damage_cut_logged_at = _now
+		push_warning("Nhân vật %d báo sát thương vượt ngân sách — đã %s %d lần" % [c.character_id,
+				"cắt" if damage_budget_enforced else "ghi nhận (không cắt)", c.damage_cuts])
+	return got * c.max_hit if damage_budget_enforced else amount
 
 ## Quái chết: thưởng cho người đánh (kinh nghiệm theo phần sát thương; rớt đồ cho người hạ đòn cuối), hẹn giờ ẩn xác + hồi sinh.
 func _on_monster_killed(m: ServerMonster) -> void:

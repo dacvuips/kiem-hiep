@@ -35,6 +35,11 @@ const CORPSE_FADE := 0.6
 const DAMAGE_BATCH_INTERVAL := 0.2
 var _accumulated_damage: float = 0.0
 var _damage_batch_timer: float = 0.0
+## Đòn ĐẦU (lần đầu, hoặc sau FIRST_HIT_GAP bước không bị đánh) phải hiện số ngay, đòn sau mới gộp.
+const FIRST_HIT_GAP := 60
+const FIRST_RETRY := 0.03        ## giây: chưa có chỗ cho đòn đầu thì thử lại liên tục
+var _last_hit_tick := -FIRST_HIT_GAP
+var _first_hit := false
 
 var monster_id: int = 0
 var data: Dictionary = {}
@@ -374,6 +379,9 @@ func _enter(state: State, action: String) -> void:
 	_state = state
 	_action = action
 	if action_changed:
+		_steer_wait = 0
+		_steer_frames = 0.0
+		_steer_phased = false
 		_state_frames = 0.0
 		_state_len = float(MonsterData.action_frames(data, action))
 		_play_action_sound(action)
@@ -519,7 +527,7 @@ func _physics_process(delta: float) -> void:
 	elif not frozen:
 		match _state:
 			State.WALK:
-				_tick_walk(frames)
+				_steer(frames)
 			State.ATTACK:
 				_tick_attack()
 			State.HURT:
@@ -568,15 +576,55 @@ func _tick_confused(frames: float) -> void:
 		_walk_to(VltkMath.to_logic(global_position) + heading * 100.0)
 	_tick_walk(frames)
 
+## Quái đang dí mà còn XA tầm dừng (> FAR_MARGIN): tính lại lái đường / né / kẹt mỗi FAR_STEER_TICKS bước, giữa các lần đó đi
+## tiếp theo vận tốc cũ (vẫn trượt vật cản + di chuyển từng bước nên không giật). Tới gần thì tính đủ mỗi bước như cũ.
+const FAR_STEER_TICKS := 4
+const FAR_MARGIN := 140.0      ## px logic ngoài tầm dừng
+var _steer_wait := 0
+var _steer_frames := 0.0       ## game frame dồn lại từ lần tính trước
+var _steer_velocity := Vector2.ZERO
+var _steer_phased := false
+
+func _steer(frames: float) -> void:
+	_steer_frames += frames
+	if _steer_wait > 0 and target != null and is_instance_valid(target):
+		_steer_wait -= 1
+		velocity = _steer_velocity
+		return
+	var f := _steer_frames
+	_steer_frames = 0.0
+	_steer_wait = 0
+	_tick_walk(f)
+	_steer_velocity = velocity
+	if _state == State.WALK and target != null and is_instance_valid(target) and not is_lane_creep and not is_moba_general:
+		var stop := _walk_stop_radius()
+		if VltkMath.to_logic(global_position).distance_squared_to(VltkMath.logic_of(target)) > (stop + FAR_MARGIN) * (stop + FAR_MARGIN):
+			## Lần đầu sau khi bắt đầu đi: lệch nhịp theo từng con -> cả đợt quái sinh cùng lúc không dồn tính vào 1 bước.
+			_steer_wait = FAR_STEER_TICKS - 1 if _steer_phased else int(get_instance_id()) % FAR_STEER_TICKS
+			_steer_phased = true
+
+## Cự ly dừng lại khi dí mục tiêu, theo chiêu đang chọn. Gọi mỗi bước lúc đi -> nhớ lại STOP_TTL giây.
+const STOP_TTL := 15            ## bước vật lý (~0,25 giây)
+var _stop_rad := 0.0
+var _stop_slot := -1
+var _stop_until := 0
+func _walk_stop_radius() -> float:
+	var now := Engine.get_physics_frames()
+	if _stop_slot != _active_slot or now >= _stop_until:
+		_stop_slot = _active_slot
+		_stop_until = now + STOP_TTL
+		var attack_rad := _skill_radius(_active_slot)
+		var is_closing_in := (_active_slot == MonsterSkillAi.BASIC_SLOT) or (attack_rad <= MonsterSkillAi.MELEE_RADIUS)
+		_stop_rad = 60.0 if is_closing_in else (attack_rad * 0.85)
+	return _stop_rad
+
 func _tick_walk(frames: float) -> void:
 	var here := VltkMath.to_logic(global_position)
 	var to_dest := _walk_dest - here
 	var speed_mult: float = status_controller.move_speed_multiplier if status_controller != null else 1.0
 	var speed_val := float(data.get("run_speed", data.get("walk_speed", 7))) if (target != null and is_instance_valid(target)) else float(data.get("walk_speed", 6))
 	var step := maxf(speed_val, 6.0) * frames * speed_mult
-	var attack_rad := _skill_radius(_active_slot)
-	var is_closing_in := (_active_slot == MonsterSkillAi.BASIC_SLOT) or (attack_rad <= MonsterSkillAi.MELEE_RADIUS)
-	var stop_rad := 60.0 if is_closing_in else (attack_rad * 0.85)
+	var stop_rad := _walk_stop_radius()
 
 	# Khi đang dí mục tiêu: liên tục cập nhật điểm áp sát vây bọc quanh mục tiêu
 	if target != null and is_instance_valid(target) and not GameManager.is_game_over:
@@ -1769,29 +1817,49 @@ func _tick_dead(delta: float, frames: float) -> void:
 func _accumulate_damage(amount: float) -> void:
 	if amount <= 0.0:
 		return
+	var tick := Engine.get_physics_frames()
+	if tick - _last_hit_tick >= FIRST_HIT_GAP:
+		_first_hit = true
+	_last_hit_tick = tick
 	## Đòn đầu hiện số NGAY (trúng là thấy); đòn tới dồn trong DAMAGE_BATCH_INTERVAL thì gộp 1 số cho đỡ rối.
 	if _damage_batch_timer <= 0.0:
 		_damage_batch_timer = DAMAGE_BATCH_INTERVAL
-		_spawn_number(amount, false)
+		if not _spawn_number(amount, false):
+			_damage_batch_timer = FIRST_RETRY if _first_hit else DAMAGE_BATCH_INTERVAL
+			_accumulated_damage += amount   ## đã đủ số trên màn hình: cộng dồn, có chỗ thì hiện số tổng
 		return
 	_accumulated_damage += amount
 
 func _flush_damage_number() -> void:
 	if _accumulated_damage > 0.0:
-		_spawn_number(_accumulated_damage, false)
-		_accumulated_damage = 0.0
-		_damage_batch_timer = DAMAGE_BATCH_INTERVAL   ## vẫn đang dồn đòn: giữ nhịp gộp
+		if _spawn_number(_accumulated_damage, false):
+			_accumulated_damage = 0.0
+		_damage_batch_timer = FIRST_RETRY if _first_hit else DAMAGE_BATCH_INTERVAL   ## vẫn đang dồn đòn: giữ nhịp gộp
 	else:
 		_damage_batch_timer = 0.0
 
-func _spawn_number(amount: float, miss: bool) -> void:
+const DamageNumber := preload("res://effects/damage_number.gd")
+const NUMBER_FAR := 400.0        ## px: quái xa người chơi hơn mức này nhường chỗ cho quái gần
+const NUMBER_FAR_SLOTS := 20     ## quái xa chỉ được dùng tới chừng này trong DamageNumber.MAX_ON_MONSTERS chỗ
+
+## false = đã đủ số trên màn hình, chưa hiện được.
+func _spawn_number(amount: float, miss: bool) -> bool:
 	# Tối ưu hiệu năng: không tạo node chữ sát thương nổi cho các trận đánh quái ở xa ngoài tầm nhìn người chơi
 	var player := get_tree().get_first_node_in_group("player") as Node2D if get_tree() else null
-	if player != null and global_position.distance_to(player.global_position) > 1200.0:
-		return
+	var dist := global_position.distance_to(player.global_position) if player != null else 0.0
+	if dist > 1200.0:
+		return true
+	## Boss và quái vừa chết (số tổng cuối) được ưu tiên như quái gần.
+	var low: bool = not _first_hit and dist > NUMBER_FAR and _state != State.DEAD and not bool(data.get("boss", false))
+	if not DamageNumber.take_slot(NUMBER_FAR_SLOTS if low else DamageNumber.MAX_ON_MONSTERS, _first_hit and not miss):
+		return false
+	if not miss:
+		_first_hit = false
 	var at := global_position + Vector2(randf_range(-12.0, 12.0), -_sprite.get_height() * 0.6 + randf_range(-6.0, 6.0))
 	ObjectPool.acquire_deferred(DamageNumberScene, get_parent(), at, func(number):
+		number.use_slot()
 		if miss:
 			number.set_miss()
 		else:
 			number.set_damage(amount))
+	return true
