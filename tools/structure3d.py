@@ -329,6 +329,9 @@ def _write_layout(name: str) -> None:
     prev = d["models"].get(name, {})
     d["models"][name] = json.loads(lf.read_text(encoding="utf-8"))
     d["models"][name]["attached"] = bool(prev.get("attached", False))   ## chưa gắn map cho tới lệnh attach
+    for k in ("maps", "tol", "cuts", "cut_of", "lift"):   ## giữ map được gắn thử, tầm gom mảnh, bản cắt theo chỗ đặt
+        if k in prev:
+            d["models"][name][k] = prev[k]
     d["models"] = dict(sorted(d["models"].items()))
     with open(LAYOUTS, "w", encoding="utf-8", newline="\n") as f:
         json.dump(d, f, ensure_ascii=False, indent=1)
@@ -344,11 +347,87 @@ def cmd_attach(a) -> int:
             print(f"không có trong layouts.json: {n}", file=sys.stderr)
             return 1
         d["models"][n]["attached"] = not a.off
+        if a.map and not a.off:
+            d["models"][n]["maps"] = sorted(a.map)   ## chỉ gắn ở các map này
+        else:
+            d["models"][n].pop("maps", None)
     with open(LAYOUTS, "w", encoding="utf-8", newline="\n") as f:
         json.dump(d, f, ensure_ascii=False, indent=1)
         f.write("\n")
     print(("Gỡ" if a.off else "Gắn") + f" {len(names)} model. Nhớ: godot --headless --import, rồi đặt detect_3d/compress_to=0 cho ảnh <tên>_*.png.import")
     return 0
+
+
+JOIN_PX = 8.0   ## = World3DView.LAYOUT_JOIN_PX
+
+
+def map_clusters(mp: str, models: dict) -> dict[str, list[dict]]:
+    """Các cụm mảnh ảnh trên 1 map, gom đúng luật World3DView._find_layout_cluster: tên model -> [{x, y, imgs, objs}]."""
+    by = {p["img"]: (n, p["x"], p["y"]) for n, v in models.items() if not v.get("cut_of") for p in v["pieces"]}
+    out: dict[str, list[dict]] = {}
+    for f in sorted((MAPS / mp / "chunks").glob("*.json.gz")):
+        with gzip.open(f, "rt", encoding="utf-8") as fh:
+            d = json.load(fh)
+        for cell in d.get("r", {}).values():
+            for o in cell.get("objects", []):
+                img = Path(o.get("img") or "").stem
+                if img not in by:
+                    continue
+                n, px, py = by[img]
+                x, y = float(o["x"]) - px, float(o["y"]) - py
+                best, bd = None, float(models[n].get("tol", JOIN_PX))
+                for c in out.setdefault(n, []):
+                    dist = max(abs(c["x"] - x), abs(c["y"] - y))
+                    if dist <= bd and not (dist >= 1 and img in c["imgs"]):
+                        best, bd = c, dist
+                if best is None:
+                    best = {"x": x, "y": y, "imgs": [], "objs": []}
+                    out[n].append(best)
+                best["imgs"].append(img)
+                best["objs"].append(o)
+    return out
+
+
+def cut_name(name: str, imgs) -> str:
+    """Tên bản cắt: chỉ gồm các mảnh map đang dùng, VD 27e83786 + mảnh 2, 3 -> 27e83786_c23."""
+    return name + "_c" + "".join(sorted({i.split("_")[-1] for i in imgs}, key=int))
+
+
+def cmd_cuts(a) -> int:
+    """Chỗ nào map chỉ dùng một phần số mảnh của model: ghi bản cắt (<tên>_c<mảnh>, đã có GLB) vào đúng chỗ đó.
+    Dòng đặt tay (model không theo tên <tên>_c<mảnh>, VD tường cắt ngắn chỗ đâm nhau) được giữ nguyên."""
+    d = json.loads(LAYOUTS.read_text(encoding="utf-8"))
+    ms = d["models"]
+    maps = sorted(p.name for p in MAPS.glob("map_*") if (p / "chunks").is_dir()) if a.all else (a.map or [])
+    missing, n_put = {}, 0
+    for mp in maps:
+        for n, cl in map_clusters(mp, {k: v for k, v in ms.items() if v.get("attached") and mp in v.get("maps", [mp])}).items():
+            full = {p["img"] for p in ms[n]["pieces"]}
+            cuts = ms[n].setdefault("cuts", {})
+            rows = [r for r in cuts.get(mp, []) if r[2] != "-" and not r[2].startswith(n + "_c")]
+            for c in cl:
+                if set(c["imgs"]) == full or any(max(abs(r[0] - c["x"]), abs(r[1] - c["y"])) <= JOIN_PX for r in rows):   ## đủ mảnh, hoặc đã có dòng đặt tay (VD nguyên nhà lấn ra ngoài mép map)
+                    continue
+                cn = cut_name(n, c["imgs"])
+                if cn not in ms or model_file(cn) is None:
+                    missing.setdefault(cn, []).append(mp)
+                    rows.append([c["x"], c["y"], "-"])   ## chưa có bản cắt: chỗ này giữ ảnh 2D
+                    continue
+                ms[cn].update(attached=True, cut_of=n, maps=sorted(set(ms[cn].get("maps", [])) | {mp}))
+                rows.append([c["x"], c["y"], cn])
+            n_put += len(rows)
+            cuts[mp] = rows
+            if not rows:
+                del cuts[mp]
+            if not cuts:
+                del ms[n]["cuts"]
+    with open(LAYOUTS, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
+        f.write("\n")
+    print(f"{len(maps)} map: {n_put} chỗ dùng bản cắt")
+    for cn, m in sorted(missing.items()):
+        print(f"  CHƯA có bản cắt {cn} (chỗ đó giữ ảnh 2D): {len(m)} chỗ, {sorted(set(m))}")
+    return 1 if missing else 0
 
 
 def cmd_maps(a) -> int:
@@ -388,8 +467,12 @@ def main() -> int:
     at.add_argument("names", nargs="*")
     at.add_argument("--all", action="store_true")
     at.add_argument("--off", action="store_true")
+    at.add_argument("--map", action="append", help="chỉ gắn ở map này, VD map_202 (lặp lại được); bỏ trống = mọi map")
+    cu = sub.add_parser("cuts", help="đặt bản cắt vào chỗ map chỉ dùng một phần số mảnh")
+    cu.add_argument("--map", action="append")
+    cu.add_argument("--all", action="store_true", help="mọi map")
     a = ap.parse_args()
-    return {"status": cmd_status, "mark": cmd_mark, "check": cmd_check, "maps": cmd_maps, "ref": cmd_ref, "clean": cmd_clean, "attach": cmd_attach}[a.cmd](a)
+    return {"status": cmd_status, "mark": cmd_mark, "check": cmd_check, "maps": cmd_maps, "ref": cmd_ref, "clean": cmd_clean, "attach": cmd_attach, "cuts": cmd_cuts}[a.cmd](a)
 
 
 if __name__ == "__main__":

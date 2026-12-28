@@ -127,5 +127,52 @@ func _ready() -> void:
 	add_child(lone)
 	check("bố cục: ảnh không thuộc cụm -> không", View._layout_piece(lone, lsp).is_empty())
 
+	## 7. Gom cụm lệch vài px: 1 vách = 1 model; vách khác sát bên (trùng ảnh) và mảnh ở xa = cụm riêng
+	var v: Variant = View.new()
+	var join := func(img: String, o: Vector2) -> Node3D:
+		var rn := Node3D.new()
+		add_child(rn)
+		v._attach_layout(rn, {"key": "%s@%s" % [img, o], "name": "0c463014", "origin": o, "img": img})
+		return rn
+	var r0: Node3D = join.call("0c463014_0", Vector2(1000, 2000))
+	var r1: Node3D = join.call("0c463014_1", Vector2(1002, 1999))
+	check("gom cụm: mảnh lệch 2 px vào cùng cụm, 1 model", (v._layout_clusters["0c463014"] as Array).size() == 1
+		and r0.has_meta("layout_owner") and not r1.has_meta("layout_owner"))
+	var r2: Node3D = join.call("0c463014_0", Vector2(1005, 2000))
+	check("gom cụm: trùng ảnh sát bên -> cụm riêng", (v._layout_clusters["0c463014"] as Array).size() == 2 and r2.has_meta("layout_owner"))
+	var r3: Node3D = join.call("0c463014_1", Vector2(1040, 2000))
+	check("gom cụm: mảnh ở xa -> cụm riêng", (v._layout_clusters["0c463014"] as Array).size() == 3 and r3.has_meta("layout_owner"))
+	r0.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check("gom cụm: mảnh giữ model bị gỡ -> mảnh kia nhận model, đúng gốc cũ", r1.has_meta("layout_owner")
+		and (r1.get_meta("layout") as Dictionary)["origin"] == Vector2(1000, 2000))
+	View._layouts["0c463014"] = (View._layouts["0c463014"] as Dictionary).duplicate()
+	View._layouts["0c463014"]["maps"] = ["map_202"]
+	View._layout_map = "map_117"
+	var off := not View._layout_on_map("0c463014")
+	View._layout_map = "map_202"
+	check("gắn riêng 1 map: map khác không hiện, đúng map thì hiện", off and View._layout_on_map("0c463014"))
+	v.free()
+
+	## 8. Bản cắt: chỗ map chỉ dùng một phần số mảnh -> model "<tên>_c<mảnh>"; chỗ khác / map khác -> không dùng bản cắt
+	var bad: Array = []
+	var n_cut := 0
+	for base in View._layouts:
+		for row in ((View._layouts[base] as Dictionary).get("cuts", {}) as Dictionary).get("map_202", []):
+			n_cut += 1
+			var cn := str(row[2])
+			var o := Vector2(row[0], row[1])
+			for pc in (View._layouts.get(cn, {"pieces": []}) as Dictionary)["pieces"]:
+				if View._layout_cut(base, pc["img"], o + Vector2(3, -2)) != cn or View._layout_cut(base, pc["img"], o + Vector2(400, 0)) == cn:
+					bad.append([base, cn])
+			for pc in View._layouts[base]["pieces"]:   ## mảnh map không dùng thì không được nhận bản cắt này
+				var inside: bool = (View._layouts[cn]["pieces"] as Array).any(func(q): return q["img"] == pc["img"])
+				if not inside and View._layout_cut(base, pc["img"], o) == cn:
+					bad.append([base, cn, pc["img"]])
+	check("bản cắt map_202: đúng chỗ, đúng mảnh", n_cut > 0 and bad.is_empty(), [n_cut, bad])
+	View._layout_map = "map_117"
+	check("bản cắt: map khác không dùng", View._layout_cut("27e83786", "27e83786_0", Vector2(52683, 45911)) == "")
+
 	print("RESULT " + ("OK" if _fail == 0 else "FAIL %d" % _fail))
 	get_tree().quit(1 if _fail > 0 else 0)

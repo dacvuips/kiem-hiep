@@ -37,7 +37,11 @@ var _vp: SubViewport
 var _cam: Camera3D
 var _env: Environment
 var _sky_mat: ShaderMaterial
+var _edge_mesh: MeshInstance3D
+var _edge_mat: ShaderMaterial
+var _edge_map: VltkMap = null
 const SKY_SHADER := preload("res://systems/world3d/sky_3d.gdshader")
+const MAP_EDGE_SHADER := preload("res://systems/world3d/map_edge_3d.gdshader")
 const INDOOR_DARK := Color(0.02, 0.025, 0.045)   ## nền / sương xa trong động (khớp sky_3d.gdshader indoor)
 var _root3d: Node3D
 var _ground_root: Node3D
@@ -95,7 +99,11 @@ func _ready() -> void:
 	_build_viewport()
 
 func _exit_tree() -> void:
+	for l in _num_pool:   ## nằm ngoài cây -> tự giải phóng
+		l.free()
+	_num_pool.clear()
 	_set_load_radius(-1)   ## trả bán kính nạp bản đồ về như 2D
+	_sync_2d(false)
 	if current == self:
 		current = null
 	if _container != null and is_instance_valid(_container):
@@ -123,6 +131,7 @@ func _build_viewport() -> void:
 		layer.name = "World3DLayer"
 		add_child(layer)
 		layer.add_child(_container)
+	_container.visibility_changed.connect(_sync_2d)
 
 	_root3d = Node3D.new()
 	_vp.add_child(_root3d)
@@ -173,6 +182,19 @@ func _build_viewport() -> void:
 	_floor.material_override = _color_material(Color(0.30, 0.26, 0.20))
 	_floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_root3d.add_child(_floor)
+	## Lớp sương mây trắng xóa đường cắt thẳng ở 4 mép bản đồ & phủ biển mây bên ngoài (như MapEdge2D ở bản 2D).
+	_edge_mat = ShaderMaterial.new()
+	_edge_mat.shader = MAP_EDGE_SHADER
+	_edge_mat.render_priority = -40
+	_edge_mesh = MeshInstance3D.new()
+	_edge_mesh.name = "MapEdge3D"
+	var ep := PlaneMesh.new()
+	ep.size = Vector2(400, 400)
+	_edge_mesh.mesh = ep
+	_edge_mesh.material_override = _edge_mat
+	_edge_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_edge_mesh.visible = false
+	_root3d.add_child(_edge_mesh)
 	_cam = Camera3D.new()
 	_cam.fov = FOV
 	_cam.far = 200.0
@@ -494,15 +516,46 @@ func _process(delta: float) -> void:
 		_scan_t = SCAN_INTERVAL
 		_scan_ground()
 		_scan_statics()
-	_scan_dynamic()
+		_watch_roots()
+		_scan_dynamic()   ## quét đủ (phòng node đổi nhóm / loại sau khi vào cây); giữa 2 lần quét chỉ xử lý node mới vào / ra
+		_sync_2d()
+	else:
+		_take_changes()
 	## Camera TRƯỚC người / quái: chúng chọn hướng ảnh + xoay phần chân nằm đất theo camera của CHÍNH khung này
 	## (trước đây trễ 1 khung -> lúc xoay chân / bóng lắc theo sau thân).
 	_smooth_rotate(delta)
 	_update_camera()
 	_update_dynamic(delta)
 	_update_ground_indicators()
-	_fade_occluders()
+	_fade_occluders(delta)
 	_update_sky()
+
+## BẢN 2D (đất, nhà, cây, trời, người, quái, chiêu) nằm DƯỚI lớp 3D kín màn hình -> không vẽ, khỏi tốn gấp đôi. Chỉ tắt ở
+## RenderingServer: `visible` của node giữ nguyên (3D đọc nó để ẩn / hiện), logic 2D vẫn chạy đủ.
+## KHÔNG tắt Projectile: nó tự huỷ theo VisibleOnScreenNotifier2D, tắt vẽ là nó tưởng đã ra khỏi màn hình.
+## Lớp 3D bị ẩn (Thủ Thành tắt cả "UI") hoặc gỡ -> vẽ lại ngay. Gọi lại mỗi lần quét: node đổi visible là Godot tự bật vẽ.
+var _covered := false
+func _sync_2d(covered := true) -> void:
+	_covered = covered and _container != null and is_instance_valid(_container) and _container.is_visible_in_tree()
+	for id in _dynamic:
+		_draw_2d(_dynamic[id], not _covered)
+	if _world == null or not is_instance_valid(_world) or _world.map == null or not is_instance_valid(_world.map):
+		return
+	var map: VltkMap = _world.map
+	var items: Array = [map._g_base, map._g_covers, map._g_flat, map.above_root]
+	if _world.sky_node != null and is_instance_valid(_world.sky_node):
+		items.append(_world.sky_node)
+	for h in map.objects_root.get_children():
+		if _statics.has(h.get_instance_id()):
+			items.append(h)
+	for n: CanvasItem in items:
+		RenderingServer.canvas_item_set_visible(n.get_canvas_item(), not _covered and n.is_visible_in_tree())
+
+func _draw_2d(e: Dictionary, on: bool) -> void:
+	if e["kind"] == "projectile" or not is_instance_valid(e["src"]):
+		return
+	var n: CanvasItem = e["src"]
+	RenderingServer.canvas_item_set_visible(n.get_canvas_item(), on and n.visible and (not n.is_inside_tree() or n.is_visible_in_tree()))
 
 ## Bầu trời theo giờ / thời tiết (WorldClock, mọi máy như nhau). Mây trôi cùng hướng gió với sương mù 2D.
 func _update_sky() -> void:
@@ -511,6 +564,8 @@ func _update_sky() -> void:
 	## Trong động / trong nhà (MapIndoor): không có trời -> nền tối như đêm, xa tan vào bóng tối.
 	var indoor := MapIndoor.kind() != ""
 	_sky_mat.set_shader_parameter("indoor", indoor)
+	if _edge_mat != null:
+		_edge_mat.set_shader_parameter("dark_mode", indoor)
 	if indoor:
 		_env.fog_light_color = INDOOR_DARK
 		return
@@ -530,15 +585,16 @@ func _update_sky() -> void:
 	_sky_mat.set_shader_parameter("cover", cover)
 	_sky_mat.set_shader_parameter("grey", grey)
 	_sky_mat.set_shader_parameter("sun_dir", -sun_dir())
+	if _edge_mat != null:
+		_edge_mat.set_shader_parameter("night", night)
+		_edge_mat.set_shader_parameter("grey", grey)
 	## màu sương xa = màu chân trời của bầu trời (cùng công thức trong shader)
 	var hz := Color(0.86, 0.90, 0.94).lerp(Color(0.20, 0.24, 0.36), night)
 	hz = hz.lerp(hz * 0.75 + Color(0.14, 0.14, 0.14), grey * 0.6)
 	_env.fog_light_color = hz
 
-## CAMERA CHIẾU THẲNG (orthographic), nghiêng cam_pitch_deg: ở góc mặc định (30°, không xoay) khớp 2D TỪNG ĐIỂM —
-## 1 px màn hình = 1 px ngang = 2 px sâu logic (sin 30° = 0,5) = 1/0,866 px cao; tâm + zoom lấy đúng của Camera2D.
-## (Camera phối cảnh cũ làm méo: đạn ở gần camera bị đẩy ra xa tới ~50%, đường đạn / vòng đạn sai hình.)
-## cam_ortho = false: trở lại phối cảnh (FOV) để thử cảm giác 3D sâu hơn.
+## CAMERA PHỐI CẢNH (cam_ortho = false, mặc định): xa nhỏ gần to, có chiều sâu, lớp sương xa và bầu trời chân trời 360°.
+## cam_ortho = true: chiếu thẳng (orthographic) khớp bản 2D từng điểm.
 static var cam_ortho := false
 func _update_camera() -> void:
 	var p := get_tree().get_first_node_in_group("player") as Node2D
@@ -570,8 +626,9 @@ func _update_camera() -> void:
 		_cam.look_at(target, Vector3.UP)
 		if _floor != null:
 			_floor.position = Vector3(target.x, -0.03, target.z)
+		_update_map_edge(target)
 		return
-	## PHỐI CẢNH (mặc định): xa nhỏ, gần to. Khoảng lùi chọn sao cho TẠI ĐIỂM NHÌN (nhân vật) khung cao đúng bằng khung
+	## PHỐI CẢNH (cam_ortho = false): xa nhỏ, gần to. Khoảng lùi chọn sao cho TẠI ĐIỂM NHÌN (nhân vật) khung cao đúng bằng khung
 	## 2D -> nhân vật / cỡ hình quanh nhân vật như bản 2D; phía trên màn hình (xa) nhỏ dần, phía dưới (gần) to dần.
 	var low_p := clampf((PITCH_DEG - cam_pitch_deg) / (PITCH_DEG - PITCH_MIN), 0.0, 1.0)
 	var target_p := to3d(focus2) + Vector3(0, 0.45 * low_p, 0)
@@ -588,6 +645,27 @@ func _update_camera() -> void:
 	_update_load_radius(pitch, frame_h, dist_p)
 	if _floor != null:
 		_floor.position = Vector3(target_p.x, -0.03, target_p.z)
+	_update_map_edge(target_p)
+
+## Cập nhật khung 4 mép bản đồ (min_x..max_x, min_y..max_y) cho tấm sương mây trắng xóa mép nền 3D.
+func _update_map_edge(center: Vector3) -> void:
+	if _edge_mesh == null or _edge_mat == null:
+		return
+	var map: VltkMap = _world.map if _world != null and is_instance_valid(_world) else null
+	if map == null or not is_instance_valid(map) or map.data.is_empty() or not map.data.has("min_x") or not map.data.has("max_y"):
+		_edge_mesh.visible = false
+		return
+	if _edge_map != map:
+		_edge_map = map
+		var d := map.data
+		var x0 := (map.global_position.x + float(d["min_x"]) * 512.0) * PX
+		var z0 := (map.global_position.y + float(d["min_y"]) * 512.0) * 2.0 * PX
+		var x1 := (map.global_position.x + (float(d["max_x"]) + 1.0) * 512.0) * PX
+		var z1 := (map.global_position.y + (float(d["max_y"]) + 1.0) * 512.0) * 2.0 * PX
+		_edge_mat.set_shader_parameter("map_min", Vector2(x0, z0))
+		_edge_mat.set_shader_parameter("map_max", Vector2(x1, z1))
+	_edge_mesh.position = Vector3(center.x, 0.009, center.z)
+	_edge_mesh.visible = true
 
 ## Sương xa bắt đầu sau điểm nhìn (nhân vật) ~18 m -> quanh người vẫn rõ, xa dần mới nhạt vào chân trời.
 func _set_fog_range(focus_dist: float) -> void:
@@ -635,18 +713,12 @@ func _set_load_radius(r: int) -> void:
 ## Khối tĩnh che nhân vật (nằm giữa camera và nhân vật) -> làm mờ, như game 3D góc nhìn từ trên.
 var _faded := {}
 var _bill_yaw := 0.0
-func _fade_occluders() -> void:
+const FADE_INTERVAL := 0.1   ## giây: xét vật che 10 lần / giây là đủ (duyệt mọi nhà / cây mỗi khung rất tốn)
+var _fade_t := 0.0
+func _fade_occluders(delta: float) -> void:
 	var p := get_tree().get_first_node_in_group("player") as Node2D
 	if p == null:
 		return
-	var pp := to3d(VltkMath.ground_of(p)) + Vector3(0, 0.45, 0)
-	## Camera chiếu thẳng: tia song song hướng nhìn -> lấy điểm xuất phát lùi từ nhân vật ngược hướng nhìn.
-	var from := pp + _cam.global_basis.z * 40.0 if _cam.projection == Camera3D.PROJECTION_ORTHOGONAL else _cam.global_position
-	var dir := pp - from
-	var dist := dir.length()
-	if dist < 0.001:
-		return
-	dir /= dist
 	var turned := not is_equal_approx(_bill_yaw, cam_yaw)
 	_bill_yaw = cam_yaw
 	if turned or _cover_cards.size() > _cover_prune_at:
@@ -659,32 +731,53 @@ func _fade_occluders() -> void:
 				keep.append(c)
 		_cover_cards = keep
 		_cover_prune_at = keep.size() * 2 + 256
+	if turned:   ## xoay camera: tấm cây / đá quay theo NGAY khung này
+		for id in _statics:
+			if is_instance_valid(_statics[id]):
+				for c in (_statics[id] as Node3D).get_meta("cards", []):
+					if is_instance_valid(c) and (c as Node).has_meta("billboard"):
+						_turn_card(c as Node3D)
+	_fade_t -= delta
+	if _fade_t > 0.0:
+		return
+	_fade_t = FADE_INTERVAL
+	var pp := to3d(VltkMath.ground_of(p)) + Vector3(0, 0.45, 0)
+	## Camera chiếu thẳng: tia song song hướng nhìn -> lấy điểm xuất phát lùi từ nhân vật ngược hướng nhìn.
+	var from := pp + _cam.global_basis.z * 40.0 if _cam.projection == Camera3D.PROJECTION_ORTHOGONAL else _cam.global_position
+	var dir := pp - from
+	var dist := dir.length()
+	if dist < 0.001:
+		return
+	dir /= dist
 	var now := {}
 	for id in _statics:
-		var root: Node3D = _statics[id]
-		if not is_instance_valid(root) or not root.visible:
+		var raw_root: Variant = _statics[id]
+		if not is_instance_valid(raw_root):
+			continue
+		var root := raw_root as Node3D
+		if not root.visible:
 			continue
 		for c in root.get_meta("cards", []):
-			var mi := c as MeshInstance3D
-			if turned and mi.has_meta("billboard"):
-				_turn_card(mi)
-			if int(mi.get_meta("vsurf")) < 0:
+			if not is_instance_valid(c):
 				continue
+			var mi := c as MeshInstance3D
 			var d2 := Vector2(mi.position.x - pp.x, mi.position.z - pp.z)
 			if d2.length_squared() > 900.0:   ## 30 m: nhìn thấp thì cây / nhà xa phía trước cũng che
+				continue
+			if int(mi.get_meta("vsurf")) < 0:
 				continue
 			if _ray_card(from, dir, mi) < dist or _covers_player(mi, pp):
 				now[mi.get_instance_id()] = mi
 	for k in _faded.keys():
 		if not now.has(k):
-			var m: MeshInstance3D = _faded[k]
-			if is_instance_valid(m):
-				m.set_surface_override_material(int(m.get_meta("vsurf")), _vert_material(m, false))
+			var raw_m: Variant = _faded[k]
+			if is_instance_valid(raw_m):
+				_set_card_faded(raw_m as MeshInstance3D, false)
 			_faded.erase(k)
 	for k in now:
 		if not _faded.has(k):
 			var m: MeshInstance3D = now[k]
-			m.set_surface_override_material(int(m.get_meta("vsurf")), _vert_material(m, true))
+			_set_card_faded(m, true)
 			_faded[k] = m
 
 ## Tấm hình phủ lên nhân vật trên MÀN HÌNH (khung chiếu 8 góc chứa điểm thân / đầu / chân) và đứng GẦN camera hơn
@@ -738,7 +831,7 @@ func _scan_ground() -> void:
 	for s in map._g_covers.get_children():
 		if s is Sprite2D:
 			var ck := cover_kind(str(s.get_meta("img", "")))
-			if ck != "":
+			if ck != "" or has_nature(str(s.get_meta("img", ""))):
 				_ensure_cover_card(s as Sprite2D, ck, seen)
 			else:
 				_ensure_ground(s, s, _cover_lift(s), seen, false)
@@ -780,6 +873,11 @@ func _ensure_cover_card(s: Sprite2D, ck: String, seen: Dictionary) -> void:
 	var id := s.get_instance_id() * 31 + s.get_instance_id()
 	seen[id] = true
 	if _ground.has(id) or s.texture == null:
+		return
+	var small := make_nature(s, str(s.get_meta("img", "")))
+	if small != null:
+		_ground[id] = small
+		_ground_root.add_child(small)
 		return
 	var rect := s.get_rect()
 	var reg := s.region_rect if s.region_enabled else Rect2(Vector2.ZERO, Vector2(s.texture.get_size()))
@@ -968,6 +1066,9 @@ const FADE_ALPHA := 0.12   ## vật che nhân vật: gần trong suốt (nhìn t
 static var _struct_model_file := {}   ## tên ảnh -> đường dẫn model ("" = không có)
 
 func make_structure(h: Node2D, above: bool) -> Node3D:
+	var small := _make_nature_of(h)   ## cỏ, hoa, đá, gỗ, vật nhỏ dưới nền: model 3D thật
+	if small != null:
+		return small
 	var blocks := _make_blocks(h, above)
 	if blocks == null:
 		return null
@@ -983,6 +1084,8 @@ func make_structure(h: Node2D, above: bool) -> Node3D:
 	if sprites.is_empty():
 		blocks.visible = true
 		return root
+	if _world != null and is_instance_valid(_world) and _world.map != null:
+		_layout_map = str(_world.map.map_dir).get_file()
 	var lay := _layout_piece(h, sprites[0])
 	if not lay.is_empty():
 		_attach_layout(root, lay)
@@ -1072,7 +1175,12 @@ static var _layouts := {}         ## tên model -> {pivot, pieces}
 static var _layout_by_img := {}   ## tên ảnh mảnh -> [{name, x, y}]
 static var _layouts_loaded := false
 static var _layout_unattached := {}   ## tên model có bố cục nhưng attached = false -> không đặt theo cách nào
-var _layout_members := {}         ## khoá cụm "tên@x,y" -> [root của từng mảnh]
+static var _layout_map := ""          ## tên thư mục map đang dựng ("map_202"), so với mục "maps" của layouts.json
+## CỤM ĐANG CÓ TRÊN MAP: tên model -> [{key, origin, members: [root của từng mảnh]}]. Các mảnh của 1 vách trong dữ liệu
+## map lệch nhau vài px (làm tròn khi xuất, ảnh ráp lại theo mép) nên gốc tính ra không trùng khít: gom theo khoảng cách
+## (LAYOUT_JOIN_PX, hoặc "tol" riêng của model). 1 cụm không có 2 mảnh cùng ảnh -> 2 vách sát nhau không bị gộp làm 1.
+const LAYOUT_JOIN_PX := 8.0
+var _layout_clusters := {}
 
 static func _load_layouts() -> void:
 	if _layouts_loaded:
@@ -1089,12 +1197,38 @@ static func _load_layouts() -> void:
 		if not bool(L.get("attached", true)):
 			_layout_unattached[name] = true   ## đã dựng nhưng chưa gắn map (structure3d.py attach)
 			continue
-		_layouts[name] = L
+		_layouts[name] = L   ## có mục "maps" = chỉ gắn ở các map đó (structure3d.py attach --map)
+		if L.has("cut_of"):
+			continue   ## bản cắt: chỉ đặt qua mục "cuts" của model gốc (_layout_cut)
 		for p in L.get("pieces", []):
 			var img := str(p["img"])
 			if not _layout_by_img.has(img):
 				_layout_by_img[img] = []
 			_layout_by_img[img].append({"name": str(name), "x": float(p["x"]), "y": float(p["y"])})
+
+## Model được gắn ở map đang dựng? Không có mục "maps" = mọi map.
+static func _layout_on_map(name: String) -> bool:
+	var maps: Array = (_layouts.get(name, {}) as Dictionary).get("maps", [])
+	return maps.is_empty() or maps.has(_layout_map)
+
+## Chỗ này map chỉ dùng một phần số mảnh -> tên bản cắt chỉ gồm các mảnh đó ("" = dùng nguyên model). Danh sách chỗ ghi
+## sẵn trong layouts.json ("cuts": {map: [[x, y, tên bản cắt]]}, structure3d.py cuts) vì map dỡ / nạp dần từng vùng: lúc
+## mảnh đầu tới chưa biết các mảnh kia có hay không. Tên "-" = chưa dựng bản cắt: chỗ đó giữ ảnh 2D, không hiện thừa khối.
+static func _layout_cut(name: String, img: String, origin: Vector2) -> String:
+	var L: Dictionary = _layouts[name]
+	var best_d := float(L.get("tol", LAYOUT_JOIN_PX))
+	var best := ""
+	for c: Array in (L.get("cuts", {}) as Dictionary).get(_layout_map, []):
+		var d := maxf(absf(float(c[0]) - origin.x), absf(float(c[1]) - origin.y))
+		var cn := str(c[2])
+		if d <= best_d and cn == "-":
+			best_d = d
+			best = cn
+		elif d <= best_d and _layouts.has(cn) and _struct_model_path(cn) != "" \
+				and (_layouts[cn]["pieces"] as Array).any(func(p): return str(p["img"]) == img):
+			best_d = d
+			best = cn
+	return best
 
 ## Mảnh ảnh này thuộc cụm có model? -> {key, name, origin}; {} = không.
 static func _layout_piece(h: Node2D, sp: Sprite2D) -> Dictionary:
@@ -1103,18 +1237,53 @@ static func _layout_piece(h: Node2D, sp: Sprite2D) -> Dictionary:
 	if img == "" or not _layout_by_img.has(img):
 		return {}
 	for e in _layout_by_img[img]:
-		if _struct_model_path(e["name"]) == "":
+		if not _layout_on_map(e["name"]) or _struct_model_path(e["name"]) == "":
 			continue
 		var origin: Vector2 = sp.global_transform.origin - Vector2(e["x"], e["y"])
-		return {"key": "%s@%d,%d" % [e["name"], roundi(origin.x), roundi(origin.y)], "name": e["name"], "origin": origin}
+		var cut := _layout_cut(e["name"], img, origin)
+		if cut == "-":
+			continue
+		if cut != "":
+			for p in _layouts[cut]["pieces"]:
+				if str(p["img"]) == img:
+					origin = sp.global_transform.origin - Vector2(float(p["x"]), float(p["y"]))
+			return {"key": "%s@%d,%d" % [cut, roundi(origin.x), roundi(origin.y)], "name": cut, "origin": origin, "img": img}
+		return {"key": "%s@%d,%d" % [e["name"], roundi(origin.x), roundi(origin.y)], "name": e["name"], "origin": origin, "img": img}
 	return {}
 
+## Cụm đang có nhận được mảnh này (gần nhất trong tầm gom, chưa có ảnh này); {} = phải mở cụm mới.
+func _find_layout_cluster(lay: Dictionary) -> Dictionary:
+	var best := {}
+	var best_d := float((_layouts.get(lay["name"], {}) as Dictionary).get("tol", LAYOUT_JOIN_PX))
+	var alive: Array = []
+	for c: Dictionary in _layout_clusters.get(lay["name"], []):
+		var members: Array = (c["members"] as Array).filter(func(n): return is_instance_valid(n) and not (n as Node).is_queued_for_deletion())
+		c["members"] = members
+		if members.is_empty():
+			continue
+		alive.append(c)
+		var o: Vector2 = c["origin"]
+		var d := maxf(absf(o.x - lay["origin"].x), absf(o.y - lay["origin"].y))
+		if d > best_d:
+			continue
+		if d >= 1.0 and members.any(func(n): return (n.get_meta("layout") as Dictionary)["img"] == lay["img"]):
+			continue
+		best = c
+		best_d = d
+	_layout_clusters[lay["name"]] = alive
+	return best
+
 func _attach_layout(root: Node3D, lay: Dictionary) -> void:
+	var c := _find_layout_cluster(lay)
+	if c.is_empty():
+		c = {"key": lay["key"], "origin": lay["origin"], "members": []}
+		(_layout_clusters[lay["name"]] as Array).append(c)
+	lay = lay.duplicate()
+	lay["cluster"] = c
+	lay["origin"] = c["origin"]   ## cả cụm dùng 1 gốc: mảnh khác nhận lại model thì model không nhích
 	root.set_meta("layout", lay)
-	var members: Array = (_layout_members.get(lay["key"], []) as Array).filter(func(n): return is_instance_valid(n))
-	members.append(root)
-	_layout_members[lay["key"]] = members
-	for m in members:
+	(c["members"] as Array).append(root)
+	for m in c["members"]:
 		if m != root and (m as Node).has_meta("layout_owner"):
 			return
 	_place_layout_model(root)
@@ -1126,6 +1295,10 @@ func _place_layout_model(root: Node3D) -> void:
 		return
 	var pv: Array = (_layouts[lay["name"]] as Dictionary).get("pivot", [0, 0])
 	model.position = to3d(lay["origin"] + Vector2(float(pv[0]), float(pv[1])))
+	## "lift" (px ảnh): vật đứng TRÊN vật khác (phần trên cổng đá trên 4 trụ, tháp đèn trên nóc chòi). Dời dọc tia nhìn
+	## (cao thêm lift px + ra trước lift px): góc mặc định không đổi 1 điểm ảnh, xoay camera thì vẫn chồng đúng chỗ.
+	var lift := float((_layouts[lay["name"]] as Dictionary).get("lift", 0.0)) / 100.0
+	model.position += Vector3(0, lift / cos(deg_to_rad(30.0)), lift / sin(deg_to_rad(30.0)))
 	soft_alpha_display(model)
 	root.add_child(model)
 	start_structure_anim(model, lay["origin"])
@@ -1133,11 +1306,128 @@ func _place_layout_model(root: Node3D) -> void:
 	root.tree_exiting.connect(_on_layout_owner_exit.bind(root), CONNECT_ONE_SHOT)
 
 func _on_layout_owner_exit(root: Node3D) -> void:
-	var key: String = (root.get_meta("layout") as Dictionary)["key"]
-	for m in _layout_members.get(key, []):
+	for m in ((root.get_meta("layout") as Dictionary)["cluster"] as Dictionary)["members"]:
 		if m != root and is_instance_valid(m) and (m as Node).is_inside_tree() and not (m as Node).is_queued_for_deletion():
 			_place_layout_model(m)
 			return
+
+## VẬT NHỎ DƯỚI NỀN (cỏ, hoa, bụi, lau, đá, gốc cây, khúc gỗ, hũ, thùng...): data/avatar3d/structures/nature/<tên>.glb,
+## chỗ đặt ở layouts_nature.json (ghi bởi tools/structure3d_build/nature/finish.py; cùng cách tính với layouts.json).
+## Map có hàng nghìn chỗ đặt nên mỗi vật chỉ là 1 MeshInstance3D: lưới + vật liệu nạp 1 lần, dùng chung. Cây cỏ dùng shader
+## gió như tấm cây. Cây to không nằm trong danh sách (vẫn là tấm hình quay theo camera).
+const NATURE_DIR := "res://data/avatar3d/structures/nature/"
+const NATURE_FILE := "res://data/avatar3d/structures/layouts_nature.json"
+static var nature_3d := true          ## model 3D cho vật nhỏ dưới nền (layouts_nature.json); false = tấm hình đứng như cũ
+static var _nature_by_img := {}       ## tên ảnh -> {file, plant, offset, first}
+static var _nature_loaded := false
+static var _nature_models := {}       ## tên file -> {mesh, normal: [vật liệu], faded: [vật liệu]}; {} = không nạp được
+
+static func _load_nature() -> void:
+	_nature_loaded = true
+	var d: Variant = JSON.parse_string(JsonFile.read_text(NATURE_FILE)) if JsonFile.exists(NATURE_FILE) else null
+	if not d is Dictionary:
+		return
+	var models: Dictionary = d.get("models", {})
+	for name in models:
+		var L: Dictionary = models[name]
+		var pieces: Array = L.get("pieces", [])
+		for i in pieces.size():
+			_nature_by_img[str(pieces[i]["img"])] = {"file": str(L.get("model", name)), "plant": str(L.get("kind", "")) == "plant", "first": i == 0,
+				"offset": Vector2(float(L["pivot"][0]) - float(pieces[i]["x"]), float(L["pivot"][1]) - float(pieces[i]["y"]))}
+
+static func _nature_model(file: String, plant: bool) -> Dictionary:
+	if _nature_models.has(file):
+		return _nature_models[file]
+	var out := {}
+	var path := NATURE_DIR + file + ".glb"
+	var ps := load(path) as PackedScene if ResourceLoader.exists(path) else null
+	var scene := ps.instantiate() if ps != null else null
+	if scene != null:
+		var meshes: Array = []
+		_collect_mesh_instances(scene, meshes)
+		if not meshes.is_empty() and (meshes[0] as MeshInstance3D).mesh != null:
+			var mesh: Mesh = (meshes[0] as MeshInstance3D).mesh
+			var normal: Array = []
+			var faded: Array = []
+			for i in mesh.get_surface_count():
+				var bm := mesh.surface_get_material(i) as BaseMaterial3D
+				var tex: Texture2D = bm.albedo_texture if bm != null else null
+				if tex == null:
+					continue
+				var cut := bm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED
+				if plant and tree_wind:
+					var w := _wind_material(tex, false)
+					w.set_shader_parameter("scissor", 0.5)   ## ảnh đã bỏ bóng vẽ sẵn: giữ được lá mảnh hơn ngưỡng 0,7
+					normal.append(w)
+					faded.append(_wind_material(tex, true))
+				else:
+					normal.append(_tex_material(tex, cut))
+					faded.append(_tex_soft_material(tex, FADE_ALPHA))
+			if normal.size() == mesh.get_surface_count():
+				out = {"mesh": mesh, "normal": normal, "faded": faded}
+		scene.free()
+	_nature_models[file] = out
+	return out
+
+## Vật nhỏ ứng với ảnh `img` của sprite này; null = không có model (dựng như cũ).
+static func make_nature(sp: Sprite2D, img: String) -> Node3D:
+	if not nature_3d:
+		return null
+	if not _nature_loaded:
+		_load_nature()
+	var e: Dictionary = _nature_by_img.get(img.get_file().get_basename(), {})
+	if e.is_empty():
+		return null
+	var m := _nature_model(e["file"], e["plant"])
+	if m.is_empty():
+		return null
+	var root := Node3D.new()
+	if not e["first"]:
+		return root   ## lát thứ 2 của vật bị cắt đôi: lát đầu đã đặt cả model
+	var mi := MeshInstance3D.new()
+	mi.mesh = m["mesh"]
+	mi.position = to3d(sp.global_transform.origin + (e["offset"] as Vector2))
+	mi.set_meta("nature", e["file"])
+	_set_nature_faded(mi, false)
+	var box := mi.mesh.get_aabb()
+	var z := box.get_center().z
+	mi.set_meta("vsurf", 0)
+	mi.set_meta("feet", PackedVector3Array([Vector3(box.position.x, 0, z), Vector3(box.end.x, 0, z)]))
+	mi.set_meta("h", box.end.y)
+	if e["plant"]:   ## lớp tuyết phủ (SnowField) nhận cây qua 2 mục này
+		mi.set_meta("tex", (m["mesh"].surface_get_material(0) as BaseMaterial3D).albedo_texture)
+		mi.set_meta("wind", true)
+	mi.extra_cull_margin = 0.2
+	root.add_child(mi)
+	return root
+
+static func has_nature(img: String) -> bool:
+	if not _nature_loaded:
+		_load_nature()
+	var e: Dictionary = _nature_by_img.get(img.get_file().get_basename(), {}) if nature_3d else {}
+	return not e.is_empty() and not _nature_model(e["file"], e["plant"]).is_empty()
+
+func _make_nature_of(h: Node2D) -> Node3D:
+	for c in h.get_children():
+		if c is Sprite2D and (c as Sprite2D).texture != null:
+			var root := make_nature(c as Sprite2D, str(h.get_meta("img", "")))
+			if root != null:
+				root.visible = h.is_visible_in_tree()
+				root.set_meta("cards", root.get_children())
+			return root
+	return null
+
+static func _set_nature_faded(mi: MeshInstance3D, faded: bool) -> void:
+	var mats: Array = (_nature_models[mi.get_meta("nature")] as Dictionary)["faded" if faded else "normal"]
+	for i in mats.size():
+		mi.set_surface_override_material(i, mats[i])
+
+## Bản làm mờ (vật che nhân vật) / bản thường của tấm hình hoặc vật nhỏ.
+static func _set_card_faded(mi: MeshInstance3D, faded: bool) -> void:
+	if mi.has_meta("nature"):
+		_set_nature_faded(mi, faded)
+	else:
+		mi.set_surface_override_material(int(mi.get_meta("vsurf")), _vert_material(mi, faded))
 
 ## Model thay ảnh (theo tên file ảnh trong map). null = chưa có.
 static func _structure_model(h: Node2D) -> Node3D:
@@ -1145,7 +1435,7 @@ static func _structure_model(h: Node2D) -> Node3D:
 	if name == "":
 		return null
 	_load_layouts()
-	if _layout_unattached.has(name):
+	if _layout_unattached.has(name) or (_layouts.has(name) and not _layout_on_map(name)):
 		return null
 	return _load_struct_model(name)
 
@@ -1256,8 +1546,8 @@ static func start_structure_anim(model: Node3D, seed_pos: Vector2) -> AnimationP
 		vis.aabb = aabb
 		model.add_child(vis)
 		player.active = false   ## bật khi vào màn hình (chưa từng thấy thì không chạy)
-		vis.screen_entered.connect(func(): if is_instance_valid(player): player.active = true)
-		vis.screen_exited.connect(func(): if is_instance_valid(player): player.active = false)
+		vis.screen_entered.connect(player.set.bind(&"active", true))
+		vis.screen_exited.connect(player.set.bind(&"active", false))
 	return player
 
 static func _model_aabb(n: Node, xf: Transform3D) -> AABB:
@@ -1858,7 +2148,10 @@ static func _avg_color(tex: Texture2D) -> Color:
 
 ## ---------- nhân vật / quái / chiêu ----------
 
+const DamageNumber := preload("res://effects/damage_number.gd")
 func _kind_of(n: Node) -> String:
+	if n is DamageNumber:   ## đông nhất, xét trước
+		return "damage"
 	if n is VltkMissile:
 		return "missile"
 	if n is VltkEffect:
@@ -1874,35 +2167,79 @@ func _kind_of(n: Node) -> String:
 	if n is CharacterBody2D or n.is_in_group("npc_actor") or n.is_in_group("enemies") or n.is_in_group("player") \
 			or n.is_in_group("other_players") or n.is_in_group("allies"):
 		return "actor"
-	if n.scene_file_path.ends_with("damage_number.tscn"):
-		return "damage"
 	return ""
 
 func _scan_dynamic() -> void:
+	_entered.clear()
+	_exited.clear()
 	var map: VltkMap = _world.map
 	var seen := {}
 	for root in [map.objects_root, _world]:
 		for n in root.get_children():
-			if not (n is Node2D) or n == self:
-				continue
-			var id: int = n.get_instance_id()
-			if _dynamic.has(id):
-				seen[id] = true
-				continue
-			var kind := _kind_of(n)
-			if kind == "":
-				continue
-			seen[id] = true
-			var e := _make_dynamic(n, kind)
-			if not e.is_empty():
-				_dynamic[id] = e
-				_dyn_root.add_child(e["node"])
+			if n is Node2D:
+				var id: int = n.get_instance_id()
+				if _dynamic.has(id) or _add_dynamic(n):
+					seen[id] = true
 	for id in _dynamic.keys():
-		var e: Dictionary = _dynamic[id]
-		if not seen.has(id) or not is_instance_valid(e["src"]):
-			if is_instance_valid(e["node"]):
-				e["node"].queue_free()
-			_dynamic.erase(id)
+		if not seen.has(id) or not is_instance_valid(_dynamic[id]["src"]):
+			_drop_dynamic(id)
+
+func _add_dynamic(n: Node2D) -> bool:
+	var id: int = n.get_instance_id()
+	if _statics.has(id):   ## nhà / cây đã dựng: khỏi dò loại
+		return false
+	var kind := _kind_of(n)
+	if kind == "":
+		return false
+	var e := _make_dynamic(n, kind)
+	if e.is_empty():
+		return false
+	_dynamic[id] = e
+	_dyn_root.add_child(e["node"])
+	if _covered:
+		_draw_2d(e, false)
+	return true
+
+func _drop_dynamic(id: int) -> void:
+	var e: Dictionary = _dynamic[id]
+	_draw_2d(e, true)   ## node dùng lại (ObjectPool): trả về trạng thái vẽ bình thường
+	if is_instance_valid(e["node"]):
+		if e["kind"] == "damage" and _num_pool.size() < NUM_POOL_MAX:
+			_dyn_root.remove_child(e["node"])
+			_num_pool.append(e["node"])
+		else:
+			e["node"].queue_free()
+	_dynamic.erase(id)
+
+const NUM_POOL_MAX := 256
+var _num_pool: Array[Label3D] = []
+
+## Node vào / ra 2 gốc (objects_root, world) giữa 2 lần quét: chỉ ghi lại, _take_changes xử lý ở khung hình kế.
+var _entered: Array = []
+var _exited: Array[int] = []
+func _watch_roots() -> void:
+	for root: Node in [_world.map.objects_root, _world]:
+		if not root.child_entered_tree.is_connected(_on_child_entered):
+			root.child_entered_tree.connect(_on_child_entered)
+			root.child_exiting_tree.connect(_on_child_exiting)
+
+func _on_child_entered(n: Node) -> void:
+	if n is Node2D:
+		_entered.append(n)
+
+func _on_child_exiting(n: Node) -> void:
+	_exited.append(n.get_instance_id())
+
+func _take_changes() -> void:
+	for id in _exited:
+		if _dynamic.has(id):
+			_drop_dynamic(id)
+	_exited.clear()
+	for n in _entered:
+		if is_instance_valid(n) and n.is_inside_tree() and not _dynamic.has(n.get_instance_id()) \
+				and (n.get_parent() == _world or n.get_parent() == _world.map.objects_root):
+			_add_dynamic(n)
+	_entered.clear()
 
 func _make_dynamic(n: Node2D, kind: String) -> Dictionary:
 	match kind:
@@ -1932,13 +2269,16 @@ func _make_dynamic(n: Node2D, kind: String) -> Dictionary:
 			## Xác quái: diễn động tác CHẾT bằng chính frame 2D (ActorFrames3D).
 			return {"src": n, "kind": kind, "node": ActorFrames3D.new(n)}
 		"damage":
-			var l := Label3D.new()
-			l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-			l.no_depth_test = true
-			l.font_size = 40
-			l.outline_size = 10
-			l.pixel_size = 0.006
-			return {"src": n, "kind": kind, "node": l, "y0": n.global_position.y}
+			## Đông quái sinh vài trăm số mỗi giây -> dùng lại Label3D.
+			var l: Label3D = _num_pool.pop_back()
+			if l == null:
+				l = Label3D.new()
+				l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+				l.no_depth_test = true
+				l.font_size = 40
+				l.outline_size = 10
+				l.pixel_size = 0.006
+			return {"src": n, "kind": kind, "node": l, "y0": n.global_position.y, "al": -1.0}
 	return {}
 
 ## Nhân vật / quái / NPC -> HÌNH DỰNG TỪ FRAME 2D (ActorFrames3D: đứng/chạy/đánh/chiêu/chết y bản 2D) + tên + thanh máu.
@@ -2064,19 +2404,88 @@ func _blob(c: Color, radius: float, emissive: bool, alpha: float = 1.0) -> MeshI
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
 
+## Ngoài khung nhìn (chừa lề `margin` m cho hình cao / rộng) thì khỏi dựng hình.
+var _view_inv := Transform3D()
+var _view_tan := Vector2.ONE    ## tan nửa góc nhìn ngang / dọc
+func _prepare_view() -> void:
+	_view_inv = _cam.global_transform.affine_inverse()
+	var t := tan(deg_to_rad(_cam.fov * 0.5))
+	_view_tan = Vector2(t * _vp.size.x / maxf(1.0, _vp.size.y), t)
+
+func _in_view(p: Vector3, margin: float) -> bool:
+	if _cam.projection == Camera3D.PROJECTION_ORTHOGONAL:
+		return true
+	var q := _view_inv * p
+	if q.z > margin:
+		return false
+	var d := maxf(-q.z, 0.0)
+	return absf(q.x) <= d * _view_tan.x + margin and absf(q.y) <= d * _view_tan.y + margin
+
+const VIEW_MARGIN := 3.0      ## m: nhân vật / quái (cộng thêm chiều cao hình — boss)
+const VIEW_MARGIN_FX := 6.0   ## m: chiêu (vòng nổ rộng)
+## ĐÔNG QUÁI: con ở xa người chơi chỉ đổi hình vài lần mỗi giây; vị trí + thanh máu vẫn đúng từng khung. Đổi động tác, đổi
+## màu nhuộm (trúng đòn, băng), xoay camera thì đổi hình ngay. Boss và lúc ít quái không áp dụng.
+const CROWD_MIN := 30          ## số quái đang hiện từ mức này mới giảm nhịp
+const NEAR_M := 3.5            ## m quanh người chơi: luôn đủ nhịp
+const MID_M := 6.0
+const MID_MSEC := 90
+const FAR_MSEC := 150
+var _crowd := 0                ## số quái hiện ở khung trước
+var _center := Vector3.ZERO    ## chỗ người chơi đứng
+
+## true = khung này con quái giữ hình cũ (đã đặt vị trí + thanh máu).
+func _hold_pose(e: Dictionary, m: VltkMonster, n3: Node3D, now: int) -> bool:
+	var ms: MonsterSprite = m._sprite
+	if _crowd < CROWD_MIN or ms == null or ms._sprite == null or e["model"] != null:
+		return false
+	var due: int = e.get("pose_due", 0)
+	if now < due and e["pose_act"] == ms.pose_action and e["pose_yaw"] == cam_yaw and e.get("pose_pitch", -1.0) == cam_pitch_deg and e["pose_col"] == ms._sprite.modulate:
+		n3.position = to3d(VltkMath.ground_of(m))
+		if e["pose_hp"] != m.health:
+			e["pose_hp"] = m.health
+			_sync_hp_2d(e, e["hp"])
+		return true
+	var d2 := n3.position.distance_squared_to(_center)
+	if d2 < NEAR_M * NEAR_M or bool(m.data.get("boss", false)):
+		e["pose_due"] = 0
+		return false
+	var step := MID_MSEC if d2 < MID_M * MID_M else FAR_MSEC
+	## Lần đầu lệch nhịp theo từng con -> cả đợt sinh cùng lúc không đổi hình cùng 1 khung.
+	e["pose_due"] = now + (step if due > 0 else int(m.get_instance_id() >> 1) % step)
+	e["pose_act"] = ms.pose_action
+	e["pose_yaw"] = cam_yaw
+	e["pose_pitch"] = cam_pitch_deg
+	e["pose_col"] = ms._sprite.modulate
+	e["pose_hp"] = m.health
+	return false
+
 func _update_dynamic(delta: float) -> void:
+	_prepare_view()
+	var now := Time.get_ticks_msec()
+	var seen := 0
+	var p := get_tree().get_first_node_in_group("player") as Node2D
+	if p != null:
+		_center = to3d(VltkMath.ground_of(p))
+	ActorFrames3D.rebuild_until = Time.get_ticks_usec() + ActorFrames3D.REBUILD_BUDGET_USEC
 	for id in _dynamic:
 		var e: Dictionary = _dynamic[id]
 		var src: Node2D = e["src"]
 		var n3: Node3D = e["node"]
 		if not is_instance_valid(src) or not is_instance_valid(n3):
 			continue
-		n3.visible = src.is_visible_in_tree()
+		var margin := VIEW_MARGIN + float((e["half"] as Vector3).y) * 2.0 if e["kind"] == "actor" else VIEW_MARGIN_FX
+		n3.visible = src.is_visible_in_tree() and _in_view(to3d(src.global_position), margin)
 		if not n3.visible:
 			continue
 		match e["kind"]:
 			"actor":
+				if src is VltkMonster:
+					seen += 1
+					if _hold_pose(e, src, n3, now):
+						continue
 				_update_actor(e, src, delta)
+				if (e["frames"] as ActorFrames3D).waiting():
+					e["pose_due"] = 1   ## hết hạn mức dựng hình khung này -> khung sau dựng bù, không chờ hết nhịp
 			"missile", "effect":
 				## Gốc node 2D = điểm đất của đạn (to_world(logic)); độ cao Z đã nằm trong vị trí Sprite2D.
 				n3.position = to3d(src.global_position)
@@ -2096,13 +2505,18 @@ func _update_dynamic(delta: float) -> void:
 				(n3 as ActorFrames3D).refresh(src.global_position, delta)
 			"damage":
 				var lab := n3 as Label3D
-				var t := src.get_node_or_null("Text") as Label
+				var t: Label = src.text
 				if t != null:
-					lab.text = t.text
-					lab.modulate = Color(t.get_theme_color("font_color"), src.modulate.a)
+					## Đổi màu / độ mờ là Label3D dựng lại cả lưới chữ -> mờ dần theo 8 nấc thay vì mỗi khung 1 lần.
+					var al := ceilf(src.modulate.a * 8.0) / 8.0
+					if al != e["al"] or lab.text != t.text:
+						e["al"] = al
+						lab.text = t.text
+						lab.modulate = Color(t.get_theme_color("font_color"), al)
 				var rise := maxf(0.0, float(e["y0"]) - src.global_position.y)
 				n3.position = to3d(Vector2(src.global_position.x, float(e["y0"])) + Vector2(0, VltkWorld.FEET_OFFSET),
 					90.0 + rise / Z_SCREEN)
+	_crowd = seen
 
 ## Vật rớt trên đất: CHÉP KHUNG HÌNH 2D (GroundDrop.ground_frame: tiền / bí kíp / ảnh rơi đất của món / icon) thành tấm
 ## đứng quay theo camera + tên màu phẩm chất ở trên, y như 2D. Không có ảnh thì ô màu nhỏ.
@@ -2191,7 +2605,8 @@ func _update_actor(e: Dictionary, src: Node2D, delta: float) -> void:
 		var v3 := Vector3(mv.x, 0, mv.y * 2.0)
 		e["yaw"] = atan2(v3.x, v3.z)
 	var pivot: Node3D = e["pivot"]
-	if not pivot is Actor3DRig:   ## rig người tự quay theo hướng avatar 2D
+	var fb: Node3D = e["fallback"]
+	if fb != null and fb.visible:   ## mũi chỉ hướng của khối dự phòng (rig người tự quay theo hướng avatar 2D)
 		pivot.rotation.y = lerp_angle(pivot.rotation.y, float(e["yaw"]), minf(1.0, delta * 12.0))
 	var top := float(e["half"].y) * 2.0
 	var frames: ActorFrames3D = e["frames"]
@@ -2228,23 +2643,27 @@ func _update_actor(e: Dictionary, src: Node2D, delta: float) -> void:
 	elif frames.visible:
 		frames.refresh(g, delta)
 		top = frames.top
+		if frames.uses_full_billboard():
+			top *= Z_SCREEN / maxf(cos(deg_to_rad(cam_pitch_deg)), 0.5)
 		e["half"] = Vector3(maxf(0.2, frames.width * 0.5), top * 0.5, 0.25)
-	var fb: Node3D = e["fallback"]
 	if fb != null:
 		fb.visible = model == null and frames.empty and not frames.has_image_source()
 	if pivot is Actor3DRig and (pivot as Actor3DRig).mode != "frames":
 		top = 0.9
 	var label: Label3D = e["label"]
-	label.position.y = top + 0.22
-	(e["hp"] as Node3D).position.y = top + 0.08
-	var ratio := 1.0
-	if "health" in src and "max_health" in src and float(src.get("max_health")) > 0.0:
-		ratio = clampf(float(src.get("health")) / float(src.get("max_health")), 0.0, 1.0)
 	var hp: Node3D = e["hp"]
-	var fill := hp.get_child(1) as Sprite3D
-	fill.region_rect = Rect2(0, 0, maxf(1.0, HP_TEX_W * ratio), 1)
-	## Như 2D: ai có máu (người chơi, quái, người khác) LUÔN hiện thanh máu; NPC đứng không có máu thì không.
-	hp.visible = "health" in src and "max_health" in src
+	if not is_equal_approx(label.position.y, top + 0.22):
+		label.position.y = top + 0.22
+		hp.position.y = top + 0.08
+	## Có thanh máu 2D thì _sync_name_hp_2d chép từ đó (đặt cả 2 nơi là thanh máu dựng lại 2 lần mỗi khung).
+	var hb: Variant = e.get("hp2d")
+	if hb == null or not is_instance_valid(hb):
+		## Như 2D: ai có máu (người chơi, quái, người khác) LUÔN hiện thanh máu; NPC đứng không có máu thì không.
+		hp.visible = "health" in src and "max_health" in src
+		var ratio := 1.0
+		if hp.visible and float(src.get("max_health")) > 0.0:
+			ratio = clampf(float(src.get("health")) / float(src.get("max_health")), 0.0, 1.0)
+		(hp.get_child(1) as Sprite3D).region_rect = Rect2(0, 0, maxf(1.0, HP_TEX_W * ratio), 1)
 	_sync_name_hp_2d(e, src, label, hp)
 
 ## Ẩn / hiện mọi phần HÌNH của 1 nhân vật 3D (rig, model, khung hình, khối dự phòng) — tên + thanh máu giữ nguyên.
@@ -2294,7 +2713,10 @@ func _sync_name_hp_2d(e: Dictionary, src: Node2D, label: Label3D, hp: Node3D) ->
 				hp_n = c
 		e["name2d"] = name_n
 		e["hp2d"] = hp_n
-	if name_n != null and is_instance_valid(name_n):
+	## Tên quái gần như không đổi -> chép 10 lần / giây; máu thì mỗi khung.
+	var name_due: bool = not src is VltkMonster or now >= int(e.get("name_next", 0))
+	if name_due and name_n != null and is_instance_valid(name_n):
+		e["name_next"] = now + 100
 		var nn: CanvasItem = name_n
 		var txt := ""
 		var col := Color.WHITE
@@ -2311,8 +2733,13 @@ func _sync_name_hp_2d(e: Dictionary, src: Node2D, label: Label3D, hp: Node3D) ->
 		label.modulate = Color(col, col.a * nn.modulate.a)
 		label.visible = nn.is_visible_in_tree()
 		_sync_name_icon(label, icon, txt)
-	var guild_up := _sync_guild_tag(e, src, label)
-	_sync_stall_sign(e, src, label, guild_up)
+	if not src is VltkMonster:   ## quái không có bang / quầy
+		var guild_up := _sync_guild_tag(e, src, label)
+		_sync_stall_sign(e, src, label, guild_up)
+	_sync_hp_2d(e, hp)
+
+func _sync_hp_2d(e: Dictionary, hp: Node3D) -> void:
+	var hp_n: Variant = e.get("hp2d")
 	if hp_n != null and is_instance_valid(hp_n):
 		var hb: Node2D = hp_n
 		hp.visible = hb.is_visible_in_tree()

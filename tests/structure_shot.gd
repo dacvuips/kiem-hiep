@@ -2,6 +2,7 @@ extends Node
 ## Chụp model vật thể map trong chế độ 3D của game: user://struct_<tag>.png
 ##   KIEMHIEP_NO_SAVE=1 godot --path . --resolution 1280x720 res://tests/structure_shot.tscn
 ## SHOT_MAP (mặc định 378 - Tống Kim), SHOT_POS="x,y" toạ độ map (px) chỗ nhân vật đứng.
+## SHOT_YAWS="45,-45,90,180": chụp thêm các góc xoay -> struct_yaw<độ>.png.
 ## Chụp: góc mặc định (so với 2D), 1 giây sau (gió lắc tán), camera thấp + xoay (khối + bóng nắng), chiều tà (bóng dài).
 var runner := false
 
@@ -51,6 +52,13 @@ func _ready() -> void:
 	await _save("3d")
 	await get_tree().create_timer(1.0).timeout
 	await _save("3d_gio")
+	if OS.get_environment("SHOT_YAWS") != "":   ## chỉ chụp các góc xoay (độ) ở độ nghiêng mặc định rồi thoát
+		for y in OS.get_environment("SHOT_YAWS").split(","):
+			World3DView.cam_yaw = deg_to_rad(float(y))
+			await get_tree().create_timer(1.0).timeout
+			await _save("yaw%s" % y)
+		get_tree().quit()
+		return
 	World3DView.cam_pitch_deg = 14.0
 	World3DView.cam_yaw = 0.6
 	await get_tree().create_timer(2.0).timeout

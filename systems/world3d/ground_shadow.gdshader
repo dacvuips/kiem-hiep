@@ -7,6 +7,10 @@ render_mode cull_disabled, ambient_light_disabled, specular_disabled;
 uniform sampler2D tex : source_color, filter_linear;
 uniform float shade = 0.58;
 uniform float cut = 0.5;   // ngưỡng alpha cắt
+// Bóng vẽ sẵn của ảnh VLTK = điểm gần đen alpha ~0,5, sát ngưỡng `cut` -> hiện thành mảng ĐEN ĐẶC trên đất. Riêng điểm gần
+// đen phải đặc hơn ngưỡng này mới vẽ (đã có bóng thật); mảng phủ CÓ MÀU nửa trong suốt (cỏ, nền) vẫn theo `cut`.
+uniform float shadow_cut = 0.7;
+const float SHADOW_LUM = 0.01;   // độ sáng tuyến tính (~ 25/255 trên ảnh)
 // Phần nắng trong light() bị bộ dựng hình nhân thêm ~2,65 lần (đo: chỉ emission = đúng màu 2D; thêm nắng = sáng hơn
 // 1,52 lần tuyến tính) -> chia lại để chỗ có nắng ra ĐÚNG màu ảnh 2D.
 uniform float light_gain = 2.65;
@@ -14,7 +18,8 @@ uniform float light_gain = 2.65;
 void fragment() {
 	vec4 c = texture(tex, UV);
 	ALBEDO = c.rgb;
-	ALPHA = c.a;
+	bool painted_shadow = max(c.r, max(c.g, c.b)) < SHADOW_LUM && c.a < shadow_cut;
+	ALPHA = painted_shadow ? 0.0 : c.a;
 	ALPHA_SCISSOR_THRESHOLD = cut;
 	EMISSION = c.rgb * shade;
 }

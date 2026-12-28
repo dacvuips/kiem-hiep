@@ -15,6 +15,7 @@ const MAX_LIGHTS := 48
 const PLAYER_LIGHT_PX := 290.0     ## bán kính quầng sáng quanh người (px bản đồ, zoom 1)
 const FX_LIGHT_PX := 150.0         ## quanh viên đạn / hiệu ứng chiêu
 const PLAYER_LIGHT_COLOR := Color(1.0, 0.90, 0.72)
+const THU_THANH_BRIGHTEN := 0.5
 const SHADER := preload("res://systems/world_env/world_light.gdshader")
 const PuddleFieldScript := preload("res://systems/world_env/puddle_field.gd")
 const SnowFieldScript := preload("res://systems/world_env/snow_field.gd")
@@ -106,6 +107,16 @@ func _fix_order() -> void:
 	var ui := _overlay.get_parent()
 	if ui == null:
 		return
+	## Chế độ ẩn cả lớp "UI" (Thủ Thành: main.gd tắt HUD thường) -> thời tiết bị ẩn theo. Chuyển sang lớp riêng cùng tầng.
+	if ui is CanvasLayer and ui != _layer and not (ui as CanvasLayer).visible:
+		if _layer == null:
+			_layer = CanvasLayer.new()
+			_layer.name = "WorldAmbienceLayer"
+			add_child(_layer)
+		_layer.layer = (ui as CanvasLayer).layer
+		_overlay.reparent(_layer, false)
+		_particles.reparent(_layer, false)
+		ui = _layer
 	var idx := 0
 	if ui.get_child_count() > 0 and ui.get_child(0) is SubViewportContainer and ui.get_child(0) != _overlay:
 		idx = 1   ## World3DView đứng đầu
@@ -149,6 +160,9 @@ func _process(delta: float) -> void:
 	_ambient = WorldClock.ambient_color(m) * _tint
 	var storm := w == WorldClock.Weather.MUA_SAM
 	var flash := WorldClock.lightning() if storm else 0.0
+	if GameManager.field_map is Dictionary and GameManager.field_map.get("thu_thanh_mode", false):
+		## Thủ Thành: nhân vật ẩn nên đêm không có quầng sáng quanh người -> chỉ tối một nửa để vẫn nhìn rõ bàn cờ
+		_ambient = _ambient.lerp(Color.WHITE, THU_THANH_BRIGHTEN)
 	if flash > 0.0:   ## chớp: cả cảnh loé sáng (cùng lúc trên mọi máy — lịch theo giờ server)
 		_ambient = _ambient.lerp(Color(0.97, 0.98, 1.0), flash * 0.85)
 	_ambient.a = 1.0
