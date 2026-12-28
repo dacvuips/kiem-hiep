@@ -49,13 +49,6 @@ func try_absorb_hit() -> bool:
 
 	if _player and _player.has_method("notify"):
 		_player.notify("★ HÀO QUANG QUÁN QUÂN ĐÃ ĐỠ TRỌN ĐÒN ĐÁNH! ★")
-	
-	# Hiệu ứng nổ khiên / âm thanh nếu có
-	var tree := get_tree()
-	if tree != null and _player != null:
-		var effect_cls = load("res://systems/skill_fx/vltk_effect.gd")
-		if effect_cls:
-			effect_cls.spawn(tree.current_scene, "shield_break", _player.global_position)
 
 	return true
 

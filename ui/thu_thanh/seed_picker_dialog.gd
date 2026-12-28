@@ -293,6 +293,9 @@ func _build_ui() -> void:
 		_refresh_all_card_levels()
 	)
 	ctrl_hbox.add_child(add_lvl_btn)
+	# Nút tặng cấp / điểm chỉ dành cho GM (người chơi thường tự cày bằng EXP)
+	var gm_only: bool = AccountApi.is_gm()
+	add_lvl_btn.visible = gm_only
 
 	var add_pts_btn := Button.new()
 	add_pts_btn.text = "+10 Điểm"
@@ -304,6 +307,7 @@ func _build_ui() -> void:
 		_refresh_all_card_levels()
 	)
 	ctrl_hbox.add_child(add_pts_btn)
+	add_pts_btn.visible = gm_only
 
 	var reset_pts_btn := Button.new()
 	reset_pts_btn.text = "Tẩy Điểm"

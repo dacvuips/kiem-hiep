@@ -146,7 +146,7 @@ rẻ	 lắm  "))
 	maps_win._select_tab(1)
 	await frames()
 	check("ui: tab Tinh anh có thẻ map 11x", maps_win.find_children("*", "Button", true, false).any(
-		func(b: Button) -> bool: return b.text == "Khiêu chiến"))
+		func(b: Button) -> bool: return b.is_in_group("map_card")))
 	var hell := MapCatalog.hell_entry(MapCatalog.hell_maps(12)[0], 5)
 	check("tinh anh: mục map 12x 5 sao", int(hell["hell"]["level"]) == 120 and int(hell["hell"]["stars"]) == 5)
 	var full := DropTable._roll_blue_item(DropTable.TIERS[10], 0, ItemInstance.MAX_MAGIC)

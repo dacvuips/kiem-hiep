@@ -33,7 +33,7 @@ func _init() -> void:
 		["F8", "Danh sách Hảo hữu (Friends)"],
 		["F9", "Chuyển chế độ PK (Luyện Công / Phe / Đồ Sát / Bang)"],
 		["F11", "Kỳ Trân Các (Cửa hàng thương thành)"],
-		["F12", "Cài đặt hệ thống / Bảng điều hành GM"],
+		["F12", "Cài đặt hệ thống" if GameModeManager.is_offline() else "Cài đặt hệ thống / Bảng điều hành GM"],
 	])
 
 	# Nhóm 2: Thao tác cửa sổ & Chuột

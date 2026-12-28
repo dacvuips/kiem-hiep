@@ -38,6 +38,9 @@ static func set_mode(mode: Mode) -> void:
 			gm.network_mode = 1 if mode == Mode.ONLINE else 0
 		gm.local_profile = null
 	PlayerStats.reset()
+	var tree_gm := Engine.get_main_loop() as SceneTree
+	if mode == Mode.OFFLINE and tree_gm and tree_gm.root.has_node("GmManager"):
+		tree_gm.root.get_node("GmManager").reset_powers()   ## bất tử / tăng tốc... bật lúc online không được theo sang offline
 	var sm_cls = load("res://systems/survivor/survivor_manager.gd")
 	if sm_cls != null and sm_cls.has_method("reset"):
 		sm_cls.reset()

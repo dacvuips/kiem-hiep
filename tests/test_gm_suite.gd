@@ -1,6 +1,7 @@
 extends Node
 
 func _ready() -> void:
+	GameModeManager.current_mode = GameModeManager.Mode.ONLINE   ## quyền GM chỉ có ở online
 	print("--- BẮT ĐẦU KIỂM THỬ HỆ THỐNG GAME MASTER (GM SUITE) ---")
 
 	# Khởi tạo profile nếu đang chạy headless riêng lẻ

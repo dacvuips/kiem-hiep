@@ -44,7 +44,6 @@ static func calculate_starting_coins(selected_skill_ids: Array) -> int:
 	return total
 
 const PREBAKED_AVATAR_PATH := "res://data/thu_thanh/prebaked_avatars.json"
-const THU_THANH_SAVE_FILE := "user://thu_thanh_save.json"
 const MAX_THU_THANH_LEVEL := 150
 
 static var _skills_cache: Array[Dictionary] = []
@@ -54,6 +53,7 @@ static var _saved_skill_levels: Dictionary = {}
 static var _saved_skill_points: int = 10
 static var _saved_selected_skills: Array[String] = []
 static var _is_progress_loaded: bool = false
+static var _loaded_profile_id: int = 0
 
 ## Xác định phân tầng cấp độ (Tier) của kỹ năng (1 = 1x, 9 = 9x Trấn Phái, 12 = 12x Bí Kíp, 15 = 15x Tối Thượng)
 static func get_skill_tier(skill_id: String) -> int:
@@ -165,88 +165,53 @@ static func _get_save_manager() -> Node:
 		return loop.root.get_node("SaveManager")
 	return null
 
-## Nạp tiến độ nâng cấp kỹ năng & điểm kỹ năng (thừa hưởng qua mọi Map)
+## Nạp tiến độ Thủ Thành của NHÂN VẬT ĐANG CHƠI (mỗi nhân vật một bộ riêng,
+## nằm trong PlayerProfile — không có file lưu chung cho cả máy).
+## Đổi nhân vật (profile khác) thì nạp lại từ hồ sơ mới.
 static func load_progress() -> void:
-	if _is_progress_loaded and not _saved_skill_levels.is_empty():
+	var prof = _get_profile()
+	var pid: int = prof.get_instance_id() if prof != null else 0
+	if _is_progress_loaded and pid == _loaded_profile_id:
 		return
-
 	_is_progress_loaded = true
-
-	# 1. Thử nạp từ PlayerProfile nếu có đăng nhập
-	var gm := _get_game_manager()
-	if gm != null and "local_profile" in gm and gm.local_profile != null:
-		var prof = gm.local_profile
-		if "thu_thanh_level" in prof:
-			_saved_level = maxi(1, int(prof.thu_thanh_level))
-		if "thu_thanh_exp" in prof:
-			_saved_exp = maxi(0, int(prof.thu_thanh_exp))
-		if "thu_thanh_skill_levels" in prof and prof.thu_thanh_skill_levels is Dictionary and not prof.thu_thanh_skill_levels.is_empty():
-			_saved_skill_levels = prof.thu_thanh_skill_levels.duplicate()
-			_saved_skill_points = int(prof.thu_thanh_skill_points)
-			if "thu_thanh_selected_skills" in prof and prof.thu_thanh_selected_skills is Array:
-				_saved_selected_skills.clear()
-				for sid in prof.thu_thanh_selected_skills:
-					var sid_str := str(sid)
-					if sid_str != "quan_nhu" and sid_str != "":
-						_saved_selected_skills.append(sid_str)
-			return
-
-	# 2. Thử nạp từ file lưu trữ user://
-	if FileAccess.file_exists(THU_THANH_SAVE_FILE):
-		var text := FileAccess.get_file_as_string(THU_THANH_SAVE_FILE)
-		var parsed = JSON.parse_string(text)
-		if parsed is Dictionary:
-			if parsed.has("level"):
-				_saved_level = maxi(1, int(parsed["level"]))
-			if parsed.has("exp"):
-				_saved_exp = maxi(0, int(parsed["exp"]))
-			if parsed.has("skill_levels") and parsed["skill_levels"] is Dictionary:
-				_saved_skill_levels = parsed["skill_levels"].duplicate()
-			if parsed.has("skill_points"):
-				_saved_skill_points = int(parsed["skill_points"])
-			if parsed.has("selected_skills") and parsed["selected_skills"] is Array:
-				_saved_selected_skills.clear()
-				for sid in parsed["selected_skills"]:
-					var sid_str := str(sid)
-					if sid_str != "quan_nhu" and sid_str != "":
-						_saved_selected_skills.append(sid_str)
-			return
-
-	# Khởi tạo mặc định nếu chưa từng lưu (Bắt đầu Cấp 10, 10 điểm kỹ năng cho hàng 1x)
-	if _saved_skill_levels.is_empty():
+	_loaded_profile_id = pid
+	_saved_selected_skills.clear()
+	if prof == null:
+		# Không có nhân vật (test headless): bộ mặc định chỉ trong bộ nhớ
 		_saved_level = 10
 		_saved_exp = 0
 		_saved_skill_levels = {}
 		_saved_skill_points = 10
+		return
+	_saved_level = clampi(int(prof.thu_thanh_level), 1, MAX_THU_THANH_LEVEL)
+	_saved_exp = maxi(0, int(prof.thu_thanh_exp))
+	_saved_skill_levels = (prof.thu_thanh_skill_levels as Dictionary).duplicate()
+	_saved_skill_points = maxi(0, int(prof.thu_thanh_skill_points))
+	for sid in prof.thu_thanh_selected_skills:
+		var sid_str := str(sid)
+		if sid_str != "quan_nhu" and sid_str != "":
+			_saved_selected_skills.append(sid_str)
 
-## Lưu tiến độ kỹ năng xuống PlayerProfile và File bộ nhớ
-static func save_progress() -> void:
-	# Lưu vào PlayerProfile
+static func _get_profile():
 	var gm := _get_game_manager()
-	if gm != null and "local_profile" in gm and gm.local_profile != null:
-		var prof = gm.local_profile
-		prof.set("thu_thanh_level", _saved_level)
-		prof.set("thu_thanh_exp", _saved_exp)
-		prof.set("thu_thanh_skill_levels", _saved_skill_levels.duplicate())
-		prof.set("thu_thanh_skill_points", _saved_skill_points)
-		prof.set("thu_thanh_selected_skills", _saved_selected_skills.duplicate())
-		var sm := _get_save_manager()
-		if sm != null and sm.has_method("save_profile"):
-			sm.save_profile(prof)
+	if gm != null and "local_profile" in gm and gm.local_profile != null \
+			and "thu_thanh_level" in gm.local_profile:
+		return gm.local_profile
+	return null
 
-	# Lưu vào file JSON user://
-	var save_data := {
-		"level": _saved_level,
-		"exp": _saved_exp,
-		"skill_levels": _saved_skill_levels,
-		"skill_points": _saved_skill_points,
-		"selected_skills": _saved_selected_skills,
-		"saved_at": Time.get_datetime_string_from_system()
-	}
-	var f := FileAccess.open(THU_THANH_SAVE_FILE, FileAccess.WRITE)
-	if f != null:
-		f.store_string(JSON.stringify(save_data, "\t"))
-		f.close()
+## Lưu tiến độ kỹ năng vào hồ sơ của nhân vật đang chơi
+static func save_progress() -> void:
+	var prof = _get_profile()
+	if prof == null or prof.get_instance_id() != _loaded_profile_id:
+		return # không ghi số của nhân vật này sang hồ sơ nhân vật khác
+	prof.set("thu_thanh_level", _saved_level)
+	prof.set("thu_thanh_exp", _saved_exp)
+	prof.set("thu_thanh_skill_levels", _saved_skill_levels.duplicate())
+	prof.set("thu_thanh_skill_points", _saved_skill_points)
+	prof.set("thu_thanh_selected_skills", _saved_selected_skills.duplicate())
+	var sm := _get_save_manager()
+	if sm != null and sm.has_method("save_profile"):
+		sm.save_profile(prof)
 
 ## Lấy cấp độ hiện tại của chế độ Thủ Thành (Zombies vs Plants)
 static func get_thu_thanh_level() -> int:

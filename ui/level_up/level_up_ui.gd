@@ -213,6 +213,10 @@ func show_initial_skill_selection() -> void:
 		if s.weapon_limit == -2 or s.weapon_limit == w_class:
 			weapon_attacks.append(s)
 
+	## Không chiêu phái nào hợp vũ khí đang cầm (VD Vũ Hồn cầm sai vũ khí): đưa đánh thường, không để bảng trống làm kẹt trận.
+	if weapon_attacks.is_empty():
+		weapon_attacks.append(SectRegistry.basic_attack_for(prof.equipment if prof != null else {}))
+
 	weapon_attacks.shuffle()
 	var initial_picks: Array[SkillDefinition] = []
 	for s in weapon_attacks:

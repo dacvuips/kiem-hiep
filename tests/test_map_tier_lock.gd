@@ -26,7 +26,7 @@ func _ready() -> void:
 	# Kiểm tra map cards trong mốc 1x
 	var scroll: ScrollContainer = win13.get("_map_list_scroll")
 	assert(scroll != null, "_map_list_scroll phải tồn tại")
-	var list: VBoxContainer = scroll.get_child(0) as VBoxContainer
+	var list: GridContainer = scroll.get_child(0) as GridContainer
 	assert(list.get_child_count() > 0, "Mốc 1x phải có map cards")
 	win13.queue_free()
 	
@@ -52,7 +52,7 @@ func _ready() -> void:
 	win73.call("on_presented")
 	await get_tree().process_frame
 	scroll = win73.get("_map_list_scroll")
-	list = scroll.get_child(0) as VBoxContainer
+	list = scroll.get_child(0) as GridContainer
 	assert(list.get_child_count() > 0, "Sau khi làm mới, danh sách map không được bị rỗng")
 	
 	win73.queue_free()

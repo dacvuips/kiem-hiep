@@ -118,5 +118,24 @@ static func weapon_limit_of(sect: SectDefinition) -> int:
 			best = k
 	return best
 
+## BỘ MAY MẮN — CHỈ OFFLINE (yêu cầu người dùng): 9 món Hoàng Kim "[Không hạn chế] Thiên Hoàng Long Khí" (cấp yêu cầu 0 nên
+## nhân vật mới mặc được ngay), chỉ số tối đa = mỗi món May mắn +3% (+ Sinh lực / Nội lực 200). Vào túi, khoá giao dịch, không hạn.
+## Phát 1 lần / nhân vật (bit LUCKY_SET): lúc tạo nhân vật offline + nhân vật offline cũ lần đầu vào game sau bản này.
+## Online KHÔNG phát (server không gọi hàm này).
+const LUCKY_SET := 4
+const LUCKY_ROWS := [520, 521, 522, 523, 524, 525, 526, 527, 528]
+
+static func give_offline_lucky_set(p: PlayerProfile) -> int:
+	if p == null or p.starter_kit & LUCKY_SET or not GameModeManager.is_offline():
+		return 0
+	p.starter_kit |= LUCKY_SET
+	var added := 0
+	for row in LUCKY_ROWS:
+		var gold := ItemGenerator.generate_gold(ItemDatabase.gold_index_of_row(row), 10)
+		if gold != null:
+			gold.set_bound(true, true, true)
+		added += _add(p, gold)
+	return added
+
 static func _add(p: PlayerProfile, item: ItemInstance) -> int:
 	return 1 if item != null and p.add_item(item) else 0

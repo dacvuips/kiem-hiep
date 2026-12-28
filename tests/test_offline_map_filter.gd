@@ -44,13 +44,10 @@ func _ready() -> void:
 	await get_tree().process_frame
 	var norm_scroll: ScrollContainer = win_off.get("_map_list_scroll")
 	assert(norm_scroll != null, "Tab Luyện phải có _map_list_scroll")
-	var norm_list: VBoxContainer = norm_scroll.get_child(0) as VBoxContainer
-	assert(norm_list != null and norm_list.get_child_count() > 0, "Tab Luyện phải có danh sách map")
-	var first_norm_card := norm_list.get_child(0)
-	var norm_btns := first_norm_card.find_children("*", "Button", true, false)
-	assert(not norm_btns.is_empty(), "Thẻ map luyện phải có nút vào")
-	assert((norm_btns[0] as Button).text == "Vào", "Nút map luyện phải là [Vào]")
-	print("  -> PASS: Tab Luyện giữ nguyên bản đồ luyện công tự do, nút [Vào]")
+	var norm_list: GridContainer = norm_scroll.get_child(0) as GridContainer
+	assert(norm_list != null and norm_list.get_child_count() > 0, "Tab Luyện phải có lưới thẻ map")
+	assert(norm_list.get_child(0) is Button, "Thẻ map luyện bấm được cả thẻ")
+	print("  -> PASS: Tab Luyện hiện lưới thẻ map, bấm thẻ để vào")
 
 	# 4. Kiểm tra Tab 1: Thủ Thành (Zombies vs Plants 1x - 12x tách riêng)
 	win_off._select_tab(1)
@@ -59,13 +56,10 @@ func _ready() -> void:
 	assert(tt_btns.size() == 12, "Tab Thủ Thành phải có đủ 12 mốc cấp độ 1x-12x! Thực tế: %d" % tt_btns.size())
 	var tt_scroll: ScrollContainer = win_off.get("_thu_thanh_list_scroll")
 	assert(tt_scroll != null, "Tab Thủ Thành phải có _thu_thanh_list_scroll")
-	var tt_list: VBoxContainer = tt_scroll.get_child(0) as VBoxContainer
-	assert(tt_list != null and tt_list.get_child_count() > 0, "Tab Thủ Thành phải có danh sách map thủ thành")
-	var first_tt_card := tt_list.get_child(0)
-	var tt_card_btns := first_tt_card.find_children("*", "Button", true, false)
-	assert(not tt_card_btns.is_empty(), "Thẻ map Thủ Thành phải có nút")
-	assert("Vào Thủ Thành" in (tt_card_btns[0] as Button).text, "Nút thẻ phải là [🛡️ Vào Thủ Thành]")
-	print("  -> PASS: Tab Thủ Thành (Zombies vs Plants) hoạt động chuẩn xác với 12 mốc 1x-12x và nút [Vào Thủ Thành]")
+	var tt_list: GridContainer = tt_scroll.get_child(0) as GridContainer
+	assert(tt_list != null and tt_list.get_child_count() > 0, "Tab Thủ Thành phải có lưới thẻ map thủ thành")
+	assert(tt_list.get_child(0) is Button, "Thẻ Thủ Thành bấm được cả thẻ")
+	print("  -> PASS: Tab Thủ Thành có 12 mốc 1x-12x và lưới thẻ map")
 
 	# 5. Chuyển sang Tab 3 (Ải) và kiểm tra danh sách 4 map
 	win_off._select_tab(3)

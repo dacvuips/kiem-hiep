@@ -38,9 +38,21 @@ func _ready() -> void:
 	assert(play_btn != null and not play_btn.visible, "Nút PK phải bị ẩn ở bản offline")
 	assert(siege_btn != null and not siege_btn.visible, "Nút Công Thành Chiến phải bị ẩn ở bản offline")
 	assert(datau_btn != null and not datau_btn.visible, "Nút Dã Tẩu phải bị ẩn ở bản offline")
-	var pubg_btn := hub.get_node_or_null("%PubgButton") as Control
-	if pubg_btn:
-		assert(not pubg_btn.visible, "Nút PUBG phải bị ẩn ở bản offline")
+	## PUBG / Hỗn Chiến vẫn hiện ở Offline (đấu Bot), dồn sang trái ngay sau Vượt Ải.
+	var pubg_btn := hub.get_node("%PubgButton") as Control
+	var lx_btn := hub.get_node("%LonXonButton") as Control
+	assert(pubg_btn.visible and lx_btn.visible, "Nút PUBG / Hỗn Chiến phải hiện ở bản offline (đấu Bot)")
+	assert(pubg_btn.offset_left == 154.0 and lx_btn.offset_left == 290.0, "PUBG x=154, Hỗn Chiến x=290 ở bản offline")
+	(pubg_btn as BaseButton).pressed.emit()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var map_win: MapSelectWindow = null
+	for n in get_tree().root.find_children("*", "MapSelectWindow", true, false):
+		map_win = n as MapSelectWindow
+	assert(map_win != null, "Bấm PUBG offline phải mở Vượt Ải")
+	assert(map_win.get_current_tab_name() == "Ải", "Bấm PUBG offline phải mở tab Ải")
+	assert(map_win._ai_cards.has("pubg_offline") and map_win._ai_cards.has("hon_chien_offline"), "Tab Ải offline phải có 2 thẻ đấu Bot")
+	map_win.queue_free()
 	assert(xu_frame != null and not xu_frame.visible, "Khung tiền tệ Xu phải bị ẩn ở bản offline")
 	assert(jade_frame != null and not jade_frame.visible, "Khung tiền tệ Kim Bảo phải bị ẩn ở bản offline")
 	assert(not (hub.get_node("%StorageButton") as Control).visible, "Nút Rương phải bị ẩn ở bản offline (rương chỉ có online)")

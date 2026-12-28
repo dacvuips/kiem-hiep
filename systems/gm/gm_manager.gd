@@ -111,6 +111,18 @@ var audit_logs: Array[Dictionary] = []
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
+## Tắt mọi quyền năng GM đang bật.
+func reset_powers() -> void:
+	is_invisible = false
+	is_god_mode = false
+	is_noclip = false
+	speed_mult = 1.0
+	is_gm_halo = false
+	is_gm_mask = false
+	boss_hp_mult = 1.0
+	boss_damage_mult = 1.0
+	boss_drop_mult = 1.0
+
 ## Kiểm tra người dùng hiện tại có quyền GM không
 func is_gm() -> bool:
 	return AccountApi.is_gm()

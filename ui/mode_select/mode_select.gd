@@ -20,7 +20,6 @@ const COLOR_ONLINE_ACCENT := Color(1.0, 0.65, 0.15, 1.0)
 @onready var _btn_quit: Button = %BtnQuit
 @onready var _network_indicator: ColorRect = %NetworkIndicator
 @onready var _network_status_label: Label = %NetworkStatusLabel
-var _net_check_req: HTTPRequest = null
 @onready var _dialog_overlay: ColorRect = %DialogOverlay
 @onready var _dialog_box: PanelContainer = %DialogBox
 @onready var _btn_dialog_offline: Button = %BtnDialogOffline
@@ -38,6 +37,8 @@ func _ready() -> void:
 		MusicManager.play_title_music()
 	elif MusicManager.has_method("play"):
 		MusicManager.play("music001.mp3")
+	if _card_online:
+		_card_online.visible = false   ## ẩn sẵn, _check_internet_connection chắc có mạng mới hiện
 	modulate.a = 0.0
 	var tween := create_tween()
 	tween.tween_property(self, "modulate:a", 1.0, 0.35)
@@ -382,44 +383,122 @@ func _on_card_hover(card: PanelContainer, is_hover: bool) -> void:
 	tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tween.tween_property(card, "scale", target_scale, 0.18)
 
-func _check_internet_connection() -> void:
-	if _checking_network:
+## Kiểm tra lại mạng định kỳ: mất mạng thì ẩn thẻ Online, có mạng lại thì hiện lại (không cần vào lại màn hình).
+const NET_RECHECK_SEC := 2.0
+var _net_recheck_timer: Timer = null
+
+func _start_net_recheck_timer() -> void:
+	if _net_recheck_timer != null:
 		return
-	_checking_network = true
-	_update_network_ui(false, "Đang kiểm tra kết nối mạng...")
+	_net_recheck_timer = Timer.new()
+	_net_recheck_timer.name = "NetRecheckTimer"
+	_net_recheck_timer.wait_time = NET_RECHECK_SEC
+	_net_recheck_timer.autostart = true
+	_net_recheck_timer.timeout.connect(func() -> void: _check_internet_connection(true))
+	add_child(_net_recheck_timer)
 
-	var url := "https://api.jx1lite.site/v1/client/manifest"
-	if AccountApi and AccountApi.base_url != "":
-		url = AccountApi.base_url + "/v1/client/manifest"
-
-	if _net_check_req == null:
-		_net_check_req = HTTPRequest.new()
-		_net_check_req.name = "NetCheckRequest"
-		add_child(_net_check_req)
-
-	_net_check_req.timeout = 5.0
-	var err := _net_check_req.request(url)
-	if err != OK:
-		_checking_network = false
-		_is_online_available = false
-		_update_network_ui(false, "Không có kết nối Internet (Chỉ Offline)")
+## Không có mạng (Wi-Fi / 3G / 4G / 5G...) -> ẩn hẳn thẻ Online, thẻ Offline tự nằm giữa (CardsContainer căn giữa).
+func _set_online_card_visible(on: bool) -> void:
+	if _card_online == null or _card_online.visible == on:
 		return
+	_card_online.visible = on
+	_card_online.scale = Vector2.ONE
+	if not on and _dialog_overlay:
+		_dialog_overlay.visible = false
+	_p_place_footer()
 
-	var res: Array = await _net_check_req.request_completed
-	_checking_network = false
-	var result_code := int(res[0])
-	var http_code := int(res[1])
+## Thẻ Online ẨN SẴN lúc mới vào, chỉ hiện khi đã chắc có mạng. KHÔNG gọi API máy chủ game
+## (máy chủ sập vẫn hiện thẻ, để màn Đăng nhập Online báo lỗi). 2 lớp:
+## 1) DeviceNetwork: máy có nối Wi-Fi / Ethernet / 4G... không — tắt Wi-Fi / máy bay là ẩn liền.
+## 2) Có Internet thật không: hỏi CÙNG LÚC các trang kiểm tra Internet công cộng như Windows/Android vẫn làm
+##    (Google / Cloudflare / Microsoft), 1 trang trả lời là hiện thẻ. Web bỏ lớp này (trình duyệt chặn gọi
+##    chéo trang) — navigator.onLine của lớp 1 là đủ.
+##    Đã hiện rồi thì quá giờ (mạng CHẬM — đã gặp mọi trang quá 5 giây) KHÔNG làm ẩn; chỉ ẩn khi mọi trang
+##    lỗi hẳn (không tìm được tên miền / không nối được) INTERNET_FAIL_ROUNDS vòng liên tiếp.
+const INTERNET_PROBES := [
+	["http://connectivitycheck.gstatic.com/generate_204", 204],
+	["http://cp.cloudflare.com/generate_204", 204],
+	["http://www.msftconnecttest.com/connecttest.txt", 200],
+]
+const INTERNET_PROBE_EVERY_SEC := 4.0     ## đã có mạng: hỏi lại thưa; chưa có: hỏi liền vòng sau
+const INTERNET_PROBE_TIMEOUT_SEC := 5.0
+const INTERNET_FAIL_ROUNDS := 2
+const TXT_CHECKING := "Đang kiểm tra kết nối mạng..."
+const TXT_ONLINE := "Mạng trực tuyến: Sẵn sàng kết nối"
+const TXT_OFFLINE := "Không có kết nối Internet (Chỉ Offline)"
+var _internet_ok := false
+var _probe_busy := false
+var _probe_last_ms := -100000
+var _probe_fail_rounds := 0
 
-	# Nếu kết nối thành công hoặc nhận được phản hồi HTTP từ server
-	if result_code == HTTPRequest.RESULT_SUCCESS or http_code > 0:
-		_is_online_available = true
-		_update_network_ui(true, "Mạng trực tuyến: Sẵn sàng kết nối")
+func _probe_internet() -> void:
+	if _probe_busy:
+		return
+	if _internet_ok and Time.get_ticks_msec() - _probe_last_ms < int(INTERNET_PROBE_EVERY_SEC * 1000.0):
+		return
+	_probe_busy = true
+	_probe_last_ms = Time.get_ticks_msec()
+	var round := {"ok": false, "timeout": false, "left": INTERNET_PROBES.size(), "done": false}
+	for p: Array in INTERNET_PROBES:
+		var req := HTTPRequest.new()
+		req.timeout = INTERNET_PROBE_TIMEOUT_SEC
+		add_child(req)
+		var want_code := int(p[1])
+		req.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray) -> void:
+			req.queue_free()
+			if result == HTTPRequest.RESULT_SUCCESS and code == want_code:
+				round.ok = true
+			elif result == HTTPRequest.RESULT_TIMEOUT:
+				round.timeout = true
+			round.left -= 1
+			_on_probe_progress(round)
+		)
+		if req.request(str(p[0])) != OK:
+			req.queue_free()
+			round.left -= 1
+	_on_probe_progress(round)
+
+## 1 trang trả lời là xong vòng ngay (không chờ các trang còn lại); không trang nào được thì chờ hết.
+func _on_probe_progress(round: Dictionary) -> void:
+	if round.done or not (round.ok or round.left <= 0):
+		return
+	round.done = true
+	_probe_busy = false
+	if not is_inside_tree():
+		return
+	if round.ok:
+		_internet_ok = true
+		_probe_fail_rounds = 0
+	elif not round.timeout:
+		_probe_fail_rounds += 1
+		if _probe_fail_rounds >= INTERNET_FAIL_ROUNDS:
+			_internet_ok = false
+	_check_internet_connection(true)
+
+func _check_internet_connection(_silent: bool = false) -> void:
+	_start_net_recheck_timer()
+	var device_ok := DeviceNetwork.has_network()
+	if OS.has_feature("web"):
+		_internet_ok = device_ok
+	elif device_ok:
+		_probe_internet()
 	else:
-		_is_online_available = false
-		_update_network_ui(false, "Không có kết nối Internet (Chỉ Offline)")
+		_internet_ok = false     ## mất Wi-Fi/4G: có lại thì phải hỏi được Internet mới hiện thẻ
+		_probe_fail_rounds = 0
+		_probe_last_ms = -100000
+	var online := device_ok and _internet_ok
+	var text := TXT_ONLINE
+	if not online:
+		var waiting := device_ok and _probe_fail_rounds < INTERNET_FAIL_ROUNDS
+		text = TXT_CHECKING if waiting else TXT_OFFLINE
+	_is_online_available = online
+	if text == _current_network_text and _card_online and _card_online.visible == online:
+		return
+	_update_network_ui(online, text)
 
 func _update_network_ui(online: bool, text: String) -> void:
 	_current_network_text = text
+	_set_online_card_visible(online)
 	if _network_status_label:
 		_network_status_label.text = tr(text)
 	if _network_indicator:

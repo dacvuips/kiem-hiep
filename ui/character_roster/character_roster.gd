@@ -499,6 +499,11 @@ func _on_enter_pressed() -> void:
 			sm.set_online_character(int(c["id"]), int(c["version"]))
 	elif GameModeManager.is_offline() and prof != null and prof.id <= 0:
 		prof.id = _selected + 1
+	## Nhân vật offline tạo trước khi có bộ May mắn: phát 1 lần khi vào game rồi lưu ngay
+	if GameModeManager.is_offline() and StarterKit.give_offline_lucky_set(prof) > 0:
+		var sm_lucky := _get_save_manager()
+		if sm_lucky != null:
+			sm_lucky.save_offline_profile(prof, _selected)
 	## "Vào game" = vào Character Hub trước; từ Hub bấm "Chơi" mới vào map chính.
 	if GameModeManager.is_offline():
 		_go(HUB_SCENE)

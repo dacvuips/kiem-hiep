@@ -513,6 +513,15 @@ func get_stage_stars(stage_index: int) -> int:
 func set_stage_stars(stage_index: int, stars: int) -> void:
 	var prev := get_stage_stars(stage_index)
 	stage_stars[str(stage_index)] = maxi(prev, clamp(stars, 1, 3))
+
+## Luyện offline (Vượt Ải từng map): map_id (String) -> số sao tốt nhất 1..3 — có mặt = đã hạ boss cuối, qua map đó.
+var luyen_stars: Dictionary = {}
+
+func get_luyen_stars(map_id: int) -> int:
+	return int(luyen_stars.get(str(map_id), 0))
+
+func set_luyen_stars(map_id: int, stars: int) -> void:
+	luyen_stars[str(map_id)] = maxi(get_luyen_stars(map_id), clampi(stars, 1, 3))
 var herb_garden_level: int = 1
 var pending_quest_count: int = 0
 ## Trạng thái hệ thống Dã Tẩu (TaskLink) — lưu save
@@ -1285,6 +1294,7 @@ func to_dict() -> Dictionary:
 		"max_stamina": max_stamina,
 		"stages_cleared": stages_cleared,
 		"stage_stars": stage_stars.duplicate(),
+		"luyen_stars": luyen_stars.duplicate(),
 		"herb_garden_level": herb_garden_level,
 		"pending_quest_count": pending_quest_count,
 		"gem_slots": gem_slots,
@@ -1408,6 +1418,7 @@ static func from_dict(data: Dictionary) -> PlayerProfile:
 	profile.max_stamina = int(data.get("max_stamina", profile.max_stamina))
 	profile.stages_cleared = int(data.get("stages_cleared", 0))
 	profile.stage_stars = data.get("stage_stars", {}).duplicate()
+	profile.luyen_stars = (data.get("luyen_stars", {}) as Dictionary).duplicate()
 	if data.has("intro_completed"):
 		profile.intro_completed = bool(data.get("intro_completed", false))
 	else:

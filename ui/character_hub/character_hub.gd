@@ -136,12 +136,20 @@ func _ready() -> void:
 	if has_node("%PubgButton"):
 		var pubg_btn: TextureButton = %PubgButton
 		_setup_pubg_button(pubg_btn)
-		pubg_btn.pressed.connect(func() -> void: PubgWindow.open(self, _profile, _enter_field_map))
+		pubg_btn.pressed.connect(func() -> void:
+			if GameModeManager.is_offline():   ## Offline: PUBG đấu Bot nằm ở Vượt Ải > tab Ải
+				_open_offline_ai_card("pubg_offline")
+			else:
+				PubgWindow.open(self, _profile, _enter_field_map))
 	if has_node("%LonXonButton"):
 		var lx_btn = %LonXonButton
 		if lx_btn is TextureButton:
 			_setup_lon_xon_button(lx_btn)
-		lx_btn.pressed.connect(func() -> void: LonXonWindow.open(self, _profile, _enter_field_map))
+		lx_btn.pressed.connect(func() -> void:
+			if GameModeManager.is_offline():   ## Offline: Hỗn Chiến đấu Bot nằm ở Vượt Ải > tab Ải
+				_open_offline_ai_card("hon_chien_offline")
+			else:
+				LonXonWindow.open(self, _profile, _enter_field_map))
 	if has_node("%ManorButton"):
 		var manor_btn: TextureButton = %ManorButton
 		_setup_manor_button(manor_btn)
@@ -2233,6 +2241,12 @@ func _enter_field_map(entry: Variant) -> void:
 	if not is_admin and not map_entry.get("huy_hoang", false) and _profile != null and _profile.level < req_lvl:
 		_show_toast(tr("⚠️ Cấp độ của bạn chưa đủ (%d/%d) để vào bản đồ này!") % [_profile.level, req_lvl])
 		return
+	## Vượt Ải / Luyện offline: chiêu được chọn theo vũ khí đang cầm -> bắt cầm vũ khí trước khi vào.
+	if not is_admin and SurvivorManager.entry_needs_weapon(map_entry):
+		var weapon_msg := SurvivorManager.weapon_required_reason(_profile)
+		if weapon_msg != "":
+			_show_toast(tr(weapon_msg), true)
+			return
 
 	var is_pubg_map: bool = bool(map_entry.get("pubg", false)) or bool(map_entry.get("is_pubg", false))
 	if _profile != null and not is_pubg_map:
@@ -2260,6 +2274,12 @@ func _enter_field_map(entry: Variant) -> void:
 		get_node("/root/SceneTransition").change_scene(GAME_SCENE_PATH, map_title)
 	else:
 		get_tree().change_scene_to_file(GAME_SCENE_PATH)
+
+## Offline: mở Vượt Ải ở tab Ải và cuộn tới thẻ đấu Bot (pubg_offline / hon_chien_offline).
+func _open_offline_ai_card(card_id: String) -> void:
+	var win := MapSelectWindow.open(self, _profile, _enter_field_map)
+	if win != null and is_instance_valid(win):
+		win.select_tab_name("Ải", card_id)
 
 func _setup_pubg_button(btn: TextureButton) -> void:
 	btn.tooltip_text = "Chiến Trường Sinh Tồn (PUBG Võ Lâm)"
@@ -3083,12 +3103,16 @@ func _apply_mode_ui() -> void:
 	if has_node("%DaTauButton"):
 		%DaTauButton.visible = false
 		%DaTauButton.process_mode = Node.PROCESS_MODE_DISABLED
-	if has_node("%PubgButton"):
-		%PubgButton.visible = false
-		%PubgButton.process_mode = Node.PROCESS_MODE_DISABLED
-	if has_node("%LonXonButton"):
-		%LonXonButton.visible = false
-		%LonXonButton.process_mode = Node.PROCESS_MODE_DISABLED
+	## PUBG / Hỗn Chiến vẫn hiện ở Offline (đấu Bot, mở thẻ tương ứng trong Vượt Ải > Ải), dồn sang trái lấp chỗ nút đã ẩn.
+	var mode_x := 154.0
+	for btn_name in ["PubgButton", "LonXonButton"]:
+		var mb := get_node_or_null("%" + btn_name) as Control
+		if mb == null:
+			continue
+		var mw := mb.offset_right - mb.offset_left
+		mb.offset_left = mode_x
+		mb.offset_right = mode_x + mw
+		mode_x += mw + 6.0
 	if has_node("%FrameCurrencyXu"):
 		%FrameCurrencyXu.visible = false
 		%FrameCurrencyXu.process_mode = Node.PROCESS_MODE_DISABLED

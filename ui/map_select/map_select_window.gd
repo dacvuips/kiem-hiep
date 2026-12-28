@@ -301,6 +301,9 @@ func _build_ai() -> void:
 	_ai_cards["linh_lung_thap"] = _build_linh_lung_thap(list)
 	_ai_cards["honor_defense"] = _build_honor_defense(list)
 	_ai_cards["stages_challenge"] = _build_stages_challenge(list)
+	if GameModeManager.is_offline():   ## 2 màn đấu BOT chỉ có ở Offline (Online: PUBG / Lộn Xộn ở Hub, đấu người thật)
+		_ai_cards["pubg_offline"] = _build_pubg_offline(list)
+		_ai_cards["hon_chien_offline"] = _build_hon_chien_offline(list)
 	if not GameModeManager.is_offline():
 		_ai_cards["time_challenge"] = _build_time_challenge(list)
 		_ai_cards["ferry"] = _build_phong_lang_do(list)
@@ -713,6 +716,126 @@ func _build_honor_defense(parent: Control) -> Control:
 	)
 	row.add_child(play_btn)
 	return card
+
+# ---------------------------------------------------------------- tab Ải: 2 màn đấu BOT của Offline
+
+const PUBG_OFFLINE_BOT_CHOICES := [10, 15, 20]
+const HON_CHIEN_KILL_CHOICES := [20, 30, 50]
+const HON_CHIEN_MAP_ID := 319
+const BOT_DIFFICULTY_NAMES := ["Dễ", "Thường", "Khó"]   ## = OfflineBot.Difficulty
+
+## Hàng nút chọn 1 trong `choices` (nút đang chọn sáng lên); trả về Callable đọc giá trị đang chọn.
+func _choice_row(parent: Control, caption: String, choices: Array, fmt: String, default_idx: int) -> Callable:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 8)
+	parent.add_child(row)
+	row.add_child(SocialUi.label(caption, SocialUi.TEXT, 14))
+	var state := {"v": choices[default_idx]}
+	var btns: Array[Button] = []
+	for c in choices:
+		var b := GameUi.button(fmt % c)
+		b.custom_minimum_size = Vector2(84, 32)
+		btns.append(b)
+		row.add_child(b)
+	for i in btns.size():
+		var val: Variant = choices[i]
+		btns[i].pressed.connect(func() -> void:
+			state["v"] = val
+			for k in btns.size():
+				GameUi.set_active(btns[k], k == choices.find(val)))
+		GameUi.set_active(btns[i], i == default_idx)
+	return func() -> Variant: return state["v"]
+
+func _offline_card(parent: Control, title: String, desc_text: String, map_entry: Dictionary, lines: Array) -> VBoxContainer:
+	var card := GameUi.panel(GameUi.PANEL)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(card)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	card.add_child(box)
+	box.add_child(SocialUi.label(title, SocialUi.TITLE, 20, HORIZONTAL_ALIGNMENT_CENTER))
+	var desc := SocialUi.label(desc_text, SocialUi.MUTED, 13, HORIZONTAL_ALIGNMENT_CENTER)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(desc)
+	box.add_child(SocialUi.divider())
+	var middle := HBoxContainer.new()
+	middle.add_theme_constant_override("separation", 16)
+	box.add_child(middle)
+	var map_frame := _minimap_frame(map_entry)
+	map_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	middle.add_child(map_frame)
+	var info := VBoxContainer.new()
+	info.add_theme_constant_override("separation", 6)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.alignment = BoxContainer.ALIGNMENT_CENTER
+	middle.add_child(info)
+	for l in lines:
+		var lab := SocialUi.label(str(l[0]), l[1], 13)
+		lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		info.add_child(lab)
+	box.add_child(SocialUi.divider())
+	return box
+
+## PUBG Offline: Chiến Trường Sinh Tồn 1 mình đấu số bot cố định (OfflinePubgMatch) — bot chết không sinh lại.
+func _build_pubg_offline(parent: Control) -> Control:
+	var first_map: int = int(SurvivalMaps.ids()[0]) if not SurvivalMaps.ids().is_empty() else 0
+	var box := _offline_card(parent, "🪂 " + tr("PUBG Offline — Chiến Trường Sinh Tồn (đấu Bot)"),
+		tr("Nhảy dù xuống bản đồ 8x cùng các đối thủ Bot. Nhặt đồ, chạy vào vòng bo, hạ hết đối thủ để là người cuối cùng sống sót."),
+		{"name": SurvivalMaps.name_of(first_map), "dir": SurvivalMaps.dir_of(first_map)},
+		[
+			[tr("Nhân vật cấp 200, max kỹ năng, tay trắng + 50 bình thuốc; đồ trong trận mất hết khi ra."), SocialUi.GOLD],
+			[tr("Bot sinh 1 lần đầu trận — chết là hết, không sinh lại. Đồ trên người bot rơi xuống đất."), SocialUi.TEXT],
+			[tr("Vòng bo co 5 lần, đứng ngoài bo mất máu — Bot cũng biết chạy vào bo, nhặt đồ, đánh quái lấy đồ."), SocialUi.TEXT],
+			[tr("Bot không hết nội lực nhưng máu phải bơm thuốc như bạn; mỗi Bot 1 tính cách (hiếu chiến / cẩn thận / thả diều / cơ hội): biết né đạn, bay, khống chế rồi dồn đòn, rút lui bơm máu, tránh trận bất lợi."), SocialUi.LABEL_BLUE],
+		])
+	var get_bots := _choice_row(box, tr("Số đối thủ:"), PUBG_OFFLINE_BOT_CHOICES, "%d Bot", 1)
+	var get_diff := _choice_row(box, tr("Độ khó Bot:"), BOT_DIFFICULTY_NAMES, "%s", 1)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_child(row)
+	var play_btn := SocialUi.stone_button(tr("Vào Chiến Trường"), Vector2(240, 44))
+	play_btn.pressed.connect(func() -> void:
+		if _profile == null:
+			return
+		SaveManager.save_profile(_profile)   ## lưu nhân vật thật TRƯỚC khi đổi sang hồ sơ tạm cấp 200 (lúc trận chạy không lưu)
+		_play(PubgManager.start_offline_match(_profile, int(get_bots.call()), BOT_DIFFICULTY_NAMES.find(get_diff.call()))))
+	row.add_child(play_btn)
+	return box.get_parent() as Control
+
+## Hỗn Chiến Offline: loạn đả tự do với 15 Bot, bot chết có bot mới thay vào liên tục (PkBrawlMatch, cờ hon_chien).
+func _build_hon_chien_offline(parent: Control) -> Control:
+	var map_info := PkRules.get_brawl_map_info(HON_CHIEN_MAP_ID)
+	var box := _offline_card(parent, "🌀 " + tr("Hỗn Chiến Offline (đấu Bot)"),
+		tr("Loạn đả tự do: 15 Bot cùng cấp với bạn, ai cũng là địch. Bot ngã xuống thì Bot mới lập tức nhảy vào — trận không bao giờ vắng."),
+		{"name": str(map_info.get("name", "Lâm Du Quan")), "dir": str(map_info.get("dir", "res://world/maps/map_319"))},
+		[
+			[tr("Dùng nhân vật thật của bạn. Hạ gục +300 điểm, bị hạ -100; hết trận điểm x30 = EXP."), SocialUi.GOLD],
+			[tr("Bot sinh liên tục: chết sau 3 giây có Bot mới (phái ngẫu nhiên) vào thay. Bạn chết hồi sinh sau 3 giây."), SocialUi.TEXT],
+			[tr("Bot không hết nội lực nhưng máu phải bơm thuốc (20 bình); mỗi Bot 1 tính cách: biết né đạn, bay, khống chế rồi dồn đòn, rút lui bơm máu, tránh bị vây."), SocialUi.LABEL_BLUE],
+		])
+	var get_kills := _choice_row(box, tr("Thắng khi đạt:"), HON_CHIEN_KILL_CHOICES, "%d mạng", 0)
+	var get_diff := _choice_row(box, tr("Độ khó Bot:"), BOT_DIFFICULTY_NAMES, "%s", 1)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_child(row)
+	var play_btn := SocialUi.stone_button(tr("Vào Hỗn Chiến"), Vector2(240, 44))
+	play_btn.pressed.connect(func() -> void:
+		_play(hon_chien_entry(int(get_kills.call()), BOT_DIFFICULTY_NAMES.find(get_diff.call()))))
+	row.add_child(play_btn)
+	return box.get_parent() as Control
+
+## Mục map của Hỗn Chiến Offline (dùng chung cho test).
+static func hon_chien_entry(target_kills: int, difficulty: int = 1) -> Dictionary:
+	return PkRules.arena_entry({
+		"mode": PkRules.Mode.LON_XON,
+		"brawl_type": "solo",
+		"map_id": HON_CHIEN_MAP_ID,
+		"target_kills": target_kills,
+		"hon_chien": true,
+		"bot_difficulty": difficulty,
+		"room_id": str(randi_range(100000, 999999)),
+	})
 
 ## Thẻ Vượt Ải Giang Hồ (10 Bàn chơi kinh điển có ảnh thumbnail xem trước đầy đủ)
 func _build_stages_challenge(parent: Control) -> Control:
@@ -1321,61 +1444,125 @@ func _select_tier(t: int) -> void:
 	for c in scroll.get_children():
 		scroll.remove_child(c)
 		c.queue_free()
-	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation", 8)
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(list)
-	TouchScrollHelperScript.attach(scroll, scroll)
 	var maps := MapCatalog.in_tier(t)
 	if maps.is_empty():
-		list.add_child(SocialUi.label("Chưa có bản đồ %dx." % t, SocialUi.MUTED, 14))
+		scroll.add_child(SocialUi.label("Chưa có bản đồ %dx." % t, SocialUi.MUTED, 14))
 		return
+	var grid := _card_grid()
+	scroll.add_child(grid)
+	TouchScrollHelperScript.attach(scroll, scroll)
 	for m in maps:
-		list.add_child(_map_card(m))
+		grid.add_child(_map_card(m))
 
-func _map_card(m: Dictionary) -> Control:
-	var card := GameUi.panel(GameUi.PANEL)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	card.add_child(row)
+const CARD_IMG_H := 112.0
 
-	row.add_child(_minimap_frame(m))
+## Lưới thẻ map dùng chung cho mọi tab: màn ngang 4 thẻ mỗi hàng, màn dọc 3.
+func _card_grid() -> GridContainer:
+	var grid := GridContainer.new()
+	grid.columns = 3 if SocialWindow.portrait_on() else 4
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return grid
 
-	var info := VBoxContainer.new()
-	info.add_theme_constant_override("separation", 4)
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(info)
-	info.add_child(SocialUi.label(str(m["name"]), SocialUi.TITLE, 17))
-	info.add_child(SocialUi.label("%s: %d  ·  %d %s" % [tr("Cấp quái"), int(m["level"]), int(m.get("monster_count", 0)), tr("quái")], SocialUi.LABEL_BLUE, 13))
+## Thẻ map (bấm cả thẻ để vào): ảnh bản đồ ở trên, chữ thêm vào cột `get_meta("box")` bằng _card_label.
+## Button không tự cao theo con nên đặt sẵn chiều cao.
+func _card_shell(entry: Dictionary, height: float) -> Button:
+	var card := Button.new()
+	card.focus_mode = Control.FOCUS_NONE
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.custom_minimum_size = Vector2(0, height)
+	var idle := GameUi.box(GameUi.BG_INNER, GameUi.BORDER, GameUi.RADIUS_PANEL, 1, 6)
+	var hot := GameUi.box(GameUi.ACTIVE_BG, GameUi.BORDER_ACTIVE, GameUi.RADIUS_PANEL, 2, 6)
+	for st in ["normal", "disabled"]:
+		card.add_theme_stylebox_override(st, idle)
+	for st in ["hover", "pressed"]:
+		card.add_theme_stylebox_override(st, hot)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
+	card.add_child(v)
+	card.set_meta("box", v)
+
+	var img := TextureRect.new()
+	img.texture = _crop_dark(MapCatalog.minimap_texture(entry)) if not entry.is_empty() else null
+	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	img.custom_minimum_size = Vector2(0, CARD_IMG_H)
+	img.clip_contents = true
+	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(img)
+	card.set_meta("img", img)
+	card.add_to_group("map_card")
+	return card
+
+func _card_label(card: Button, text: String, color: Color, font_size: int) -> Label:
+	var l := GameUi.label(text, color, font_size)
+	l.clip_text = true
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	(card.get_meta("box") as VBoxContainer).add_child(l)
+	return l
+
+## Khoá thẻ (chưa đủ cấp / chưa mở): không bấm được, mờ đi.
+func _card_lock(card: Button, locked: bool) -> void:
+	card.disabled = locked
+	(card.get_meta("box") as VBoxContainer).modulate = Color(0.55, 0.55, 0.55) if locked else Color.WHITE
+
+func _monster_tooltip(m: Dictionary) -> String:
 	var names: Array[String] = []
 	for mon in m.get("monsters", []):
 		names.append("%s (Lv%d)" % [mon["name"], int(mon["level"])])
-	var mons := SocialUi.label(tr("Quái:") + " " + ", ".join(names), SocialUi.TEXT, 13)
-	mons.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.add_child(mons)
+	return tr("Quái:") + " " + (", ".join(names) if not names.is_empty() else tr("Quái sơn tặc"))
 
+## "★★☆": số sao đạt (0..3) trên 3.
+static func _stars_text(stars: int) -> String:
+	return "★".repeat(clampi(stars, 0, 3)) + "☆".repeat(3 - clampi(stars, 0, 3))
+
+## Thẻ 1 map luyện công: ảnh + tên + cấp quái.
+func _map_card(m: Dictionary) -> Control:
 	var playable := MapCatalog.is_playable(m)
-	var is_admin := AccountApi.is_gm()
 	var prof := _get_profile()
 	var req_lvl := MapCatalog.min_level_for_tier(MapCatalog.tier_of_level(int(m.get("level", 10))))
-	var has_level := is_admin or (prof != null and prof.level >= req_lvl)
+	var has_level := AccountApi.is_gm() or (prof != null and prof.level >= req_lvl)
 
-	var btn_txt := tr("Vào")
-	var play := SocialUi.stone_button(btn_txt if playable else tr("Chưa có"), Vector2(70.0 if SocialWindow.portrait_on() else 140.0, 40))
+	## Luyện offline: vượt lần lượt map 1 -> 2 -> 3 trong nhóm cấp (hạ boss cuối mới qua), máu quái x1, x2, x3...
+	var progression := GameModeManager.is_offline()
+	var unlocked := AccountApi.is_gm() or SurvivorManager.luyen_unlocked(prof, m)
+	var card := _card_shell(m, CARD_IMG_H + (112.0 if progression else 58.0))
+	var sub_text := tr("Quái cấp %d") % int(m["level"])
+	if progression:
+		sub_text += " · " + tr("Máu x%d") % SurvivorManager.luyen_hp_mult(m)
 	if not playable:
-		play.disabled = true
-		play.tooltip_text = tr("Bản đồ này chưa được xuất (tools/export_training_maps.py)")
+		sub_text = tr("Chưa có")
+		card.tooltip_text = tr("Bản đồ này chưa được xuất (tools/export_training_maps.py)")
 	elif not has_level:
-		play.disabled = true
-		play.text = "🔒 Cấp %d" % req_lvl
-		play.tooltip_text = tr("Cần đạt cấp %d trở lên để vào bản đồ này!") % req_lvl
+		sub_text = "🔒 Cấp %d" % req_lvl
+		card.tooltip_text = tr("Cần đạt cấp %d trở lên để vào bản đồ này!") % req_lvl
+	elif not unlocked:
+		var prev := SurvivorManager.luyen_prev_map(m)
+		sub_text = "🔒 " + tr("Qua %s trước") % str(prev.get("name", ""))
+		card.tooltip_text = tr("Hạ boss cuối ở %s để mở bản đồ này!") % str(prev.get("name", ""))
 	else:
-		play.disabled = false
-		play.tooltip_text = ""
-	play.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	play.add_to_group("tutorial_enter_btn")
-	play.pressed.connect(_enter_field.bind(m))
-	row.add_child(play)
+		card.tooltip_text = _monster_tooltip(m)
+	_card_label(card, str(m["name"]), GameUi.TEXT, 14)
+	_card_label(card, sub_text, GameUi.MUTED, 12)
+	if progression and playable:
+		var stars := prof.get_luyen_stars(int(m.get("id", -1))) if prof != null else 0
+		_card_label(card, _stars_text(stars) + ("  " + tr("Đã qua") if stars > 0 else ""),
+				Color(1.0, 0.85, 0.25) if stars > 0 else GameUi.MUTED, 13)
+		## Thưởng qua map (hạ boss cuối) — đúng số trận cộng vào nhân vật.
+		var rw := SurvivorManager.luyen_rewards(MapCatalog.tier_of_level(int(m.get("level", 10))), true,
+				SurvivorManager.luyen_map_index(m))
+		var rw_lbl := _card_label(card, "🎁 %s EXP · %s lượng" % [StageRewards.format_money_short(int(rw["exp"])),
+				StageRewards.format_money_short(int(rw["gold"]))], Color(0.45, 0.9, 0.55), 12)
+		rw_lbl.tooltip_text = tr("Thưởng khi hạ boss cuối: %s EXP, %s bạc") % [StageRewards.format_number(int(rw["exp"])),
+				StageRewards.format_money(int(rw["gold"]))]
+	_card_lock(card, not playable or not has_level or not unlocked)
+	card.add_to_group("tutorial_enter_btn")
+	card.pressed.connect(_enter_field.bind(m))
 	return card
 
 # ---------------------------------------------------------------- tab Thủ Thành (Zombies vs Plants 1x - 12x)
@@ -1468,64 +1655,29 @@ func _select_thu_thanh_tier(t: int) -> void:
 	for c in scroll.get_children():
 		scroll.remove_child(c)
 		c.queue_free()
-	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation", 8)
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(list)
-	TouchScrollHelperScript.attach(scroll, scroll)
 	var maps := MapCatalog.in_tier(t)
 	if maps.is_empty():
-		list.add_child(SocialUi.label(tr("Chưa có bản đồ thủ thành %dx.") % t, SocialUi.MUTED, 14))
+		scroll.add_child(SocialUi.label(tr("Chưa có bản đồ thủ thành %dx.") % t, SocialUi.MUTED, 14))
 		return
+	var grid := _card_grid()
+	scroll.add_child(grid)
+	TouchScrollHelperScript.attach(scroll, scroll)
 	for m in maps:
-		list.add_child(_thu_thanh_card(m))
+		grid.add_child(_thu_thanh_card(m))
 
 func _thu_thanh_card(m: Dictionary) -> Control:
-	var card := GameUi.panel(GameUi.PANEL)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	card.add_child(row)
-
-	row.add_child(_minimap_frame(m))
-
-	var info := VBoxContainer.new()
-	info.add_theme_constant_override("separation", 4)
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(info)
-	var title_lbl := SocialUi.label(tr("Thủ Thành — %s") % str(m["name"]), SocialUi.TITLE, 17)
-	title_lbl.add_theme_color_override("font_color", Color(0.45, 0.95, 0.45))
-	info.add_child(title_lbl)
-	info.add_child(SocialUi.label(tr("Cấp quái: %d · 18 đợt quái & Boss Hoàng Kim") % int(m["level"]), SocialUi.LABEL_BLUE, 13))
-
-	var names: Array[String] = []
-	for mon in m.get("monsters", []):
-		names.append("%s (Lv%d)" % [mon["name"], int(mon["level"])])
-	var mons := SocialUi.label(tr("Quái:") + " " + (", ".join(names) if not names.is_empty() else tr("Quái sơn tặc")), SocialUi.TEXT, 13)
-	mons.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.add_child(mons)
-
-	var is_admin := AccountApi.is_gm()
 	var prof := _get_profile()
 	var char_level: int = prof.level if prof else 1
-	var char_tier: int = MapCatalog.unlocked_tier(char_level)
 	var map_tier: int = MapCatalog.tier_of_level(int(m.get("level", 10)))
 	var req_lvl := MapCatalog.min_level_for_tier(map_tier)
+	var level_allowed := AccountApi.is_gm() or map_tier <= MapCatalog.unlocked_tier(char_level)
 
-	var level_allowed := true
-	if not is_admin:
-		level_allowed = map_tier <= char_tier
-
-	var play := SocialUi.stone_button(tr("🛡️ Vào Thủ Thành"), Vector2(160, 42))
-	play.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	if not level_allowed:
-		play.disabled = true
-		play.text = "🔒 Cấp %d" % req_lvl
-		play.tooltip_text = tr("Cần đạt cấp %d trở lên để vào Thủ Thành bản đồ này!") % req_lvl
-	else:
-		play.disabled = false
-		play.tooltip_text = tr("Bắt đầu trận chiến Thủ Thành trên bản đồ %s!") % str(m["name"])
-	play.pressed.connect(_enter_thu_thanh.bind(m))
-	row.add_child(play)
+	var card := _card_shell(m, CARD_IMG_H + 58.0)
+	_card_label(card, str(m["name"]), Color(0.45, 0.95, 0.45), 14)
+	_card_label(card, tr("Quái cấp %d") % int(m["level"]) if level_allowed else "🔒 Cấp %d" % req_lvl, GameUi.MUTED, 12)
+	card.tooltip_text = _monster_tooltip(m) if level_allowed else tr("Cần đạt cấp %d trở lên để vào Thủ Thành bản đồ này!") % req_lvl
+	_card_lock(card, not level_allowed)
+	card.pressed.connect(_enter_thu_thanh.bind(m))
 	return card
 
 func _enter_thu_thanh(m: Dictionary) -> void:
@@ -1582,7 +1734,7 @@ func _build_hell() -> void:
 	page.add_child(row)
 	var tiers := VBoxContainer.new()
 	tiers.add_theme_constant_override("separation", 8)
-	tiers.custom_minimum_size.x = 110
+	tiers.custom_minimum_size.x = _tier_w()
 	row.add_child(tiers)
 	var is_admin: bool = AccountApi.is_gm()
 	var char_level: int = _profile.level if _profile else 1
@@ -1593,7 +1745,7 @@ func _build_hell() -> void:
 		var b_text := "%dx" % t
 		if not is_tier_unlocked:
 			b_text = "🔒 %dx" % t
-		var b := _hell_button(b_text, Vector2(110, 52), 20)
+		var b := _hell_button(b_text, Vector2(_tier_w(), 52), 20)
 		b.toggle_mode = true
 		if not is_tier_unlocked:
 			b.disabled = true
@@ -1644,91 +1796,64 @@ func _select_hell_tier(t: int) -> void:
 	for c in scroll.get_children():
 		scroll.remove_child(c)
 		c.queue_free()
-	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation", 10)
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(list)
-	TouchScrollHelperScript.attach(scroll, scroll)
 	var maps := MapCatalog.hell_maps(t)
 	if maps.is_empty():
-		list.add_child(SocialUi.label(tr("Chưa có bản đồ Tinh anh %dx.") % t, HELL_DIM, 14))
+		scroll.add_child(SocialUi.label(tr("Chưa có bản đồ Tinh anh %dx.") % t, HELL_DIM, 14))
 		return
+	var grid := _card_grid()
+	scroll.add_child(grid)
+	TouchScrollHelperScript.attach(scroll, scroll)
 	for m in maps:
-		list.add_child(_hell_card(m))
+		grid.add_child(_hell_card(m))
 
-## Thẻ 1 map Tinh anh: ảnh map phủ tím, tên + bậc khó, hàng 5 sao bấm chọn, hệ số theo sao, nút Khiêu chiến.
-## Chọn sao càng cao thẻ càng tím, viền càng dày.
+## Thẻ 1 map Tinh anh: ảnh map phủ tím, tên, cấp quái + bậc khó, hàng 5 sao bấm chọn, hệ số theo sao; bấm thẻ để khiêu chiến.
+## Chọn sao càng cao thẻ càng đỏ, viền càng dày.
 func _hell_card(m: Dictionary) -> Control:
 	var id := int(m["id"])
-	var card := PanelContainer.new()
-	var style := GameUi.box(Color(0.10, 0.03, 0.14), Color(0.55, 0.20, 0.70), 8, 1, 10)
-	card.add_theme_stylebox_override("panel", style)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	card.add_child(row)
+	var playable := MapCatalog.is_playable(m)
+	var req_lvl := MapCatalog.min_level_for_tier(MapCatalog.tier_of_level(int(m.get("level", 100))))
+	var has_level := AccountApi.is_gm() or (_profile != null and _profile.level >= req_lvl)
 
-	var frame := _minimap_frame(m)
-	frame.add_theme_stylebox_override("panel", GameUi.box(Color.BLACK, Color(0.55, 0.20, 0.70), 4, 1, 2))
+	var card := _card_shell(m, CARD_IMG_H + 128.0)
+	var style := GameUi.box(Color(0.10, 0.03, 0.14), Color(0.55, 0.20, 0.70), 8, 1, 6)
+	for st in ["normal", "disabled", "hover", "pressed"]:
+		card.add_theme_stylebox_override(st, style)
 	var tint := ColorRect.new()
-	tint.color = Color(0.40, 0.05, 0.50, 0.35)
+	tint.color = Color(0.40, 0.05, 0.50, 0.30)
 	tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.add_child(tint)
-	var skull := SocialUi.label("⚔", Color(0.88, 0.50, 1.0), 22, HORIZONTAL_ALIGNMENT_RIGHT)
-	skull.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	skull.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.add_child(skull)
-	frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(frame)
+	tint.set_anchors_preset(Control.PRESET_FULL_RECT)
+	(card.get_meta("img") as Control).add_child(tint)
 
-	var info := VBoxContainer.new()
-	info.add_theme_constant_override("separation", 4)
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(info)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 8)
-	info.add_child(head)
-	head.add_child(SocialUi.label(tr(str(m["name"])), HELL_TITLE, 18))
-	var rank := SocialUi.label("", HELL_HOT, 13)
-	rank.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	head.add_child(rank)
-	info.add_child(SocialUi.label(tr("Quái cấp %d  ·  %d quái") % [int(m["level"]), int(m.get("monster_count", 0))], HELL_TEXT, 13))
+	_card_label(card, tr(str(m["name"])), HELL_TITLE, 14)
+	var rank := _card_label(card, "", HELL_HOT, 12)
 	var star_row := HBoxContainer.new()
-	star_row.add_theme_constant_override("separation", 2)
-	info.add_child(star_row)
+	star_row.add_theme_constant_override("separation", 0)
+	star_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	(card.get_meta("box") as VBoxContainer).add_child(star_row)
 	var star_buttons: Array[Button] = []
 	for k in MapCatalog.HELL_MAX_STARS:
 		var b := Button.new()
 		b.text = "★"
 		b.flat = true
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(34, 32)
-		b.add_theme_font_size_override("font_size", 26)
+		b.custom_minimum_size = Vector2(30, 30)
+		b.add_theme_font_size_override("font_size", 22)
 		b.tooltip_text = tr("%d sao — %s") % [k + 1, tr(HELL_RANKS[k + 1])]
 		star_row.add_child(b)
 		star_buttons.append(b)
-	var effect := SocialUi.label("", HELL_TEXT, 13)
-	effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.add_child(effect)
-	if _profile and _profile.level < int(m["level"]) - 10:
-		info.add_child(SocialUi.label(tr("⚠ Cấp của bạn quá thấp — khuyến nghị cấp %d trở lên.") % (int(m["level"]) - 10), HELL_HOT, 12))
-
-	var is_admin := AccountApi.is_gm()
-	var req_lvl := MapCatalog.min_level_for_tier(MapCatalog.tier_of_level(int(m.get("level", 100))))
-	var has_level := is_admin or (_profile != null and _profile.level >= req_lvl)
-
-	var play := _hell_button(tr("Khiêu chiến"), Vector2(120, 48), 16)
-	play.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	if not MapCatalog.is_playable(m):
-		play.disabled = true
-		play.tooltip_text = tr("Bản đồ này chưa được xuất (tools/export_training_maps.py)")
+	var effect := _card_label(card, "", HELL_TEXT, 12)
+	var note := _card_label(card, "", HELL_HOT, 11)
+	if not playable:
+		note.text = tr("Chưa có")
+		card.tooltip_text = tr("Bản đồ này chưa được xuất (tools/export_training_maps.py)")
 	elif not has_level:
-		play.disabled = true
-		play.text = "🔒 Cấp %d" % req_lvl
-		play.tooltip_text = tr("Cần đạt cấp %d trở lên để vào bản đồ tinh anh này!") % req_lvl
+		note.text = "🔒 Cấp %d" % req_lvl
+		card.tooltip_text = tr("Cần đạt cấp %d trở lên để vào bản đồ tinh anh này!") % req_lvl
 	else:
-		play.disabled = false
-		play.tooltip_text = ""
-	row.add_child(play)
+		if _profile and _profile.level < int(m["level"]) - 10:
+			note.text = tr("⚠ Nên đạt cấp %d") % (int(m["level"]) - 10)
+		card.tooltip_text = _monster_tooltip(m)
+	_card_lock(card, not playable or not has_level)
 
 	var paint := func(n: int) -> void:
 		for k in star_buttons.size():
@@ -1736,18 +1861,19 @@ func _hell_card(m: Dictionary) -> Control:
 			for st in ["font_color", "font_pressed_color", "font_focus_color"]:
 				star_buttons[k].add_theme_color_override(st, c)
 			star_buttons[k].add_theme_color_override("font_hover_color", c.lightened(0.25))
-		rank.text = "· %s" % tr(HELL_RANKS[n])
+		rank.text = tr("Quái cấp %d") % int(m["level"]) + " · " + tr(HELL_RANKS[n])
 		rank.add_theme_color_override("font_color", HELL_RANK_COLORS[n])
-		effect.text = tr("Máu ×%d  ·  Sát thương ×%d  ·  Rơi đồ ×%d  ·  Đủ dòng %d%%") % [n, n, n, n * 20]
+		effect.text = tr("×%d · Đủ dòng %d%%") % [n, n * 20]
 		style.bg_color = Color(0.10 + n * 0.035, 0.025, 0.025)
 		style.border_color = (HELL_RANK_COLORS[n] as Color).darkened(0.25)
 		@warning_ignore("integer_division")
 		style.set_border_width_all(1 + n / 2)
+		card.queue_redraw()
 	for k in star_buttons.size():
 		star_buttons[k].pressed.connect(func() -> void:
 			_hell_stars[id] = k + 1
 			paint.call(k + 1))
-	play.pressed.connect(func() -> void: _enter_field(MapCatalog.hell_entry(m, int(_hell_stars.get(id, 1)))))
+	card.pressed.connect(func() -> void: _enter_field(MapCatalog.hell_entry(m, int(_hell_stars.get(id, 1)))))
 	paint.call(int(_hell_stars.get(id, 1)))
 	return card
 
@@ -1834,6 +1960,18 @@ func _enter_field(m: Dictionary) -> void:
 		return
 
 	if GameModeManager.is_offline():
+		## Luyện offline: chiêu chọn theo vũ khí đang cầm -> chưa cầm vũ khí thì báo ngay, giữ cửa sổ để đi trang bị.
+		if not is_admin and int((m.get("hell", {}) as Dictionary).get("tier", 0)) == 0 and not SurvivorManager.luyen_unlocked(prof, m):
+			var hub_l := _get_hub()
+			if hub_l and hub_l.has_method("_show_toast"):
+				hub_l._show_toast(tr("🔒 Hạ boss cuối ở %s để mở bản đồ này!") % str(SurvivorManager.luyen_prev_map(m).get("name", "")), true)
+			return
+		var weapon_msg := "" if is_admin else SurvivorManager.weapon_required_reason(prof)
+		if weapon_msg != "":
+			var hub_w := _get_hub()
+			if hub_w and hub_w.has_method("_show_toast"):
+				hub_w._show_toast(tr(weapon_msg), true)
+			return
 		var e := m.duplicate(true)
 		e["survivor_mode"] = true
 		e["no_monsters"] = true
@@ -2244,8 +2382,10 @@ func _build_boss() -> void:
 	b_vbox.add_child(b_sub)
 	list.add_child(banner)
 
+	var grid := _card_grid()
+	list.add_child(grid)
 	for boss in BOSS_LIST:
-		list.add_child(_boss_card(boss))
+		grid.add_child(_boss_card(boss))
 
 	if _boss_timer == null or not is_instance_valid(_boss_timer):
 		_boss_timer = Timer.new()
@@ -2265,57 +2405,34 @@ func _boss_card(boss: Dictionary) -> Control:
 
 	var playable := not map_entry_dict.is_empty() and MapCatalog.is_playable(map_entry_dict)
 
-	var card := GameUi.panel(GameUi.PANEL)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	card.add_child(row)
-
-	# 1. Khung xem trước bản đồ xuất hiện Boss (MiniMap thumbnail)
-	if not map_entry_dict.is_empty():
-		var map_frame := _minimap_frame(map_entry_dict)
-		map_frame.custom_minimum_size = Vector2(100, 80)
-		map_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(map_frame)
-
-	# 2. Avatar Boss Thumbnail
-	var thumb_box := PanelContainer.new()
-	thumb_box.custom_minimum_size = Vector2(80, 80)
-	thumb_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var card := _card_shell(map_entry_dict, CARD_IMG_H + 112.0)
 	var s_col: Color = SERIES_COLORS.get(str(boss.get("series", "Kim")), Color.GOLD)
+
+	# Hình boss đè góc dưới phải ảnh bản đồ
+	var thumb_box := PanelContainer.new()
+	thumb_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	thumb_box.add_theme_stylebox_override("panel", GameUi.box(Color(0.06, 0.08, 0.09), s_col, 6, 2, 2))
 	var tex_rect := TextureRect.new()
-	tex_rect.custom_minimum_size = Vector2(76, 76)
+	tex_rect.custom_minimum_size = Vector2(60, 60)
 	tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	var boss_res := str(boss.get("res", "boss001"))
-	tex_rect.texture = MonsterData.thumb(boss_res)
+	tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tex_rect.texture = MonsterData.thumb(str(boss.get("res", "boss001")))
 	thumb_box.add_child(tex_rect)
-	row.add_child(thumb_box)
+	(card.get_meta("img") as Control).add_child(thumb_box)
+	thumb_box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 2)
+	thumb_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	thumb_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
 
-	# 3. Thông tin Boss
-	var info := VBoxContainer.new()
-	info.add_theme_constant_override("separation", 4)
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(info)
-
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 8)
-	info.add_child(head)
-
-	var name_lbl := SocialUi.label(tr(str(boss["name"])), SocialUi.TITLE, 17)
-	name_lbl.add_theme_color_override("font_color", Color(1.0, 0.9, 0.6))
-	head.add_child(name_lbl)
-
-	var series_badge := SocialUi.label(tr("Hệ %s · %s") % [tr(str(boss["series"])), tr(str(boss["sect"]))], s_col, 13)
-	series_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	head.add_child(series_badge)
-
+	_card_label(card, tr(str(boss["name"])), Color(1.0, 0.9, 0.6), 14)
+	_card_label(card, tr("Hệ %s · %s") % [tr(str(boss["series"])), tr(str(boss["sect"]))], s_col, 12)
+	_card_label(card, "%s · %s" % [tr("Cấp %d") % int(boss["level"]), tr(str(boss["map_name"]))], SocialUi.LABEL_BLUE, 12)
 	# Nhãn đếm ngược thời gian xuất hiện
-	var timing_lbl := Label.new()
-	timing_lbl.add_theme_font_size_override("font_size", 12)
-	head.add_child(timing_lbl)
-
-	info.add_child(SocialUi.label(tr("Cấp độ: %d  ·  Bản đồ: %s") % [int(boss["level"]), tr(str(boss["map_name"]))], SocialUi.LABEL_BLUE, 13))
+	var timing_lbl := _card_label(card, "", Color(1.0, 0.75, 0.3), 11)
+	timing_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	timing_lbl.clip_text = false
+	timing_lbl.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	timing_lbl.custom_minimum_size.y = 32
 
 	var drop_text := ""
 	match str(boss.get("type", "gold")):
@@ -2327,16 +2444,10 @@ func _boss_card(boss: Dictionary) -> Control:
 			drop_text = tr("Vật phẩm rơi: Sát Thủ Bí Bảo, Huyết Lệ Chi Thư, Rương Vượt Ải Cực Phẩm, Exp")
 		_:
 			drop_text = tr("Vật phẩm rơi: Huyền Tinh, Thủy Tinh, Mật Tịch, Tẩy Tủy Kinh, Bí Kíp 90, Trang bị cực phẩm")
-	var drop_lbl := SocialUi.label(drop_text, SocialUi.TEXT, 12)
-	drop_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.add_child(drop_lbl)
-
-	# 4. Nút hành động (Vào map tìm Boss)
-	var play := SocialUi.stone_button(tr("Khiêu chiến") if playable else tr("Chưa mở"), Vector2(115, 42))
-	play.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	card.tooltip_text = drop_text
 
 	if playable:
-		play.pressed.connect(func() -> void:
+		card.pressed.connect(func() -> void:
 			var entry := map_entry_dict.duplicate()
 			entry["boss"] = {
 				"id": int(boss.get("id", 740)),
@@ -2353,14 +2464,14 @@ func _boss_card(boss: Dictionary) -> Control:
 			_enter_boss_field(entry, boss)
 		)
 	else:
-		play.disabled = true
-		play.tooltip_text = tr("Bản đồ %s chưa sẵn sàng") % tr(str(boss["map_name"]))
-	row.add_child(play)
+		timing_lbl.text = tr("Chưa mở")
+		card.tooltip_text = tr("Bản đồ %s chưa sẵn sàng") % tr(str(boss["map_name"]))
+		_card_lock(card, true)
 
 	_boss_card_views.append({
 		"card": card,
 		"badge": timing_lbl,
-		"play": play,
+		"play": card,
 		"boss": boss,
 		"playable": playable
 	})
@@ -2371,33 +2482,24 @@ func _tick_boss_timers() -> void:
 	if not is_inside_tree() or get_current_tab_name() != "Boss" or GameModeManager.is_offline():
 		return
 	for item in _boss_card_views:
+		if not item["playable"]:
+			continue
 		var boss: Dictionary = item["boss"]
 		var timing := compute_boss_timing(boss)
 		var badge: Label = item["badge"]
-		var play: Button = item["play"]
-		var playable: bool = item["playable"]
+		var card: Button = item["play"]
+		var open: bool = timing.is_open or not _online() or AccountApi.is_gm()
 
 		if timing.is_open:
 			badge.text = timing.status_text
 			badge.add_theme_color_override("font_color", Color(0.25, 0.95, 0.45))
-			if playable:
-				play.disabled = false
-				play.text = tr("Vào Săn Boss")
-				play.tooltip_text = tr("Boss đang xuất hiện tại %s! Vào khiêu chiến ngay (Phòng chung, hỗ trợ PK).") % tr(str(boss["map_name"]))
-		elif not _online() or AccountApi.is_gm():
+		elif open:
 			badge.text = tr("⏱ Lịch: %s (Có thể test)") % timing.next_time
 			badge.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35))
-			if playable:
-				play.disabled = false
-				play.text = tr("Khiêu chiến")
-				play.tooltip_text = tr("Vào khiêu chiến Boss ngay (Bản đồ 60 vùng).")
 		else:
 			badge.text = timing.status_text
 			badge.add_theme_color_override("font_color", Color(1.0, 0.75, 0.3))
-			if playable:
-				play.disabled = true
-				play.text = tr("Chưa đến giờ")
-				play.tooltip_text = tr("Boss chưa xuất hiện. Hãy quay lại lúc %s!") % timing.next_time
+		_card_lock(card, not open)
 
 func _enter_boss_field(m: Dictionary, boss: Dictionary) -> void:
 	if not _online():

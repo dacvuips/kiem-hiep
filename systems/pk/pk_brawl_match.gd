@@ -22,6 +22,14 @@ var team_size: int = 1
 var map_id: int = 319
 var target_kills: int = 20
 var my_side: String = "song" ## "song" = Xanh, "jin" = Đỏ
+## HỖN CHIẾN OFFLINE (Vượt Ải > Ải, chế độ Offline): bot là OfflineBot (không hết nội lực, bơm thuốc, đánh như người), bot chết thì
+## 1 BOT MỚI (hồ sơ mới) vào thay sau RESPAWN_SEC — bot sinh liên tục cả trận.
+var hon_chien: bool = false
+var bot_difficulty: int = 1   ## Hỗn Chiến: độ khó bot (OfflineBot.Difficulty)
+const HON_CHIEN_POTIONS := 20   ## số bình mỗi bot mang theo (mỗi bot mới lại mang đủ)
+## Số bot mới đã vào thay bot chết (test kiểm tra sinh liên tục).
+var replaced_bots: int = 0
+var _arena_center := Vector2.ZERO
 
 var running: bool = false
 var done: bool = false
@@ -58,6 +66,10 @@ func _ready() -> void:
 	map_id = int(pk.get("map_id", 319))
 	target_kills = maxi(10, int(pk.get("target_kills", 20)))
 	my_side = str(pk.get("side", "song"))
+	hon_chien = bool(pk.get("hon_chien", false))
+	bot_difficulty = clampi(int(pk.get("bot_difficulty", 1)), 0, 2)
+	if hon_chien:
+		OfflineBotChat.ensure(self)
 
 	_build_hud()
 	_clear_map_monsters()
@@ -164,18 +176,10 @@ func _setup_solo_match(parent: Node, center: Vector2, pk: Dictionary, p_profile:
 			bot_prof = PkBotProfile.create(p_profile.level if p_profile else 90)
 
 		var sect := SectRegistry.get_by_id(bot_prof.sect_id)
-		var bot := PkBot.new()
-		bot.is_match_fighter = true
-		bot.name = "BrawlBot_%d" % i
-		bot.setup(bot_prof)
-		bot.position = spawn_points[i] - Vector2(0, PkBot.FEET_OFFSET)
-		bot.cast_target_group = &"brawl_fighters"
-		bot.add_to_group("brawl_fighters")
-		bot.add_to_group("enemies")
-		bot.pk_enemy = true
+		_arena_center = center
+		var bot := _new_solo_bot(parent, bot_prof, spawn_points[i] - Vector2(0, PkBot.FEET_OFFSET), "BrawlBot_%d" % i)
 		bot.invulnerable = true
 		bot.active = false
-		parent.add_child(bot)
 
 		var b_data := {
 			"id": i,
@@ -196,6 +200,54 @@ func _setup_solo_match(parent: Node, center: Vector2, pk: Dictionary, p_profile:
 		}
 		_combatants.append(b_data)
 		bot.died.connect(_on_bot_died.bind(b_data))
+
+## 1 bot đấu đơn (FFA): PkBot thường, hoặc OfflineBot ở Hỗn Chiến Offline.
+func _new_solo_bot(parent: Node, bot_prof: PlayerProfile, body_pos: Vector2, node_name: String) -> PkBot:
+	var bot: PkBot = OfflineBot.new() if hon_chien else PkBot.new()
+	bot.is_match_fighter = true
+	bot.name = node_name
+	bot.setup(bot_prof)
+	bot.position = body_pos
+	bot.cast_target_group = &"brawl_fighters"
+	bot.add_to_group("brawl_fighters")
+	bot.add_to_group("enemies")
+	bot.pk_enemy = true
+	if bot is OfflineBot:
+		var ob := bot as OfflineBot
+		ob.fighter_group = &"brawl_fighters"
+		ob.difficulty = bot_difficulty
+		ob.roam_center = _arena_center
+	parent.add_child(bot)
+	if hon_chien:
+		bot.potions_left = HON_CHIEN_POTIONS
+	return bot
+
+## Hỗn Chiến: bot chết -> bỏ xác, 1 bot MỚI (hồ sơ mới, phái ngẫu nhiên) vào thay ở chỗ ngẫu nhiên quanh đấu trường.
+func _replace_dead_bot(c: Dictionary, spawn_pos: Vector2) -> void:
+	var old: Node2D = c.node
+	var parent: Node = old.get_parent() if old != null and is_instance_valid(old) else VltkWorld.entity_parent()
+	if old != null and is_instance_valid(old):
+		old.queue_free()
+	var p_profile := GameManager.local_profile
+	var bot_prof := PkBotProfile.create(p_profile.level if p_profile else 90)
+	var sect := SectRegistry.get_by_id(bot_prof.sect_id)
+	replaced_bots += 1
+	var bot := _new_solo_bot(parent, bot_prof, spawn_pos, "BrawlBot_new_%d" % replaced_bots)
+	bot.invulnerable = false
+	bot.active = running and not done
+	c.node = bot
+	c.name = bot_prof.display_name
+	c.level = bot_prof.level
+	c.sect_name = sect.sect_name if sect else "Vô môn phái"
+	c.kills = 0
+	c.deaths = 0
+	c.streak = 0
+	c.max_streak = 0
+	c.score = 0
+	bot.died.connect(_on_bot_died.bind(c))
+	_say("%s (%s) gia nhập Hỗn Chiến!" % [bot_prof.display_name, c.sect_name])
+	if OfflineBotChat.current != null:
+		OfflineBotChat.current.event(bot, "greet", 0.3, {}, 1.0)
 
 func _setup_team_match(parent: Node, center: Vector2, pk: Dictionary, p_profile: PlayerProfile) -> void:
 	var team_a_data: Array = pk.get("team_a", [])
@@ -446,6 +498,16 @@ func _start_fight() -> void:
 				node.active = true
 	_retarget_all_bots()
 	_update_hud()
+	if hon_chien:
+		OfflinePubgMatch._greet(_bot_nodes())
+
+## Hỗn Chiến: các bot đang có trên sân.
+func _bot_nodes() -> Array:
+	var out: Array = []
+	for c in _combatants:
+		if not c.is_player and c.node is PkBot and is_instance_valid(c.node):
+			out.append(c.node)
+	return out
 
 func _retarget_all_bots() -> void:
 	if not running or done:
@@ -494,6 +556,8 @@ func _on_player_died() -> void:
 		return
 	var victim_data: Dictionary = _combatants[0]
 	var killer_node: Node = _player.get("last_attacker") as Node if "last_attacker" in _player else null
+	if hon_chien:
+		OfflinePubgMatch._taunt_player_killer(_bot_nodes(), _player)
 	var killer_data := _find_combatant_by_node(killer_node)
 	_handle_kill(killer_data, victim_data)
 
@@ -579,6 +643,8 @@ func _respawn_combatant(c: Dictionary) -> void:
 			if VltkWorld.current.map is VltkWorld.SortedMap:
 				(VltkWorld.current.map as VltkWorld.SortedMap).warm_up(node.global_position)
 		_say("Bạn đã hồi sinh! Tiếp tục chiến đấu!")
+	elif hon_chien and node is PkBot:
+		_replace_dead_bot(c, spawn_pos - Vector2(0, PkBot.FEET_OFFSET))
 	elif node is PkBot and node.has_method("respawn_at"):
 		node.respawn_at(spawn_pos)
 
@@ -635,6 +701,20 @@ func _finish_match(player_won: bool, reason: String) -> void:
 		SaveManager.save_profile(GameManager.local_profile)
 
 	_show_finish_popup(player_won, reason, exp_gained, p_data)
+	if hon_chien and OfflineBotChat.current != null:
+		var names: Array = []
+		var top_name := ""
+		var top_score := -INF
+		for c in _combatants:
+			if c.is_player or not (c.node is PkBot) or not is_instance_valid(c.node):
+				continue
+			var nm: String = (c.node as PkBot).profile.display_name
+			names.append(nm)
+			if float(c.get("score", 0)) > top_score:
+				top_score = float(c.get("score", 0))
+				top_name = nm
+		var me := GameManager.local_profile.display_name if GameManager.local_profile else "Bạn"
+		OfflineBotChat.current.match_over(me if player_won else top_name, names, player_won)
 	_leave_in = LEAVE_AFTER_SEC
 
 # ---------------------------------------------------------------- HUD & Giao diện
@@ -1018,4 +1098,4 @@ func _go_home() -> void:
 func _say(text: String) -> void:
 	if _player and _player.has_method("notify"):
 		_player.notify(text)
-	ChatBox.push_system("[color=#ffd700][Lộn Xộn][/color] %s" % text)
+	ChatBox.push_system("[color=#ffd700][%s][/color] %s" % ["Hỗn Chiến" if hon_chien else "Lộn Xộn", text])

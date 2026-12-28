@@ -3,6 +3,7 @@ extends Node
 const AuraDatabase = preload("res://systems/auras/aura_database.gd")
 
 func _ready() -> void:
+	GameModeManager.current_mode = GameModeManager.Mode.ONLINE   ## quyền GM chỉ có ở online
 	print("=== BẮT ĐẦU KIỂM THỬ HỆ THỐNG AURA & GM AURA GRID ===")
 	test_aura_database()
 	test_player_aura_hidden_and_gm_attach()

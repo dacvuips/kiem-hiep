@@ -651,6 +651,19 @@ static func start_match(profile: PlayerProfile, room: Dictionary) -> Dictionary:
 
 	return field_entry
 
+## PUBG OFFLINE đấu BOT (Vượt Ải > tab Ải, chỉ ở Chế độ Offline): trận solo, `bots` đối thủ là bot do OfflinePubgMatch sinh 1 lần
+## đầu trận (chết không sinh lại). Không mạng, không giờ mở. Trả về mục map cho Character Hub._enter_field_map.
+static func start_offline_match(profile: PlayerProfile, bots: int, difficulty: int = 1) -> Dictionary:
+	var room := {"id": new_room_id(), "name": "PUBG Offline", "mode": 1, "players": 1, "players_count": 1, "max_players": 1,
+		"bot_count": bots, "offline_bots": true}
+	rooms.insert(0, room)
+	var entry := start_match(profile, room)
+	entry["pubg_offline_bots"] = true
+	entry["pubg_bots"] = bots
+	entry["pubg_bot_difficulty"] = difficulty
+	entry["total_match_players"] = bots + 1
+	return entry
+
 ## Biến hồ sơ thành nhân vật PUBG: cấp 200, 4 chỉ số gốc + điểm tiềm năng (build đã lưu trên máy nếu use_saved_build, không thì
 ## 995 điểm tự cộng), max mọi kỹ năng phái, xoá túi + trang bị, 50 bình Hồi Thiên Tái Tạo Đơn ở ô thuốc 1.
 ## Dùng chung: bản offline (start_match) và PubgServer (online — hồ sơ tạm của server, KHÔNG BAO GIỜ lưu).

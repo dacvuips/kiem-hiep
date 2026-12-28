@@ -78,6 +78,8 @@ signal gm_mode_toggled(active: bool)
 
 ## Kiểm tra tài khoản có quyền hạn GM gốc (dù đang tắt hay bật chế độ GM)
 func has_gm_permission() -> bool:
+	if GameModeManager.is_offline():   ## Offline không có GM (kể cả bản debug / máy đang đăng nhập tài khoản GM)
+		return false
 	if is_logged_in():
 		return bool(account.get("is_gm", false))
 	return OS.is_debug_build()

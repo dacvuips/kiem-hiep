@@ -311,6 +311,7 @@ func _create_offline(player_name: String, enter_game_directly: bool) -> void:
 		profile.gender = need_gender as PlayerProfile.Gender   ## hệ mà mọi phái cùng đòi 1 giới tính
 	profile.intro_completed = false
 	StarterKit.apply(profile)   ## quà tân thủ: cấp 10 + đồ trong túi (vào game là phải chọn phái)
+	StarterKit.give_offline_lucky_set(profile)   ## bộ May mắn 3% Thiên Hoàng Long — chỉ offline
 	var tm: Node = get_node_or_null("/root/TutorialManager")
 	if tm and tm.has_method("notify_character_created"):
 		tm.notify_character_created()

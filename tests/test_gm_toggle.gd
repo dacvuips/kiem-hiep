@@ -1,6 +1,7 @@
 extends Node
 
 func _ready() -> void:
+	GameModeManager.current_mode = GameModeManager.Mode.ONLINE   ## quyền GM chỉ có ở online
 	print("--- TEST GM MODE TOGGLE STARTED ---")
 	var api = get_node_or_null("/root/AccountApi")
 	var gm = get_node_or_null("/root/GmManager")

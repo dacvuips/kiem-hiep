@@ -297,14 +297,9 @@ func _get_wave_monster_type(wave_num: int) -> Dictionary:
 
 ## Lấy thứ tự map trong nhóm cấp tier (1x, 2x, 3x...): 1-based (map 1 = 1, map 2 = 2...)
 func _get_map_index_in_tier() -> int:
-	var mid := int(_map_entry.get("id", -1))
-	if mid <= 0:
+	if int(_map_entry.get("id", -1)) <= 0:
 		return 1
-	var tier_maps := MapCatalog.in_tier(_tier)
-	for i in range(tier_maps.size()):
-		if int(tier_maps[i].get("id", -1)) == mid:
-			return i + 1
-	return 1
+	return SurvivorManager.luyen_map_index(_map_entry)
 
 ## Hệ số máu theo thứ tự map trong nhóm cấp: map 1 x1, map 2 x2, map 3 x3...
 func _get_tier_map_hp_mult() -> float:
@@ -483,22 +478,36 @@ func _on_stage_completed() -> void:
 		profile = SaveManager.load_profile()
 		GameManager.local_profile = profile
 
+	## Thưởng qua map — CỘNG THẬT vào nhân vật; cùng công thức với thẻ map ở cửa sổ chọn map (SurvivorManager.luyen_rewards).
+	var reward_amounts := SurvivorManager.luyen_rewards(_tier, GameModeManager.is_offline() or GameManager.field_map.get("survivor_mode", false),
+			1 if _map_entry.has("hell") else _get_map_index_in_tier())
+	var gold_reward: int = reward_amounts["gold"]
+	var exp_reward: int = reward_amounts["exp"]
+	var old_level: int = profile.level if profile != null else 1
+
 	var stage_idx := _tier - 1
 	if profile != null:
+		profile.gold += gold_reward
+		profile.add_exp(exp_reward)
 		if profile.stages_cleared <= stage_idx:
 			profile.stages_cleared = stage_idx + 1
 		profile.set_stage_stars(stage_idx, total_stars)
+		## Qua map Luyện này (đã hạ boss cuối đợt 3) -> mở map kế tiếp trong nhóm cấp, lưu sao tốt nhất của map.
+		var map_id := int(_map_entry.get("id", -1))
+		if map_id > 0 and not _map_entry.has("hell"):
+			profile.set_luyen_stars(map_id, total_stars)
 		SaveManager.save_profile(profile)
 		SaveManager.flush_online()
 
-	var is_offline_luyen: bool = GameModeManager.is_offline() or GameManager.field_map.get("survivor_mode", false)
-	var mult: int = 10 if is_offline_luyen else 1
+	var new_level: int = profile.level if profile != null else old_level
 	var rewards: Dictionary = {
 		"stage_name": str(_map_entry.get("name", "Vượt Ải Luyện Công")),
 		"tier": _tier,
 		"stars_info": stars_info,
-		"gold": 5000 * _tier * mult,
-		"exp": 10000 * _tier * mult
+		"gold": gold_reward,
+		"exp": exp_reward,
+		"levels_gained": maxi(0, new_level - old_level),
+		"new_level": new_level
 	}
 
 	StageVictoryPopup.show_reward(self, rewards)

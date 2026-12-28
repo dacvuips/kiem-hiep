@@ -480,6 +480,12 @@ func _enter_main_map() -> void:
 
 			add_child(match_node)
 
+	## PUBG Offline đấu bot (Vượt Ải > Ải, chế độ Offline): bot sinh 1 lần đầu trận, chết không sinh lại.
+	if field.get("pubg_offline_bots", false) and not pubg_online and GameModeManager.allows_bot():
+		var pubg_bots := OfflinePubgMatch.new()
+		pubg_bots.name = "OfflinePubgMatch"
+		add_child(pubg_bots)
+
 	## Map Nguyệt Ca Đảo (Sơn Trang Nông Trại) - chỉ nạp khi vào chế độ Sơn Trang (manor)
 	if field.get("manor", false):
 		# Đảm bảo UI nổi lên trên màn phủ bóng tối ban đêm (layer 10)

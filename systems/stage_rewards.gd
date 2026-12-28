@@ -73,8 +73,17 @@ static func get_gold_range(tier: int) -> Vector2i:
 		12: return Vector2i(400000, 700000)
 	return Vector2i(1000, 2500)
 
-## Khoảng exp theo tier màn (1-12) — Nâng x20
+## Vượt Ải OFFLINE (ải Spawner + map Luyện / Tinh anh survivor): kinh nghiệm nhân vật nhận được x10.
+const OFFLINE_EXP_MULT := 10
+
+static func offline_exp_mult() -> int:
+	return OFFLINE_EXP_MULT if GameModeManager.is_offline() else 1
+
+## Khoảng exp theo tier màn (1-12) — Nâng x20; offline thêm x10 (offline_exp_mult).
 static func get_exp_range(tier: int) -> Vector2i:
+	return _base_exp_range(tier) * offline_exp_mult()
+
+static func _base_exp_range(tier: int) -> Vector2i:
 	match clampi(tier, 1, 12):
 		1: return Vector2i(40000, 100000)
 		2: return Vector2i(100000, 240000)
