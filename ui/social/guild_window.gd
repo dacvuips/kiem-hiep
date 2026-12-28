@@ -23,6 +23,7 @@ var _online_only := false
 var _search := ""
 var _selected_member := ""
 var _tab_bar: HBoxContainer
+var _scroll: ScrollContainer
 var _content: VBoxContainer
 var _msg: PanelContainer
 var _create_btn: Button
@@ -45,8 +46,9 @@ func _init(hub: SocialHub = null) -> void:
 	_tab_bar.add_theme_constant_override("separation", 4)
 	body.add_child(_tab_bar)
 	var scroll := ScrollContainer.new()
+	_scroll = scroll
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size = Vector2(0, 395)
+	scroll.custom_minimum_size = Vector2(0, 0 if is_docked else 395)
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_content = VBoxContainer.new()
@@ -75,6 +77,11 @@ func _init(hub: SocialHub = null) -> void:
 	_guild.changed.connect(_rebuild)
 	_guild.message.connect(_on_message)
 	_rebuild()
+
+func set_docked(docked: bool, full_width: bool = false, custom_width: float = 0.0, custom_pos: Vector2 = Vector2(-1, -1)) -> void:
+	super.set_docked(docked, full_width, custom_width, custom_pos)
+	if _scroll != null:
+		_scroll.custom_minimum_size = Vector2(0, 0 if docked else 395)
 
 func _exit_tree() -> void:
 	if _guild != null:

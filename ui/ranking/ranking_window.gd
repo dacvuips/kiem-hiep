@@ -46,10 +46,19 @@ func _init(profile: PlayerProfile = null) -> void:
 	body.add_child(_status)
 	_content = HBoxContainer.new()
 	_content.add_theme_constant_override("separation", 10)
-	_content.custom_minimum_size.y = LIST_HEIGHT
+	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_content.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_content.custom_minimum_size.y = 0.0 if is_docked else LIST_HEIGHT
 	body.add_child(_content)
 	for i in _tab_buttons.size():
 		GameUi.set_active(_tab_buttons[i], i == 0)
+
+func set_docked(docked: bool, full_width: bool = false, custom_width: float = 0.0, custom_pos: Vector2 = Vector2(-1, -1)) -> void:
+	super.set_docked(docked, full_width, custom_width, custom_pos)
+	if _content != null:
+		_content.custom_minimum_size.y = 0.0 if docked else LIST_HEIGHT
+		for s in _content.find_children("*", "ScrollContainer", true, false):
+			(s as Control).custom_minimum_size.y = 0.0 if docked else LIST_HEIGHT - 50.0
 
 func _ready() -> void:
 	super._ready()
@@ -230,6 +239,7 @@ func _build_sects() -> void:
 	var sect_box := VBoxContainer.new()
 	sect_box.add_theme_constant_override("separation", 6)
 	sect_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sect_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_content.add_child(sect_box)
 
 	var opt_row := HBoxContainer.new()
@@ -250,6 +260,7 @@ func _build_sects() -> void:
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 8)
 	cols.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	cols.add_child(_board("%s %s" % [tr("Cao thủ"), _sect_name(_sect)], (_data.get("sect_level", {}) as Dictionary).get(_sect, []), "level", true))
 	cols.add_child(_board("%s %s" % [tr("Phú hộ"), _sect_name(_sect)], (_data.get("sect_money", {}) as Dictionary).get(_sect, []), "money", true))
 	sect_box.add_child(cols)
@@ -261,9 +272,10 @@ func _board(header: String, rows: Array, value_type: String, compact := false) -
 	var sec := SocialUi.info_box(header)
 	var panel: Control = sec[0]
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size.y = LIST_HEIGHT - 50.0
+	scroll.custom_minimum_size.y = 0.0 if is_docked else LIST_HEIGHT - 50.0
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", 4)

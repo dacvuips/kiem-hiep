@@ -128,7 +128,7 @@ func _ready() -> void:
 		set_draggable(false)
 	setup_touch_scroll.call_deferred()
 	if is_docked:
-		var target_width: float = 1000.0 if is_full_width else (docked_width if docked_width > 0.0 else 500.0)
+		var target_width: float = docked_width if docked_width > 0.0 else (1000.0 if is_full_width else 500.0)
 		position = docked_pos
 		size = Vector2(target_width, 585)
 		custom_minimum_size = Vector2(target_width, 585)
@@ -151,13 +151,14 @@ func set_docked(docked: bool, full_width: bool = false, custom_width: float = 0.
 	queue_redraw()
 	set_draggable(not is_docked)
 	is_full_width = full_width
-	docked_width = custom_width
+	if custom_width > 0.0:
+		docked_width = custom_width
 	if custom_pos != Vector2(-1, -1):
 		docked_pos = custom_pos
 	else:
 		docked_pos = Vector2(18, 68)
 	if is_docked:
-		var target_width: float = 1000.0 if is_full_width else (docked_width if docked_width > 0.0 else 500.0)
+		var target_width: float = docked_width if docked_width > 0.0 else (1000.0 if is_full_width else 500.0)
 		custom_minimum_size = Vector2(target_width, 585)
 		size = Vector2(target_width, 585)
 		position = docked_pos

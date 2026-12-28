@@ -161,9 +161,16 @@ func _ready() -> void:
 	GameSettings.apply_orientation(true)
 	await get_tree().create_timer(0.6).timeout
 	var rp := hub.get_node("Stage/RightPanel") as Control
-	check("về ngang: cột menu bên phải", rp.get_global_rect().position.x > get_viewport().get_visible_rect().size.x * 0.7)
-	check("về ngang: 9 nút về cột menu", hub.get_node("Stage/RightPanel/NavList").get_child_count() == 9 and (hub.get_node("Stage/RightPanel/NavList") as Control).visible)
+	var vp_land := get_viewport().get_visible_rect().size
+	var rp_rect := rp.get_global_rect()
+	check("về ngang: thanh menu ở phía dưới", rp_rect.position.y > vp_land.y * 0.75 and rp_rect.size.x > vp_land.x * 0.8)
+	check("về ngang: 9 nút về thanh menu ngang", hub.get_node("Stage/RightPanel/NavList").get_child_count() == 9 and (hub.get_node("Stage/RightPanel/NavList") as Control).visible)
 	check("về ngang: %NavButton0 vẫn tìm được", hub.get_node_or_null("%NavButton0") != null)
+	var info_rect := (hub.get_node("Stage/LeftPanel/InfoBox") as Control).get_global_rect()
+	var equip_rect := (hub.get_node("Stage/CenterPanel/EquipBox") as Control).get_global_rect()
+	check("về ngang: InfoBox không đè thanh menu đáy", info_rect.end.y <= rp_rect.position.y + 2.0)
+	check("về ngang: EquipBox không đè thanh menu đáy", equip_rect.end.y <= rp_rect.position.y + 2.0)
+	check("về ngang: khu vực giữa phủ full bề ngang", info_rect.position.x <= rp_rect.position.x + 4.0 and equip_rect.end.x >= rp_rect.end.x - 4.0)
 	_shot("hub_landscape_back.png")
 	print("KET QUA: ", "DAT" if _fail == 0 else "LOI %d" % _fail)
 	get_tree().quit(_fail)

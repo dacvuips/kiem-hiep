@@ -1627,11 +1627,11 @@ func _show_skills_view() -> void:
 		_skills_view.close_requested.connect(func() -> void: _set_view("character"))
 		_skills_view.skill_changed.connect(func() -> void: refresh())
 		%LeftPanel.add_child(_skills_view)
+		_watch_docked_window(_skills_view)
 	else:
 		_skills_view._profile = _profile
 	_skills_view.set_docked(true, true)
 	_skills_view.visible = true
-	_skills_view.size = Vector2(1000, 585)
 	_skills_view._refresh()
 
 func _show_guild_view() -> void:
@@ -1641,9 +1641,9 @@ func _show_guild_view() -> void:
 		_guild_view.close_requested.connect(func() -> void: _set_view("character"))
 		_guild_view.enter_map_requested.connect(_enter_field_map)
 		%LeftPanel.add_child(_guild_view)
+		_watch_docked_window(_guild_view)
 	_guild_view.set_docked(true, true)
 	_guild_view.visible = true
-	_guild_view.size = Vector2(1000, 585)
 	_guild_view._rebuild()
 	_update_responsive_layout.call_deferred()
 
@@ -1654,9 +1654,9 @@ func _show_social_view() -> void:
 		_market_view.close_requested.connect(func() -> void: _set_view("character"))
 		_market_view.layout_changed.connect(_update_responsive_layout, CONNECT_DEFERRED)
 		%LeftPanel.add_child(_market_view)
+		_watch_docked_window(_market_view)
 	_market_view.set_docked(true, true)
 	_market_view.visible = true
-	_market_view.size = Vector2(1000, 585)
 	_market_view._refresh_money()
 
 ## Lúc mới dựng, nhãn tự xuống dòng chưa có bề ngang nên báo chiều cao rất lớn, khung bị kéo dài theo. Control không tự
@@ -1681,12 +1681,11 @@ func _show_crafting_view() -> void:
 			refresh()
 		%LeftPanel.add_child(_crafting_view)
 		_crafting_view.minimum_size_changed.connect(_shrink_crafting_view, CONNECT_DEFERRED)
+		_watch_docked_window(_crafting_view)
 	_crafting_view.set_docked(true, false, 475.0, Vector2(565.0, 68.0))
 	_crafting_view.visible = true
-	if not GameSettings.portrait():
-		_crafting_view.set_deferred("position", Vector2(565.0, 68.0))
-		_crafting_view.set_deferred("size", Vector2(475.0, 585.0))
 	_refresh_inventory_view()
+	_update_responsive_layout.call_deferred()
 
 func _show_ranking_view() -> void:
 	if _ranking_view == null:
@@ -1694,6 +1693,7 @@ func _show_ranking_view() -> void:
 		_ranking_view.set_docked(true, true)
 		_ranking_view.close_requested.connect(func() -> void: _set_view("character"))
 		%LeftPanel.add_child(_ranking_view)
+		_watch_docked_window(_ranking_view)
 	_ranking_view.set_docked(true, true)
 	_ranking_view.visible = true
 	_ranking_view._load()
@@ -1705,6 +1705,7 @@ func _show_settings_view() -> void:
 		_settings_view.close_requested.connect(func() -> void: _set_view("character"))
 		_settings_view.setup_hub_actions(_on_change_server_pressed, _on_quit_game_pressed, _on_change_character_pressed)
 		%LeftPanel.add_child(_settings_view)
+		_watch_docked_window(_settings_view)
 	_settings_view.set_docked(true, true)
 	_settings_view.visible = true
 
@@ -1718,6 +1719,7 @@ func _show_events_view() -> void:
 			_refresh_inventory_view()
 			refresh())
 		%LeftPanel.add_child(_events_view)
+		_watch_docked_window(_events_view)
 	_events_view.set_docked(true, true)
 	_events_view.visible = true
 	_events_view.refresh()
@@ -2473,6 +2475,16 @@ func _update_responsive_layout() -> void:
 	var extra_w := maxf(0.0, vw - 1280.0)
 	_apply_responsive_offsets(vw, extra_w)
 
+const LAND_NAV_H := 70.0
+const LAND_BOTTOM_H := 52.0
+const LAND_CONTENT_TOP := 64.0
+const LAND_CONTENT_BOTTOM := 588.0   ## chừa 6px phía trên thanh menu đáy (y = 594)
+const LAND_CONTENT_H := LAND_CONTENT_BOTTOM - LAND_CONTENT_TOP   ## 524.0
+const LAND_NATIVE_H := 585.0
+const LAND_PANEL_GAP := 16.0
+const LAND_NATIVE_LEFT_W := 527.0
+const LAND_NATIVE_RIGHT_W := 475.0
+
 func _apply_responsive_offsets(vw: float, extra_w: float) -> void:
 	var stage := get_node_or_null("Stage") as Control
 	if stage == null:
@@ -2495,20 +2507,28 @@ func _apply_responsive_offsets(vw: float, extra_w: float) -> void:
 			stam.offset_left = 1140.0 + extra_w
 			stam.offset_right = 1256.0 + extra_w
 
-	# 2. RightPanel bám sát mép phải
+	# 2. Thanh menu 9 nút nằm ngang phía trên thanh đáy (giống bố cục màn dọc, hiện đủ cả 9 nút dàn đều)
+	var nav_bottom := 720.0 - LAND_BOTTOM_H - 4.0
+	var nav_top := nav_bottom - LAND_NAV_H
 	var right_panel := stage.get_node_or_null("RightPanel") as Control
 	if right_panel:
-		right_panel.offset_left = 1060.0 + extra_w
-		right_panel.offset_right = 1262.0 + extra_w
+		right_panel.offset_left = 18.0
+		right_panel.offset_top = nav_top
+		right_panel.offset_right = vw - 18.0
+		right_panel.offset_bottom = nav_bottom
 
-	# 3. BottomBar
+	# 3. BottomBar sát đáy (GM / chat / bạn / hướng dẫn ... Sơn Trang)
 	var bot_bar := stage.get_node_or_null("BottomBar") as Control
 	if bot_bar:
+		bot_bar.offset_top = 720.0 - LAND_BOTTOM_H
+		bot_bar.offset_bottom = 720.0
 		bot_bar.size.x = vw
 		var manor_btn := bot_bar.get_node_or_null("%ManorButton") as Control
 		if manor_btn:
-			manor_btn.offset_left = 1108.0 + extra_w
-			manor_btn.offset_right = 1262.0 + extra_w
+			manor_btn.offset_left = vw - 18.0 - 148.0
+			manor_btn.offset_right = vw - 18.0
+			manor_btn.offset_top = -2.0
+			manor_btn.offset_bottom = 50.0
 
 	# 4. ToastLabel căn giữa màn hình
 	var toast := stage.get_node_or_null("%ToastLabel") as Control
@@ -2517,17 +2537,32 @@ func _apply_responsive_offsets(vw: float, extra_w: float) -> void:
 		toast.offset_left = (vw - toast_w) * 0.5
 		toast.offset_right = toast.offset_left + toast_w
 
-	# 5. Cân chỉnh khu vực giữa (LeftPanel / CenterPanel)
+	# 5. Khu vực giữa trải FULL bề ngang màn hình (x = 18 .. vw - 18) và KHÓA chặt trong y = 64 .. 588 (không tràn xuống thanh menu đáy)
 	var left_panel := stage.get_node_or_null("%LeftPanel") as Control
 	var center_panel := stage.get_node_or_null("%CenterPanel") as Control
-	var shift_center := extra_w * 0.5
+	var k := LAND_CONTENT_H / LAND_NATIVE_H
+	var full_w := (vw - 36.0) / k
+	var w_left := floorf((full_w - LAND_PANEL_GAP) * (LAND_NATIVE_LEFT_W / (LAND_NATIVE_LEFT_W + LAND_NATIVE_RIGHT_W)))
+	var w_right := full_w - LAND_PANEL_GAP - w_left
+	var panel_top := LAND_CONTENT_TOP - 68.0 * k
+	_apply_two_panel_widths(stage, w_left, w_right)
 	if left_panel and center_panel:
-		left_panel.offset_left = shift_center
-		left_panel.offset_right = 545.0 + shift_center
-		center_panel.offset_left = 565.0 + shift_center
-		center_panel.offset_right = 1040.0 + shift_center
+		left_panel.scale = Vector2.ONE * k
+		left_panel.clip_contents = true
+		left_panel.offset_left = 18.0 - 18.0 * k
+		left_panel.offset_top = panel_top
+		left_panel.offset_right = left_panel.offset_left + 18.0 + full_w
+		left_panel.offset_bottom = left_panel.offset_top + 68.0 + LAND_NATIVE_H
+		center_panel.scale = Vector2.ONE * k
+		center_panel.clip_contents = true
+		center_panel.offset_left = 18.0 + (w_left + LAND_PANEL_GAP) * k
+		center_panel.offset_top = panel_top
+		center_panel.offset_right = center_panel.offset_left + w_right
+		center_panel.offset_bottom = center_panel.offset_top + 68.0 + LAND_NATIVE_H
 
-	# 6. Căn giữa các cửa sổ docked đang mở (Sự kiện, Kỹ năng, Bang hội...)
+	# 6. Cửa sổ Chế Tạo (nửa phải song song Hành trang) & các cửa sổ docked toàn chiều ngang — khóa chặt trong khung giữa
+	if _crafting_view and is_instance_valid(_crafting_view) and _crafting_view.visible:
+		_lock_docked_window(_crafting_view, 18.0 + w_left + LAND_PANEL_GAP, 68.0, w_right, LAND_NATIVE_H)
 	for win in [_skills_view, _guild_view, _market_view, _ranking_view, _settings_view, _events_view]:
 		if win and is_instance_valid(win) and win.visible:
 			_reposition_docked_window(win, vw, extra_w)
@@ -2535,6 +2570,94 @@ func _apply_responsive_offsets(vw: float, extra_w: float) -> void:
 	# 7. Căn chỉnh các nút ở chế độ Offline
 	if GameModeManager.is_offline():
 		_apply_mode_ui()
+
+## Dãn / trả bề rộng 2 khung InfoBox / InvBox (trái) và EquipBox (phải) theo màn ngang full hay màn dọc gốc (527 / 475).
+func _apply_two_panel_widths(stage: Control, w_left: float, w_right: float) -> void:
+	var info := stage.get_node_or_null("%InfoBox") as Control
+	if info:
+		info.offset_left = 18.0
+		info.offset_right = 18.0 + w_left
+		for hdr_name in ["ExpHeader", "CombatHeader"]:
+			var hdr := info.get_node_or_null(hdr_name) as Control
+			if hdr:
+				hdr.offset_right = w_left - 12.0
+		for row_pair in [["HpRow", "HpBar"], ["MpRow", "MpBar"], ["StaminaRow", "StaminaBar"]]:
+			var row := info.get_node_or_null(row_pair[0]) as Control
+			if row:
+				row.offset_right = w_left - 11.0
+				var bar := row.get_node_or_null(row_pair[1]) as Control
+				if bar:
+					bar.offset_right = (w_left - 11.0 - 156.0) - 4.0
+		var exp_bar := info.get_node_or_null("ExpBar") as Control
+		if exp_bar:
+			exp_bar.offset_right = w_left - 111.0
+		var exp_val := info.get_node_or_null("ExpValue") as Control
+		if exp_val:
+			exp_val.offset_left = w_left - 107.0
+			exp_val.offset_right = w_left - 15.0
+		var wide := w_left > LAND_NATIVE_LEFT_W + 4.0
+		for sr_name in ["StatRow1", "StatRow2"]:
+			var sr := info.get_node_or_null(sr_name) as Control
+			if sr:
+				sr.offset_right = w_left - 11.0
+				var sp := sr.get_node_or_null("Spacer") as Control
+				if sp:
+					sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL if wide else Control.SIZE_FILL
+		var col_l := info.get_node_or_null("ColLeft") as Control
+		if col_l:
+			col_l.offset_left = 16.0
+			col_l.offset_right = floorf(w_left * 0.455)
+			for r in col_l.get_children():
+				if r is HBoxContainer and r.get_child_count() >= 2:
+					(r.get_child(1) as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL if wide else Control.SIZE_FILL
+		var col_r := info.get_node_or_null("ColRight") as Control
+		if col_r:
+			col_r.offset_left = floorf(w_left * 0.512)
+			col_r.offset_right = w_left - 15.0
+			for r in col_r.get_children():
+				if r is HBoxContainer and r.get_child_count() >= 2:
+					(r.get_child(1) as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL if wide else Control.SIZE_FILL
+		var rx := floorf(w_left * 0.474)
+		for lbl_name in ["LabelDanhVong", "LabelXepHang"]:
+			var l := info.get_node_or_null(lbl_name) as Control
+			if l:
+				l.offset_left = rx
+				l.offset_right = rx + 110.0
+		for val_name in ["PrestigeValue", "RankValue"]:
+			var v := info.get_node_or_null(val_name) as Control
+			if v:
+				v.offset_left = rx + 100.0
+				v.offset_right = w_left - 15.0
+		for top_val in ["NameValue", "TitleValue"]:
+			var tv := info.get_node_or_null(top_val) as Control
+			if tv:
+				tv.offset_right = w_left - 27.0
+
+	var inv_box := stage.get_node_or_null("LeftPanel/InventoryView/InvBox") as Control
+	if inv_box:
+		inv_box.offset_left = 18.0
+		inv_box.offset_right = 18.0 + w_left
+		var inv_body := inv_box.get_node_or_null("Body") as Control
+		if inv_body:
+			inv_body.offset_right = w_left - 12.0
+		if _room != null:
+			var want_cell := 37
+			if w_left > LAND_NATIVE_LEFT_W + 4.0:
+				var grid_avail := w_left - 24.0 - 100.0 - 10.0 - 20.0
+				want_cell = clampi(int(grid_avail / float(PlayerProfile.ROOM_WIDTH)), 37, 64)
+			if _room.cell != want_cell:
+				_room.cell = want_cell
+				_room.rebuild()
+
+	var equip_box := stage.get_node_or_null("%EquipBox") as Control
+	if equip_box:
+		equip_box.offset_left = 0.0
+		equip_box.offset_right = w_right
+		var bg := equip_box.get_node_or_null("EquipBackground") as Control
+		if bg:
+			var bg_vis_w := 402.0 * bg.scale.x
+			bg.offset_left = floorf((w_right - bg_vis_w) * 0.5)
+			bg.offset_right = bg.offset_left + 402.0
 
 # ================================================================ Màn DỌC (khung 720 rộng)
 ## Bố cục user chốt 2026-12-08: 6 nút chế độ chơi 1 hàng vuốt ngang (không hiện thanh cuộn); Tiền Trang / Kỳ Trân Các 1 hàng nhỏ canh phải; 2 bảng giữa
@@ -2615,6 +2738,7 @@ func _restore_nav_column() -> void:
 		c.reparent(col, false)
 		c.owner = self
 	col.visible = true
+	rp.remove_child(scroll)
 	scroll.queue_free()
 
 ## Hàng nút chế độ chơi vuốt ngang. Nội dung là Control thường (không dùng HBox: Container sẽ đặt lại scale của nút).
@@ -2883,12 +3007,15 @@ func _apply_portrait_layout(h: float) -> void:
 				b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 				b.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# 4. Vùng giữa
+	# 4. Vùng giữa (trả 2 khung về bề rộng gốc 527 / 475 trước khi co giãn theo màn dọc)
+	_apply_two_panel_widths(stage, LAND_NATIVE_LEFT_W, LAND_NATIVE_RIGHT_W)
 	var area := Rect2(P_MARGIN, top_h + 4.0, w - P_MARGIN * 2.0, nav_top - P_GAP - top_h - 4.0)
 	var left_panel := stage.get_node_or_null("%LeftPanel") as Control
 	var center_panel := stage.get_node_or_null("%CenterPanel") as Control
 	_snap(left_panel)
 	_snap(center_panel)
+	left_panel.clip_contents = false
+	center_panel.clip_contents = false
 	var info_rect := Rect2(18.0, 68.0, 527.0, 585.0)   ## InfoBox / InvBox trong LeftPanel
 	var info := stage.get_node_or_null("%InfoBox") as Control
 	if info:
@@ -2928,6 +3055,8 @@ func _put_block(panel: Control, block: Rect2, k: float, at: Vector2) -> void:
 
 ## Cửa sổ gắn: rộng đúng vùng giữa; nội dung cần rộng hơn thì thu nhỏ cả cửa sổ.
 func _fit_docked(win: Control, area: Rect2) -> void:
+	if win is SocialWindow:
+		(win as SocialWindow).docked_width = 0.0
 	if win.has_method("set_portrait_layout"):
 		win.call("set_portrait_layout", true)   ## VD Kỹ năng: 3 cột xếp chồng dọc
 	win.scale = Vector2.ONE
@@ -3007,15 +3136,49 @@ func _layout_bottom_left_buttons() -> void:
 		btn.offset_right = x + w
 		x += w + 8.0
 
-func _reposition_docked_window(win: Control, _vw: float, extra_w: float) -> void:
+var _locking_docked := false
+
+func _watch_docked_window(win: Control) -> void:
+	if win == null or not is_instance_valid(win):
+		return
+	if not win.minimum_size_changed.is_connected(_on_docked_min_size_changed):
+		win.minimum_size_changed.connect(_on_docked_min_size_changed)
+
+func _on_docked_min_size_changed() -> void:
+	if _locking_docked or not is_inside_tree():
+		return
+	_update_responsive_layout.call_deferred()
+
+## Khóa chặt 1 cửa sổ docked vào đúng hộp (box_x, box_y, box_w, box_h) bên trong LeftPanel:
+## nếu nội dung bên trong có cỡ tối thiểu lớn hơn hộp thì tự thu nhẹ cửa sổ để mép đáy KHÔNG BAO GIỜ tràn xuống thanh menu.
+func _lock_docked_window(win: Control, box_x: float, box_y: float, box_w: float, box_h: float) -> void:
+	if win == null or not is_instance_valid(win):
+		return
+	_locking_docked = true
+	win.scale = Vector2.ONE
+	win.custom_minimum_size = Vector2.ZERO
+	var cmin := win.get_combined_minimum_size()
+	var sub_k := minf(1.0, minf(box_w / maxf(cmin.x, 1.0), box_h / maxf(cmin.y, 1.0)))
+	var target_sz := Vector2(box_w / sub_k, box_h / sub_k)
+	if win is SocialWindow:
+		(win as SocialWindow).docked_width = target_sz.x
+	win.scale = Vector2.ONE * sub_k
+	win.custom_minimum_size = target_sz
+	win.size = target_sz
+	win.position = Vector2(box_x, box_y)
+	win.clip_contents = true
+	_locking_docked = false
+
+func _reposition_docked_window(win: Control, vw: float, _extra_w: float) -> void:
 	if win == null or not is_instance_valid(win):
 		return
 	var left_p := %LeftPanel as Control
 	var left_p_offset := left_p.offset_left if left_p else 0.0
-	var target_w := 1000.0 if (win is SocialWindow and (win as SocialWindow).is_full_width) else (win.size.x if win.size.x > 0 else 1000.0)
-	win.size = Vector2(target_w, 585.0)
-	var desired_x := 18.0 + extra_w * 0.5
-	win.position.x = desired_x - left_p_offset
+	var k := left_p.scale.x if (left_p and left_p.scale.x > 0.0) else 1.0
+	var full_w := (vw - 36.0) / k
+	var box_w := full_w if (win is SocialWindow and (win as SocialWindow).is_full_width) else (win.size.x if win.size.x > 0 else full_w)
+	var desired_x := 18.0 if box_w >= full_w - 1.0 else (vw - box_w * k) * 0.5
+	_lock_docked_window(win, (desired_x - left_p_offset) / k, 68.0, box_w, LAND_NATIVE_H)
 
 func _on_locale_changed(_code: String) -> void:
 	_retranslate_tree(self)

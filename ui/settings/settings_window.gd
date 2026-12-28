@@ -18,6 +18,7 @@ var on_server_select: Callable
 var on_quit_game: Callable
 
 var _tab_buttons: Array[Button] = []
+var _scroll: ScrollContainer
 var _basic_container: VBoxContainer
 var _hud_container: VBoxContainer
 
@@ -101,7 +102,8 @@ func _init(is_hub: bool = false) -> void:
 	_build_tabs_header()
 
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(530, 460)
+	_scroll = scroll
+	scroll.custom_minimum_size = Vector2.ZERO if is_docked else Vector2(530, 460)
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -133,6 +135,11 @@ func _init(is_hub: bool = false) -> void:
 	_build_hud_tab()
 
 	_switch_tab(0)
+
+func set_docked(docked: bool, full_width: bool = false, custom_width: float = 0.0, custom_pos: Vector2 = Vector2(-1, -1)) -> void:
+	super.set_docked(docked, full_width, custom_width, custom_pos)
+	if _scroll != null:
+		_scroll.custom_minimum_size = Vector2.ZERO if docked else Vector2(530, 460)
 
 func _build_tabs_header() -> void:
 	var tabs := HBoxContainer.new()

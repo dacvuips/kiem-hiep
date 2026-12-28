@@ -140,7 +140,7 @@ func _show_tab(t: int) -> void:
 func _clamp_docked() -> void:
 	if not is_docked or GameSettings.portrait():
 		return
-	var target_w: float = 1000.0 if is_full_width else (docked_width if docked_width > 0.0 else 500.0)
+	var target_w: float = docked_width if docked_width > 0.0 else (maxf(size.x, 1000.0) if is_full_width else 500.0)
 	custom_minimum_size = Vector2(target_w, 585.0)
 	size = Vector2(target_w, 585.0)
 

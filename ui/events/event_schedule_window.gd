@@ -212,6 +212,7 @@ var _sub_tabs_box: HBoxContainer
 var _clock_label: Label
 var _summary_label: Label
 var _list_container: VBoxContainer
+var _scroll: ScrollContainer
 var _timer: Timer
 var _card_badge_map: Dictionary = {}
 
@@ -271,9 +272,10 @@ func _init(profile: PlayerProfile = null, on_play: Callable = Callable()) -> voi
 
 	# Vùng danh sách sự kiện cuộn được
 	var scroll := ScrollContainer.new()
+	_scroll = scroll
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	scroll.custom_minimum_size = Vector2(1, 440.0)
+	scroll.custom_minimum_size = Vector2(1, 0.0 if is_docked else 440.0)
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(scroll)
@@ -292,6 +294,11 @@ func _init(profile: PlayerProfile = null, on_play: Callable = Callable()) -> voi
 	add_child(_timer)
 
 	_select_main(0)
+
+func set_docked(docked: bool, full_width: bool = false, custom_width: float = 0.0, custom_pos: Vector2 = Vector2(-1, -1)) -> void:
+	super.set_docked(docked, full_width, custom_width, custom_pos)
+	if _scroll != null:
+		_scroll.custom_minimum_size = Vector2(1, 0.0 if docked else 440.0)
 
 func _select_main(idx: int) -> void:
 	_main_tab = idx
