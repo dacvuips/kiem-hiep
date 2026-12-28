@@ -48,3 +48,7 @@ maps_tmp.txt
 
 
 tools/structure3d_build/
+
+# Công cụ phân tích graphify & log test tạm
+graphify-out/
+test_result.txt
