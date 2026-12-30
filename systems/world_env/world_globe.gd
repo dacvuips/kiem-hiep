@@ -33,8 +33,8 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	var m := WorldClock.minute()
-	## Mặt trời: phút 67 (giữa ngày) ở đỉnh, nửa đêm (phút 187) ở đáy -> góc = (m - 67)/240 vòng.
-	var ang := (m - 67.5) / WorldClock.CYCLE_MIN * TAU
+	## Mặt trời: phút 90 (giữa 3 tiếng ban ngày) ở đỉnh, giữa đêm (phút 210) ở đáy -> góc = (m - 90)/240 vòng.
+	var ang := (m - 90.0) / WorldClock.CYCLE_MIN * TAU
 	var dark := WorldClock.darkness(m)
 	var amb := WorldClock.ambient_color(m)
 	## Hướng nắng chiếu lên quả đất: ngày từ phía trước, đêm từ phía sau (bên nhìn thấy tối).
@@ -52,7 +52,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var c := Vector2(SIZE, SIZE) * 0.5
 	var m := WorldClock.minute()
-	var ang := (m - 67.5) / WorldClock.CYCLE_MIN * TAU
+	var ang := (m - 90.0) / WorldClock.CYCLE_MIN * TAU
 	## Vòng quỹ đạo + viền vàng như khung bản đồ nhỏ
 	draw_circle(c, SIZE * 0.5 - 0.5, Color(0.06, 0.045, 0.03, 0.85))
 	draw_arc(c, SIZE * 0.5 - 1.0, 0.0, TAU, 40, Color(0.55, 0.42, 0.22), 1.0, true)
@@ -66,7 +66,8 @@ func _draw() -> void:
 	draw_circle(sun, 5.0, Color(1.0, 0.75, 0.25, 0.25 if sun_up else 0.08))
 	draw_circle(moon, 2.8, Color(0.85, 0.9, 1.0, 0.95 if not sun_up else 0.4))
 	draw_circle(moon + Vector2(1.3, -0.9), 2.3, Color(0.06, 0.045, 0.03, 0.95 if not sun_up else 0.4))   ## trăng khuyết
-	_draw_badge(c + Vector2(SIZE * 0.32, SIZE * 0.32), WorldClock.weather())
+	var w := WorldClock.weather()
+	_draw_badge(c + Vector2(SIZE * 0.32, SIZE * 0.32), w if w != WorldClock.Weather.TROI_QUANG else WorldClock.season())
 
 ## Huy hiệu hiệu ứng góc dưới-phải.
 func _draw_badge(p: Vector2, w: int) -> void:
@@ -108,11 +109,11 @@ func _draw_badge(p: Vector2, w: int) -> void:
 
 func _tooltip(m: float) -> String:
 	var ph := WorldClock.phase(m)
-	var next_min := {WorldClock.Phase.DAWN: 15.0, WorldClock.Phase.DAY: 120.0, WorldClock.Phase.AFTERNOON: 165.0,
+	var next_min := {WorldClock.Phase.DAY: 180.0, WorldClock.Phase.AFTERNOON: 200.0,
 		WorldClock.Phase.NIGHT: WorldClock.CYCLE_MIN}
-	var next_name := {WorldClock.Phase.DAWN: "Ban ngày", WorldClock.Phase.DAY: "Buổi chiều", WorldClock.Phase.AFTERNOON: "Ban đêm",
-		WorldClock.Phase.NIGHT: "Bình minh"}
+	var next_name := {WorldClock.Phase.DAY: "Buổi chiều", WorldClock.Phase.AFTERNOON: "Ban đêm",
+		WorldClock.Phase.NIGHT: "Ban ngày"}
 	var left := int((float(next_min[ph]) - m) * 60.0)
 	var wl := WorldClock.seconds_to_next_cycle()
-	return "%s · %s\n%s sau %d phút\nĐổi hiệu ứng sau %d giờ %02d phút" % [WorldClock.phase_name(ph), WorldClock.weather_name(),
+	return "%s · %s\n%s sau %d phút\nĐổi mùa/thời tiết sau %d giờ %02d phút" % [WorldClock.phase_name(ph), WorldClock.combo_name(),
 		next_name[ph], maxi(1, ceili(left / 60.0)), floori(wl / 3600.0), floori((wl % 3600) / 60.0)]

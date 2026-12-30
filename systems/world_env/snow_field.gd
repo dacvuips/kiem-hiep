@@ -165,12 +165,9 @@ func _effective_scale(p: Dictionary, a: float) -> float:
 	return float(p["scale"]) * lerpf(0.76, 1.0, a)
 
 func _snow_tint(alpha_mul: float) -> Color:
-	return Color(
-		clampf(ambient.r * 0.96 + 0.04, 0.22, 1.0),
-		clampf(ambient.g * 0.98 + 0.02, 0.24, 1.0),
-		clampf(ambient.b * 1.00 + 0.02, 0.28, 1.0),
-		alpha_mul
-	)
+	## WorldLight (2D) / WorldLight3D (3D) đã nhân _ambient lên toàn bộ thế giới (kể cả tuyết) 1 lần rồi;
+	## không nhân thêm ambient ở đây để tránh tuyết bị ám xanh dương (nhân đôi) hoặc bị xám đen trong vòng sáng ban đêm.
+	return Color(1.0, 1.0, 1.0, alpha_mul)
 
 ## ---------- 2D ----------
 
@@ -290,7 +287,7 @@ func _update_3d_visuals() -> void:
 		s3.flip_h = bool(p["flip"])
 		s3.position = World3DView.to3d(p["pos"] as Vector2) + Vector3(0, 0.013, 0)
 		s3.rotation = Vector3(0.0, -float(p["rot"]), 0.0)
-		s3.scale = Vector3(sc, sc, 1.0)
+		s3.scale = Vector3(sc, 1.0, sc)
 		s3.modulate = _snow_tint(0.88 * a)
 
 	_sync_caps_3d()
@@ -467,9 +464,9 @@ static func _build_snow_patch_tex(variant: int) -> ImageTexture:
 			if a <= 0.01:
 				continue
 			var shade := clampf(smoothstep(0.95, 0.22, rn) * 0.78 + n * 0.22, 0.0, 1.0)
-			var cr := lerpf(0.86, 0.99, shade)
-			var cg := lerpf(0.92, 0.995, shade)
-			var cb := 1.0
+			var cr := lerpf(0.95, 1.0, shade)
+			var cg := lerpf(0.965, 1.0, shade)
+			var cb := lerpf(0.985, 1.0, shade)
 			img.set_pixel(x, y, Color(cr, cg, cb, a))
 	return ImageTexture.create_from_image(img)
 
@@ -591,9 +588,9 @@ static func _snow_cap_tex(tex: Texture2D, is_tree: bool) -> ImageTexture:
 				var prev := out.get_pixel(cx, cy)
 				if alpha > prev.a:
 					var c_snow := Color(
-						lerpf(0.98, 0.84, t),
-						lerpf(0.995, 0.91, t),
-						1.0,
+						lerpf(1.0, 0.94, t),
+						lerpf(1.0, 0.96, t),
+						lerpf(1.0, 0.985, t),
 						alpha
 					)
 					out.set_pixel(cx, cy, c_snow)

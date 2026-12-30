@@ -6,6 +6,7 @@ class_name ItemDatabase
 const EQUIPMENT_PATH := "res://data/items/equipment.json"
 const MAGIC_PATH := "res://data/items/magic_attribs.json"
 const GOLD_PATH := "res://data/items/gold_equipment.json"
+const PLATINA_PATH := "res://data/items/platina_equipment.json"
 const DESC_PATH := "res://data/items/magic_desc.json"
 
 ## EQUIPDETAILTYPE gốc — đồng thời là chỉ số cột tỷ lệ rơi (nType) trong magicattrib.txt.
@@ -28,6 +29,7 @@ const WEAPON_PARTICULAR_NAMES := {
 static var _equipment: Array = []
 static var _magic: Array = []
 static var _gold: Array = []
+static var _platina: Dictionary = {}
 static var _desc: Dictionary = {}
 static var _magic_ranges: Dictionary = {}
 ## Bộ hoàng kim (Group) -> chỉ số các món trong bộ.
@@ -281,6 +283,65 @@ static func gold_index_of_row(row: int) -> int:
 			return i
 	return -1
 
+## ---- Dữ liệu TRANG BỊ BẠCH KIM (data/items/platina_equipment.json, tools/export_platina_data.py) ----
+static func _ensure_platina_loaded() -> void:
+	if not _platina.is_empty():
+		return
+	if JsonFile.exists(PLATINA_PATH):
+		var parsed = JSON.parse_string(JsonFile.read_text(PLATINA_PATH))
+		if parsed is Dictionary:
+			_platina = parsed
+	if _platina.is_empty():
+		_platina = {"_": {}}
+
+static func get_platina_for_gold_row(gold_row: int) -> Dictionary:
+	_ensure_platina_loaded()
+	var rec: Variant = _platina.get(str(gold_row))
+	return rec if rec is Dictionary else {}
+
+static func get_platina_for_gold_index(gold_index: int) -> Dictionary:
+	if gold_index < 0:
+		return {}
+	var g := get_gold(gold_index)
+	if g.is_empty():
+		return {}
+	return get_platina_for_gold_row(int(g.get("row", -1)))
+
+## Tính khoảng [min, max] 3 tham số của 1 dòng thuộc tính Bạch Kim ở cấp `level` (0..10), nội suy tuyến tính giữa r0 và r10.
+static func compute_platina_magic_range(m_def: Dictionary, level: int) -> Array:
+	var lv := clampi(level, 0, 10)
+	var r0: Array = m_def.get("r0", [[0, 0], [-1, -1], [0, 0]])
+	var r10: Array = m_def.get("r10", r0)
+	var out := []
+	for k in 3:
+		var lo0 := int(r0[k][0])
+		var hi0 := int(r0[k][1])
+		var lo10 := int(r10[k][0])
+		var hi10 := int(r10[k][1])
+		if lo0 < 0 and hi0 < 0 and lo10 < 0 and hi10 < 0:
+			out.append([-1, -1])
+		else:
+			var lo := int(round(float(lo0) + float(lo10 - lo0) * float(lv) / 10.0))
+			var hi := int(round(float(hi0) + float(hi10 - hi0) * float(lv) / 10.0))
+			out.append([lo, hi])
+	return out
+
+## Tính dòng magic Bạch Kim ở cấp `level` (0..10) với tỷ lệ hoàn mỹ `ratio` (0.0..1.0 giữ từ đồ Hoàng Kim gốc).
+static func compute_platina_magic_line(m_def: Dictionary, level: int, ratio: float, line_idx: int) -> Dictionary:
+	var lv := clampi(level, 0, 10)
+	var attr := str(m_def.get("attrib10", m_def.get("attrib", ""))) if (lv >= 10 and m_def.has("attrib10")) else str(m_def.get("attrib", ""))
+	var ranges := compute_platina_magic_range(m_def, lv)
+	var val := []
+	var rt := clampf(ratio, 0.0, 1.0)
+	for k in 3:
+		var lo := int(ranges[k][0])
+		var hi := int(ranges[k][1])
+		if lo < 0 and hi < 0:
+			val.append(-1)
+		else:
+			val.append(int(round(float(lo) + float(hi - lo) * rt)))
+	return {"attrib": attr, "value": val, "name": attr, "prefix": line_idx % 2 == 0}
+
 ## ---- Vật phẩm KHÔNG phải trang bị (misc_items.json: thuốc, khoáng thạch, lệnh bài...) ----
 ## Mã "genre_detail_particular" (thuốc thêm "_cấp") — ItemInstance lưu mã này (không lưu chỉ số) để nhập lại dữ liệu không lệch.
 const MISC_PATH := "res://data/items/misc_items.json"
@@ -465,6 +526,10 @@ static func get_misc(misc_id: String) -> Dictionary:
 				_misc[mid]["stack"] = maxi(int(_misc[mid].get("stack", 0)), UyThac.STACK)
 				if UyThac.ITEMS[mid].has("icon"):
 					_misc[mid]["icon"] = UyThac.ITEMS[mid]["icon"]
+		## Nguyên liệu ép Bạch Kim (Bổ Thiên Thạch, Thần bí khoáng thạch, Bắc Đẩu Luyện Kim Thuật): cho chồng tối đa 50.
+		for mid in ["6_1_1308", "6_1_1309", "6_1_1310", "6_1_398", "6_1_2127", "6_1_2160", "6_1_2161", "6_1_2162"]:
+			if _misc.has(mid):
+				_misc[mid]["stack"] = maxi(int(_misc[mid].get("stack", 0)), POTION_STACK)
 	return _misc.get(misc_id, {})
 
 ## Số bình thuốc tối đa trong 1 chồng (1 ô hành trang).

@@ -5,45 +5,53 @@ class_name WorldClock
 ## đồng bộ: cùng một giây thì máy nào cũng ra cùng buổi (ngày / chiều / đêm) và cùng hiệu ứng mùa.
 ##
 ## Buổi trong chu kỳ 240 phút (phút tính từ đầu chu kỳ; chu kỳ bắt đầu ở giờ Unix chia hết cho 4 tiếng):
-##     0 -  15  Bình minh  (đêm sáng dần lên)
-##    15 - 120  Ban ngày
-##   120 - 165  Buổi chiều (nắng vàng -> hoàng hôn)
-##   165 - 240  Ban đêm    (tối, chỉ sáng quanh người chơi + chiêu thức)
-## Hiệu ứng chọn NGẪU NHIÊN mỗi chu kỳ 4 tiếng (80% Trời quang, 20% chia đều 7 loại còn lại) theo số thứ tự chu kỳ (băm cố định
-## -> mọi máy ra cùng 1 kết quả), đổi đúng lúc bình minh.
+##     0 - 180  Ban ngày   (3 tiếng)
+##   180 - 200  Buổi chiều (20 phút: nắng vàng -> hoàng hôn)
+##   200 - 240  Ban đêm    (40 phút: rất tối, sáng rõ trong vòng tròn 400px quanh người chơi, ngoài vòng chỉ thấy bóng mờ)
+## Hiệu ứng chia làm 2 NHÓM độc lập, mix ngẫu nhiên mỗi chu kỳ 4 tiếng (băm cố định -> mọi máy ra cùng kết quả,
+## đổi đúng đầu chu kỳ phút 0):
+##   - Nhóm 1 (Mùa): Xuân / Hạ / Thu / Đông (chia đều 25% mỗi mùa).
+##   - Nhóm 2 (Thời tiết): 80% Trời quang; 20% còn lại xuất hiện 1 hoặc nhiều hiệu ứng SONG SONG trong 3 loại
+##     (Sương mù, Mưa nhỏ, Mưa sấm chớp — biểu diễn bằng bitmask weather_mask 0..7).
 
 const CYCLE_SEC := 4 * 3600
 const CYCLE_MIN := 240.0
 
-enum Phase { DAWN, DAY, AFTERNOON, NIGHT }
+## Giữ số nguyên DAY=1, AFTERNOON=2, NIGHT=3 để tương thích giao thức gói tin cũ (đã bỏ DAWN/Bình minh).
+enum Phase { DAY = 1, AFTERNOON = 2, NIGHT = 3 }
 enum Weather { XUAN, HA, THU, DONG, SUONG_MU, MUA_NHO, MUA_SAM, TROI_QUANG }
 const WEATHER_COUNT := 8
+const SEASON_WEATHERS := [Weather.XUAN, Weather.HA, Weather.THU, Weather.DONG]
+const SKY_WEATHERS := [Weather.SUONG_MU, Weather.MUA_NHO, Weather.MUA_SAM, Weather.TROI_QUANG]
+const FLAG_SUONG_MU := 1
+const FLAG_MUA_NHO := 2
+const FLAG_MUA_SAM := 4
+const MASK_ALL := FLAG_SUONG_MU | FLAG_MUA_NHO | FLAG_MUA_SAM   ## 7
 
-const PHASE_NAMES := {Phase.DAWN: "Bình minh", Phase.DAY: "Ban ngày", Phase.AFTERNOON: "Buổi chiều", Phase.NIGHT: "Ban đêm"}
+const PHASE_NAMES := {Phase.DAY: "Ban ngày", Phase.AFTERNOON: "Buổi chiều", Phase.NIGHT: "Ban đêm"}
 const WEATHER_NAMES := {Weather.XUAN: "Mùa Xuân", Weather.HA: "Mùa Hạ", Weather.THU: "Mùa Thu", Weather.DONG: "Mùa Đông",
 		Weather.SUONG_MU: "Sương mù", Weather.MUA_NHO: "Mưa nhỏ", Weather.MUA_SAM: "Mưa sấm chớp",
 		Weather.TROI_QUANG: "Trời quang"}
 
-## Mốc ánh sáng: [phút, độ tối 0..1, màu nhân lên khung hình] — giữa 2 mốc nội suy tuyến tính.
-const NIGHT_TINT := Color(0.27, 0.31, 0.52)
+## Mốc ánh sáng: [phút, độ tối 0..1, màu nhân lên khung hình] — giữa 2 mốc nội suy mượt.
+## Đêm sâu rất tối (6.5%–14% độ sáng) để ngoài vòng sáng 400px chỉ thấy bóng quái mờ mờ.
+const NIGHT_TINT := Color(0.065, 0.08, 0.14)
 const KEYS := [
-	[0.0, 0.80, NIGHT_TINT],
-	[5.0, 0.45, Color(0.66, 0.54, 0.68)],
-	[10.0, 0.20, Color(0.92, 0.78, 0.72)],
-	[15.0, 0.0, Color(1.0, 0.96, 0.92)],
-	[18.0, 0.0, Color(1.0, 1.0, 1.0)],
-	[112.0, 0.0, Color(1.0, 1.0, 1.0)],
-	[120.0, 0.14, Color(0.95, 0.78, 0.56)],
-	[142.0, 0.24, Color(0.92, 0.66, 0.44)],
-	[158.0, 0.42, Color(0.84, 0.48, 0.36)],
-	[170.0, 0.80, NIGHT_TINT],
-	[240.0, 0.80, NIGHT_TINT],
+	[0.0, 0.0, Color(1.0, 1.0, 1.0)],
+	[178.0, 0.0, Color(1.0, 1.0, 1.0)],
+	[180.0, 0.18, Color(0.95, 0.76, 0.52)],
+	[190.0, 0.28, Color(0.90, 0.62, 0.40)],
+	[197.0, 0.52, Color(0.76, 0.42, 0.34)],
+	[200.0, 0.95, NIGHT_TINT],
+	[238.5, 0.95, NIGHT_TINT],
+	[240.0, 0.0, Color(1.0, 1.0, 1.0)],
 ]
 
 ## Lệch giờ máy so với server (giây). 0 = tin giờ máy (offline).
 static var server_offset := 0.0
-## Thử nghiệm: >= 0 thì ép phút trong chu kỳ / hiệu ứng (env KIEMHIEP_WORLD_MIN, KIEMHIEP_WEATHER: xuan|ha|thu|dong|suong).
+## Thử nghiệm: >= 0 thì ép phút trong chu kỳ / mùa / thời tiết (env KIEMHIEP_WORLD_MIN, KIEMHIEP_SEASON, KIEMHIEP_WEATHER).
 static var force_minute := -1.0
+static var force_season := -1
 static var force_weather := -1
 static var _env_read := false
 
@@ -54,6 +62,11 @@ static func _read_env() -> void:
 	var m := OS.get_environment("KIEMHIEP_WORLD_MIN")
 	if m != "":
 		force_minute = clampf(m.to_float(), 0.0, CYCLE_MIN - 0.001)
+	var s := OS.get_environment("KIEMHIEP_SEASON").to_lower()
+	if s != "":
+		var sv := weather_from_name(s)
+		if sv in SEASON_WEATHERS:
+			force_season = sv
 	var w := OS.get_environment("KIEMHIEP_WEATHER").to_lower()
 	if w != "":
 		force_weather = weather_from_name(w)
@@ -86,17 +99,35 @@ static func now_unix() -> float:
 ##   shift   = giây cộng vào đồng hồ ngày: GM chọn buổi -> đồng hồ nhảy tới đầu buổi đó rồi chạy tiếp bình thường
 ##             (chọn Đêm -> hết đêm là bình minh, ngày, chiều, rồi đêm...).
 const LOCAL_FILE := "user://world_env_gm.json"
-## Phút bắt đầu khi GM chọn buổi (sau đoạn chuyển màu -> vừa chọn là thấy ngay). Lùi vào trong buổi 0,5 phút: giờ server gửi
-## dạng số nguyên giây -> máy chơi lệch < 1 giây không bị rơi về buổi trước.
-const PHASE_START_MIN := {Phase.DAWN: 5.0, Phase.DAY: 20.0, Phase.AFTERNOON: 122.0, Phase.NIGHT: 172.0}
+## Phút bắt đầu khi GM chọn buổi: đúng đầu buổi (dư 6 giây = 0.1 phút tránh làm tròn giây lệch về buổi trước),
+## để GM bấm chọn là thấy ánh sáng buổi đó NGAY và chạy đủ trọn thời lượng (180p ngày / 20p chiều / 40p đêm).
+const PHASE_START_MIN := {Phase.DAY: 0.1, Phase.AFTERNOON: 180.1, Phase.NIGHT: 200.1}
 static var gm_enabled := true
+static var gm_season := -1
 static var gm_weather := -1
+static var gm_weather_mask := -1   ## -1 = ngẫu nhiên (80% trời quang, 20% 1..7); 0 = Trời quang; 1..7 = mix song song Sương/Mưa nhỏ/Mưa sấm
 static var gm_shift := 0
 static var _local_loaded := false
 
+static func flag_of_weather(w: int) -> int:
+	match w:
+		Weather.SUONG_MU: return FLAG_SUONG_MU
+		Weather.MUA_NHO: return FLAG_MUA_NHO
+		Weather.MUA_SAM: return FLAG_MUA_SAM
+	return 0
+
+static func primary_weather_of_mask(mask: int) -> Weather:
+	if (mask & FLAG_MUA_SAM) != 0:
+		return Weather.MUA_SAM
+	if (mask & FLAG_MUA_NHO) != 0:
+		return Weather.MUA_NHO
+	if (mask & FLAG_SUONG_MU) != 0:
+		return Weather.SUONG_MU
+	return Weather.TROI_QUANG
+
 static func config() -> Dictionary:
 	_load_local()
-	return {"enabled": gm_enabled, "weather": gm_weather, "shift": gm_shift}
+	return {"enabled": gm_enabled, "season": gm_season, "weather": gm_weather, "weather_mask": gm_weather_mask, "shift": gm_shift}
 
 ## Nhận cấu hình (từ server hoặc file máy); giá trị sai thì kẹp lại.
 static func apply_config(d: Variant) -> void:
@@ -104,7 +135,24 @@ static func apply_config(d: Variant) -> void:
 	if not d is Dictionary:
 		return
 	gm_enabled = bool(d.get("enabled", true))
-	gm_weather = clampi(int(d.get("weather", -1)), -1, WEATHER_COUNT - 1)
+	var w := clampi(int(d.get("weather", -1)), -1, WEATHER_COUNT - 1)
+	if d.has("season"):
+		gm_season = clampi(int(d.get("season", -1)), -1, Weather.DONG)
+	elif w >= Weather.XUAN and w <= Weather.DONG:
+		gm_season = w
+	if d.has("weather_mask"):
+		gm_weather_mask = clampi(int(d.get("weather_mask", -1)), -1, MASK_ALL)
+		gm_weather = -1 if gm_weather_mask < 0 else int(primary_weather_of_mask(gm_weather_mask))
+	elif w >= Weather.XUAN and w <= Weather.DONG:
+		gm_weather = Weather.TROI_QUANG
+		gm_weather_mask = 0
+	elif w >= Weather.SUONG_MU and w < WEATHER_COUNT:
+		gm_weather = w
+		if gm_weather_mask < 0 or int(primary_weather_of_mask(gm_weather_mask)) != w:
+			gm_weather_mask = flag_of_weather(w)
+	else:
+		gm_weather = -1
+		gm_weather_mask = -1
 	gm_shift = posmod(int(d.get("shift", 0)), CYCLE_SEC)
 
 ## Lệch cần để LÚC NÀY rơi đúng đầu buổi `p` (tính theo giờ `now`, không tính lệch cũ).
@@ -131,7 +179,9 @@ static func _load_local() -> void:
 		return
 	_local_loaded = true
 	gm_enabled = true
+	gm_season = -1
 	gm_weather = -1
+	gm_weather_mask = -1
 	gm_shift = 0
 	if FileAccess.file_exists(LOCAL_FILE):
 		apply_config(JSON.parse_string(FileAccess.get_file_as_string(LOCAL_FILE)))
@@ -163,11 +213,9 @@ static func minute(t: float = -1.0) -> float:
 static func phase(m: float = -1.0) -> Phase:
 	if m < 0.0:
 		m = minute()
-	if m < 15.0:
-		return Phase.DAWN
-	if m < 120.0:
+	if m < 180.0:
 		return Phase.DAY
-	if m < 165.0:
+	if m < 200.0:
 		return Phase.AFTERNOON
 	return Phase.NIGHT
 
@@ -196,32 +244,83 @@ static func ambient_color(m: float = -1.0) -> Color:
 static func darkness(m: float = -1.0) -> float:
 	return light_at(m)[0]
 
-## Hiệu ứng của chu kỳ (băm số thứ tự chu kỳ, xem weather_of_cycle).
-static func weather(t: float = -1.0) -> Weather:
+## Nhóm 1 — Mùa của chu kỳ (Xuân / Hạ / Thu / Đông, chia đều 25% khi ngẫu nhiên).
+static func season(t: float = -1.0) -> Weather:
 	_read_env()
-	if force_weather >= 0:
+	if force_season >= Weather.XUAN and force_season <= Weather.DONG:
+		return force_season as Weather
+	if force_weather >= Weather.XUAN and force_weather <= Weather.DONG:
 		return force_weather as Weather
 	_load_local()
-	if gm_weather >= 0:
-		return gm_weather as Weather
-	return weather_of_cycle(cycle_index(t))
+	if gm_season >= Weather.XUAN and gm_season <= Weather.DONG:
+		return gm_season as Weather
+	return season_of_cycle(cycle_index(t))
 
-## Phần trăm chu kỳ trời quang khi chọn ngẫu nhiên.
+## Bitmask thời tiết bầu trời hiện tại (0 = Trời quang; bit 1 = Sương mù, bit 2 = Mưa nhỏ, bit 4 = Mưa sấm chớp).
+static func weather_mask(t: float = -1.0) -> int:
+	_read_env()
+	if force_weather >= Weather.SUONG_MU and force_weather < WEATHER_COUNT:
+		return flag_of_weather(force_weather)
+	if force_weather >= Weather.XUAN and force_weather <= Weather.DONG:
+		return 0
+	_load_local()
+	if gm_weather_mask >= 0:
+		return gm_weather_mask
+	if gm_weather >= Weather.SUONG_MU and gm_weather < WEATHER_COUNT:
+		return flag_of_weather(gm_weather)
+	return sky_mask_of_cycle(cycle_index(t))
+
+static func has_weather(flag: int, t: float = -1.0) -> bool:
+	return (weather_mask(t) & flag) != 0
+
+## Nhóm 2 — Thời tiết chính của chu kỳ (tương thích hàm cũ: ưu tiên Mưa sấm > Mưa nhỏ > Sương mù > Trời quang).
+static func weather(t: float = -1.0) -> Weather:
+	return primary_weather_of_mask(weather_mask(t))
+
+## Phần trăm chu kỳ Trời quang khi chọn ngẫu nhiên Nhóm 2.
 const CLEAR_PCT := 80
 
-static func weather_of_cycle(idx: int) -> Weather:
-	var h := (idx * 2654435761 + 0x9E3779B9) & 0xFFFFFFFF
-	h = ((h ^ (h >> 16)) * 0x45d9f3b) & 0xFFFFFFFF
-	h = ((h ^ (h >> 16)) * 0x45d9f3b) & 0xFFFFFFFF
-	h = h ^ (h >> 16)
-	## 80% Trời quang; 20% còn lại chia đều cho 7 hiệu ứng kia (mỗi loại ~2,86%).
+static func season_of_cycle(idx: int) -> Weather:
+	var h := _hash32(idx * 1597334677 + 0x517CC1B7)
+	return SEASON_WEATHERS[h % SEASON_WEATHERS.size()] as Weather
+
+## 80% Trời quang (mask = 0); 20% còn lại chọn ngẫu nhiên 1 trong 7 tổ hợp khác rỗng (1..7) của Sương mù / Mưa nhỏ / Mưa sấm chớp.
+static func sky_mask_of_cycle(idx: int) -> int:
+	var h := _hash32(idx)
 	if h % 100 < CLEAR_PCT:
-		return Weather.TROI_QUANG
-	var k := int((h >> 8) % (WEATHER_COUNT - 1))   ## 0..6 = XUAN..MUA_SAM (đứng trước TROI_QUANG)
-	return k as Weather
+		return 0
+	return 1 + int((h >> 8) % MASK_ALL)   ## 1..7: có thể đơn lẻ hoặc mix song song
+
+static func sky_of_cycle(idx: int) -> Weather:
+	return primary_weather_of_mask(sky_mask_of_cycle(idx))
+
+## Giữ hàm cũ (tương thích ngược): trả về thời tiết bầu trời chính của chu kỳ.
+static func weather_of_cycle(idx: int) -> Weather:
+	return sky_of_cycle(idx)
+
+static func season_name(s: int = -1) -> String:
+	return WEATHER_NAMES.get(season() if s < 0 else s, "")
+
+static func weather_mask_name(mask: int = -1) -> String:
+	var m := weather_mask() if mask < 0 else mask
+	if m <= 0:
+		return WEATHER_NAMES[Weather.TROI_QUANG]
+	var parts: Array[String] = []
+	if (m & FLAG_SUONG_MU) != 0:
+		parts.append(WEATHER_NAMES[Weather.SUONG_MU])
+	if (m & FLAG_MUA_NHO) != 0:
+		parts.append(WEATHER_NAMES[Weather.MUA_NHO])
+	if (m & FLAG_MUA_SAM) != 0:
+		parts.append(WEATHER_NAMES[Weather.MUA_SAM])
+	return " + ".join(parts)
 
 static func weather_name(w: int = -1) -> String:
-	return WEATHER_NAMES.get(weather() if w < 0 else w, "")
+	if w < 0:
+		return weather_mask_name()
+	return WEATHER_NAMES.get(w, "")
+
+static func combo_name(s: int = -1, mask: int = -1) -> String:
+	return "%s · %s" % [season_name(s), weather_mask_name(mask)]
 
 ## Giây còn lại tới lần đổi hiệu ứng (đầu chu kỳ sau).
 static func seconds_to_next_cycle() -> int:

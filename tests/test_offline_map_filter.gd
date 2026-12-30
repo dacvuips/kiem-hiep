@@ -69,8 +69,8 @@ func _ready() -> void:
 	assert(content != null and content.get_child_count() > 0, "_content phải có con")
 	var scroll := content.get_child(0) as ScrollContainer
 	assert(scroll != null, "Phải có ScrollContainer hiển thị danh sách ải")
-	var list := scroll.get_child(0) as VBoxContainer
-	assert(list != null, "ScrollContainer phải chứa VBoxContainer")
+	var list := scroll.get_child(0) as GridContainer
+	assert(list != null, "ScrollContainer phải chứa GridContainer")
 
 	var card_count := list.get_child_count()
 	print("  -> Số lượng thẻ bài map trong Tab Ải Offline: %d (Kỳ vọng: đúng 4 map)" % card_count)
@@ -142,7 +142,7 @@ func _ready() -> void:
 
 	var content_on: HBoxContainer = win_on.get("_content")
 	var scroll_on := content_on.get_child(0) as ScrollContainer
-	var list_on := scroll_on.get_child(0) as VBoxContainer
+	var list_on := scroll_on.get_child(0) as GridContainer
 	var online_card_count := list_on.get_child_count()
 	print("  -> Số lượng thẻ bài map trong Tab Ải ở Online: %d (Kỳ vọng: 8 hoạt động)" % online_card_count)
 	assert(online_card_count == 8, "Online phải có đầy đủ 8 thẻ bài hoạt động! Thực tế: %d" % online_card_count)

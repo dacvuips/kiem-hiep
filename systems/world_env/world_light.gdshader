@@ -1,10 +1,9 @@
 shader_type canvas_item;
 render_mode blend_mul, unshaded;
 
-// Ánh sáng thế giới (WorldAmbience): NHÂN màu lên toàn khung hình dưới HUD.
-//   ambient = màu trời (trắng = ban ngày, vàng cam = chiều, xanh tối = đêm, nhuộm thêm theo mùa).
-//   Mỗi nguồn sáng (người chơi, chiêu thức) đẩy chỗ đó về màu của nó -> đêm tối nhưng sáng quanh người / quanh chiêu.
-// Toạ độ đèn = pixel của khung hình (cùng hệ với CanvasLayer UI), bán kính theo pixel, quầng dẹt theo mặt đất.
+// Ánh sáng thế giới CHẾ ĐỘ 2D (WorldAmbience): NHÂN màu lên toàn khung hình dưới HUD.
+//   Chế độ 3D dùng world_light_3d.gdshader (dựng toạ độ 3D thật từ depth buffer trong SubViewport 3D).
+//   Ở 2D isometric, nén trục Y (~1.85) để quầng sáng 400px nằm phẳng trên mặt đất 2D.
 
 const int MAX_LIGHTS = 48;
 uniform vec4 ambient : source_color = vec4(1.0);
@@ -22,10 +21,10 @@ void fragment() {
 		}
 		vec4 l = lights[i];
 		vec2 d = p - l.xy;
-		d.y *= 1.55;                     // quầng nằm trên mặt đất: dẹt theo chiều dọc
+		d.y *= 1.85;           // nén trục Y theo mặt đất isometric 2D
 		float r = max(l.z, 1.0);
-		float k = clamp(1.0 - length(d) / r, 0.0, 1.0);
-		k = k * k * (3.0 - 2.0 * k);
+		float t = clamp(length(d) / r, 0.0, 1.0);
+		float k = 1.0 - smoothstep(0.55, 1.0, t);
 		lit += light_colors[i].rgb * (k * l.w);
 	}
 	lit = min(lit, vec3(1.0));

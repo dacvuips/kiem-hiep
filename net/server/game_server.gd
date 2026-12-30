@@ -2570,12 +2570,30 @@ func _gm_world_env(c: Conn, a: Dictionary) -> void:
 		notice(c, "Chỉ GM mới chỉnh được trời / thời tiết.")
 		return
 	var cur := WorldClock.config()
-	var cfg := {"enabled": bool(a.get("enabled", cur["enabled"])), "weather": clampi(int(a.get("weather", cur["weather"])), -1, WorldClock.WEATHER_COUNT - 1),
+	var wm := int(cur.get("weather_mask", -1))
+	var w := int(cur["weather"])
+	var s := clampi(int(a.get("season", cur.get("season", -1))), -1, WorldClock.Weather.DONG)
+	if a.has("weather_mask"):
+		wm = clampi(int(a["weather_mask"]), -1, WorldClock.MASK_ALL)
+		w = -1 if wm < 0 else int(WorldClock.primary_weather_of_mask(wm))
+	elif a.has("weather"):
+		w = clampi(int(a["weather"]), -1, WorldClock.WEATHER_COUNT - 1)
+		if w >= WorldClock.Weather.XUAN and w <= WorldClock.Weather.DONG:
+			if not a.has("season"):
+				s = w
+			wm = 0
+			w = WorldClock.Weather.TROI_QUANG
+		else:
+			wm = -1 if w < 0 else WorldClock.flag_of_weather(w)
+	var cfg := {"enabled": bool(a.get("enabled", cur["enabled"])),
+		"season": s,
+		"weather": w,
+		"weather_mask": wm,
 		"shift": int(cur["shift"])}
 	var ph := int(a.get("phase", -1))
 	if a.has("shift"):   ## "Về mặc định": đồng hồ theo giờ thật
 		cfg["shift"] = posmod(int(a["shift"]), WorldClock.CYCLE_SEC)
-	if ph >= 0 and ph <= WorldClock.Phase.NIGHT:
+	if WorldClock.PHASE_START_MIN.has(ph):
 		cfg["shift"] = WorldClock.shift_for_phase(ph)
 	var who := c.entity.name if c.entity else str(c.character_id)
 	if account != null:
@@ -2583,11 +2601,18 @@ func _gm_world_env(c: Conn, a: Dictionary) -> void:
 		if not r.get("ok", false):
 			notice(c, "Không lưu được trời / thời tiết: %s" % str(r.get("message", "máy chủ tài khoản lỗi")))
 			return
-		cfg = r.get("world_env", cfg)
+		var saved: Variant = r.get("world_env", null)
+		if saved is Dictionary:
+			var merged: Dictionary = saved.duplicate()
+			if not merged.has("season"):
+				merged["season"] = cfg["season"]
+			if not merged.has("weather_mask"):
+				merged["weather_mask"] = cfg["weather_mask"]
+			cfg = merged
 	_apply_world_env(cfg)
 	var cf := WorldClock.config()
 	var msg := "GM đã tắt hiệu ứng trời." if not cf["enabled"] else "GM đổi trời: %s · %s%s" % [WorldClock.phase_name(),
-		WorldClock.weather_name(), "" if int(cf["weather"]) >= 0 else " (ngẫu nhiên mỗi 4 tiếng)"]
+		WorldClock.combo_name(), "" if (int(cf.get("season", -1)) >= 0 and int(cf.get("weather_mask", -1)) >= 0) else " (ngẫu nhiên mỗi 4 tiếng)"]
 	for o: Conn in _conns.values():
 		if o.state == ConnState.IN_WORLD:
 			notice(o, msg)

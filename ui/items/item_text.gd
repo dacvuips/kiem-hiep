@@ -15,6 +15,8 @@ const C_WHITE := "ffffff"
 const C_NAME_MAGIC := "6464ff"
 const C_NAME_PURPLE := "cc80ff"   ## đồ tím (ItemInstance.is_purple)
 const C_GOLD := "ffff00"
+const C_PLATINA := "ffffff"        ## đồ Bạch Kim (chữ trắng sáng + vòng sáng trắng chuẩn VLTK)
+const C_PLATINA_INACTIVE := "787878"
 const C_PURPLE := "cc80ff"
 const C_MAGIC := "6365ff"
 const C_MAGIC_HIDDEN := "6464ff"
@@ -104,20 +106,27 @@ static func build(item: ItemInstance, profile: PlayerProfile, active: int = -1, 
 	if item.is_misc():
 		return _build_misc(item, with_name)
 	var base := item.get_base()
+	var platina := item.is_platina()
 	var gold := item.is_gold()
 	var out := []
 	if with_name:
 		## [lb]/[rb] = dấu [ ] trong BBCode (viết thẳng "[Cấp 5]" sẽ bị hiểu là thẻ).
-		out.append(_c(name_color_of(item), "%s [lb]Cấp %d[rb]" % [base.get("name", "?"), item.get_level()]))
+		if platina:
+			var p_rec := ItemDatabase.get_platina_for_gold_index(item.gold_index)
+			var p_name := str(p_rec.get("name", base.get("name", "?")))
+			## Chuẩn KItem.cpp gốc (<bclr=100,100,255>): chữ trắng kèm viền/bóng xanh dương #6464ff.
+			out.append("[outline_size=4][outline_color=#6464ff]%s[/outline_color][/outline_size]" % _c(name_color_of(item), "%s +%d [lb]Cấp %d[rb]" % [p_name, item.platina_level, item.get_level()]))
+		else:
+			out.append(_c(name_color_of(item), "%s [lb]Cấp %d[rb]" % [base.get("name", "?"), item.get_level()]))
 	## Hoàng kim gốc Series 5 (Phi phong, Ấn, Trang sức) = không có hệ: bỏ dòng hệ (ItemGenerator ép series về 0-4).
 	if not (gold and int(base.get("series", 0)) > 4):
 		out.append("%s %s" % [_c(C_WHITE, "Thuộc tính ngũ hành:"),
 			_c(ELEMENT_COLORS.get(item.series, C_WHITE), ElementTypes.ELEMENT_NAME.get(item.series, ""))])
-	var intro: String = "Trang bị Hoàng Kim" if gold and str(base.get("intro", "")) == "" else str(base.get("intro", ""))
+	var intro: String = "Trang bị Bạch Kim (Cấp cường hóa +%d)" % item.platina_level if platina else ("Trang bị Hoàng Kim" if gold and str(base.get("intro", "")) == "" else str(base.get("intro", "")))
 	if item.is_purple():
 		intro = "Trang bị Huyền Tinh (đồ tím)"
 	if intro != "":
-		out.append(clean_vltk_tags(intro, C_PURPLE if item.is_purple() else (C_GOLD if gold else C_WHITE)))
+		out.append(clean_vltk_tags(intro, C_PLATINA if platina else (C_PURPLE if item.is_purple() else (C_GOLD if gold else C_WHITE))))
 	out.append("")
 
 	for entry in item.base_values:
@@ -154,13 +163,13 @@ static func build(item: ItemInstance, profile: PlayerProfile, active: int = -1, 
 		var text := format_attrib(line["attrib"], line["value"])
 		if text == "":
 			continue
-		var color := C_GOLD if gold else (C_PURPLE if purple else C_MAGIC)
+		var color := C_GOLD if (gold or platina) else (C_PURPLE if purple else C_MAGIC)
 		if i % 2 == 1:
 			if remaining > 0:
 				remaining -= 1
-				color = C_GOLD if gold else (C_PURPLE_HIDDEN if purple else C_MAGIC_HIDDEN)
+				color = C_GOLD if (gold or platina) else (C_PURPLE_HIDDEN if purple else C_MAGIC_HIDDEN)
 			else:
-				color = C_GOLD_INACTIVE if gold else C_INACTIVE
+				color = C_GOLD_INACTIVE if (gold or platina) else C_INACTIVE
 				all_active = false
 		var bracket := _format_bracket_magic(item, line, i, false)
 		var req_tag := ""
@@ -282,16 +291,20 @@ static func _build_misc(item: ItemInstance, with_name: bool) -> String:
 static func _misc_intro(intro: String) -> String:
 	return clean_vltk_tags(intro, C_WHITE)
 
-## Màu tên theo phẩm chất: hoàng kim vàng, đủ 6 dòng magic (đồ tím) tím, có dòng magic (đồ xanh) lam, đồ thường trắng.
+## Màu tên theo phẩm chất: bạch kim trắng xanh bạc, hoàng kim vàng, đồ tím tím, đồ xanh lam, đồ thường trắng.
 static func name_color_of(item: ItemInstance) -> String:
+	if item.is_platina():
+		return C_PLATINA
 	if item.is_gold():
 		return C_GOLD
 	if item.is_purple():
 		return C_NAME_PURPLE
 	return C_NAME_MAGIC if not item.magic.is_empty() else C_WHITE
 
-## Tên phẩm chất: "Hoàng Kim" / "Đồ tím" / "Đồ xanh" / "Đồ thường".
+## Tên phẩm chất: "Bạch Kim +N" / "Hoàng Kim" / "Đồ tím" / "Đồ xanh" / "Đồ thường".
 static func quality_name_of(item: ItemInstance) -> String:
+	if item.is_platina():
+		return "Bạch Kim +%d" % item.platina_level
 	if item.is_gold():
 		return "Hoàng Kim"
 	if item.is_purple():
@@ -438,7 +451,15 @@ static func _format_bracket_magic(item: ItemInstance, line: Dictionary, line_idx
 	var lo: int = 0
 	var hi: int = 0
 
-	if item.is_gold() and item.gold_index >= 0:
+	if item.is_platina() and not is_expand:
+		var p_rec := ItemDatabase.get_platina_for_gold_index(item.gold_index)
+		var p_lines: Array = p_rec.get("magic", [])
+		if line_idx >= 0 and line_idx < p_lines.size() and p_lines[line_idx] is Dictionary:
+			var p_ranges := ItemDatabase.compute_platina_magic_range(p_lines[line_idx], item.platina_level)
+			if not p_ranges.is_empty() and p_ranges[0].size() >= 2:
+				lo = int(p_ranges[0][0])
+				hi = int(p_ranges[0][1])
+	elif item.is_gold() and item.gold_index >= 0:
 		var gold_rec := ItemDatabase.get_gold(item.gold_index)
 		var g_lines: Array = gold_rec.get("magic", [])
 		var target_idx := (ItemInstance.MAX_MAGIC + line_idx) if is_expand else line_idx

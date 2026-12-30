@@ -350,7 +350,7 @@ func _update_3d_visuals() -> void:
 		var z := float(lf["z"])
 		s3.position = World3DView.to3d(lf["pos"] as Vector2) + Vector3(0.0, 0.013 + z * World3DView.PX, 0.0)
 		s3.rotation = Vector3(0.0, -float(lf["rot"]), 0.0)
-		s3.scale = Vector3(sc, sc, 1.0)
+		s3.scale = Vector3(sc, 1.0, sc)
 		s3.modulate = Color(ambient.r, ambient.g, ambient.b, 0.92 * a)
 
 func _clear_visuals() -> void:

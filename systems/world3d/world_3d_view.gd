@@ -35,6 +35,7 @@ var _world: VltkWorld
 var _container: SubViewportContainer
 var _vp: SubViewport
 var _cam: Camera3D
+var _sun: DirectionalLight3D
 var _env: Environment
 var _sky_mat: ShaderMaterial
 var _edge_mesh: MeshInstance3D
@@ -159,6 +160,7 @@ func _build_viewport() -> void:
 	env.environment.ambient_light_energy = 0.9
 	_root3d.add_child(env)
 	var sun := DirectionalLight3D.new()
+	_sun = sun
 	sun.basis = Basis.looking_at(sun_dir(), Vector3.UP)   ## -Z của đèn = hướng nắng chiếu (xem _shadow_caster)
 	sun.light_energy = 0.8
 	sun.shadow_enabled = true
@@ -571,16 +573,22 @@ func _update_sky() -> void:
 		return
 	var on := WorldClock.is_enabled()
 	var night := WorldClock.darkness() if on else 0.0
-	var w := WorldClock.weather() if on else WorldClock.Weather.TROI_QUANG
-	var cover := 0.35
-	var grey := 0.0
-	match w:
-		WorldClock.Weather.TROI_QUANG: cover = 0.22
-		WorldClock.Weather.HA: cover = 0.15
-		WorldClock.Weather.SUONG_MU: cover = 0.75; grey = 0.25
-		WorldClock.Weather.MUA_NHO: cover = 0.85; grey = 0.55
-		WorldClock.Weather.MUA_SAM: cover = 0.97; grey = 0.9
-		WorldClock.Weather.DONG: cover = 0.6; grey = 0.2
+	if _sun != null:
+		## Ban đêm tắt hẳn ánh nắng từ trên trời xuống để chỉ còn ánh đèn hắt ra từ các ngôi nhà & đổ bóng thật
+		_sun.light_energy = lerpf(0.8, 0.0, smoothstep(0.35, 0.85, night))
+	var s := WorldClock.season() if on else WorldClock.Weather.XUAN
+	var wmask := WorldClock.weather_mask() if on else 0
+	var cover := 0.6 if s == WorldClock.Weather.DONG else (0.15 if s == WorldClock.Weather.HA else 0.22)
+	var grey := 0.2 if s == WorldClock.Weather.DONG else 0.0
+	if (wmask & WorldClock.FLAG_SUONG_MU) != 0:
+		cover = maxf(cover, 0.75)
+		grey = maxf(grey, 0.25)
+	if (wmask & WorldClock.FLAG_MUA_NHO) != 0:
+		cover = maxf(cover, 0.85)
+		grey = maxf(grey, 0.55)
+	if (wmask & WorldClock.FLAG_MUA_SAM) != 0:
+		cover = maxf(cover, 0.97)
+		grey = maxf(grey, 0.9)
 	_sky_mat.set_shader_parameter("night", night)
 	_sky_mat.set_shader_parameter("cover", cover)
 	_sky_mat.set_shader_parameter("grey", grey)
@@ -2596,7 +2604,8 @@ func _update_beam(b: MeshInstance3D, src: Node2D) -> void:
 	(b.material_override as StandardMaterial3D).albedo_color = Color(c, c.a * line.modulate.a * src.modulate.a)
 
 func _update_actor(e: Dictionary, src: Node2D, delta: float) -> void:
-	var g := VltkMath.ground_of(src)
+	var frames: ActorFrames3D = e["frames"]
+	var g := frames.actor_ground() if frames != null else VltkMath.ground_of(src)
 	var n3: Node3D = e["node"]
 	n3.position = to3d(g)
 	var mv: Vector2 = g - e["last"]
@@ -2609,7 +2618,6 @@ func _update_actor(e: Dictionary, src: Node2D, delta: float) -> void:
 	if fb != null and fb.visible:   ## mũi chỉ hướng của khối dự phòng (rig người tự quay theo hướng avatar 2D)
 		pivot.rotation.y = lerp_angle(pivot.rotation.y, float(e["yaw"]), minf(1.0, delta * 12.0))
 	var top := float(e["half"].y) * 2.0
-	var frames: ActorFrames3D = e["frames"]
 	var model: Character3D = e["model"]
 	## Cài đặt "Tắt ảnh người / quái": không dựng hình / model, chỉ còn tên + thanh máu.
 	var body_hidden := frames.body_hidden()

@@ -13,8 +13,8 @@ class_name MapSelectWindow
 ## PHÒNG TRAIN CHUNG (tab Thường / Địa Ngục, lúc đã đăng nhập): vào map = tạo phòng trên field server (FieldServer cấp ID 6 số, hiện
 ## ở khung trên màn chơi — FieldClient); hàng "ID phòng" dưới cùng: nhập ID của người khác -> tra phòng (GET /v1/field) -> vào đúng map
 ## đó cùng họ. Chưa đăng nhập: chơi một mình như cũ (offline).
-## Tab Luyện / Tinh anh lúc online có 2 tab con: "Bản đồ" (bấm Vào -> hỏi mật khẩu phòng, để trống = phòng mở) và "Danh sách phòng"
-## (mọi phòng đang chơi của tab đó: ID, bản đồ, cấp, số người, 🔒 nếu có mật khẩu, nút Vào — như nhập ID nhưng bấm thẳng trên danh sách).
+## Tab Luyện / Tinh anh lúc online hiển thị thẳng "Danh sách phòng" (mọi phòng đang chơi của tab đó: bản đồ, cấp, số người,
+## 🔒 nếu có mật khẩu, nút Vào) cùng nút [Tạo phòng] mở popup chọn mốc cấp & bản đồ để tạo phòng mới.
 
 const TABS := ["Luyện", "Thủ Thành", "Tinh anh", "Ải", "Boss"]
 const TABS_OFFLINE := ["Luyện", "Thủ Thành", "Tinh anh", "Ải"]
@@ -47,14 +47,13 @@ var _thu_thanh_list_scroll: ScrollContainer
 var _hell_list_scroll: ScrollContainer
 var _ai_scroll: ScrollContainer
 var _ai_cards: Dictionary = {}
+var _ai_info_popup: SocialWindow = null
 var _join_row: Control
 var _join_edit: LineEdit
 var _join_button: Button
 var _join_msg: Label
-## Tab con của Luyện / Tinh anh (chỉ hiện khi online): false = "Bản đồ", true = "Danh sách phòng".
-var _room_view := false
-var _sub_bar: HBoxContainer
-var _sub_buttons: Array[Button] = []
+## Popup chọn bản đồ tạo phòng (mở từ nút Tạo phòng trong Danh sách phòng của tab Luyện / Tinh anh).
+var _create_popup: SocialWindow = null
 var _rooms_box: VBoxContainer
 var _rooms_msg: Label
 var _rooms_hell := false
@@ -121,7 +120,7 @@ func _init(profile: PlayerProfile = null, on_play: Callable = Callable(), host: 
 	_tabs_container.alignment = BoxContainer.ALIGNMENT_CENTER
 	_setup_tabs()
 	body.add_child(_tabs_container)
-	_build_sub_bar()
+	_setup_rooms_timer()
 
 	_content = HBoxContainer.new()
 	_content.add_theme_constant_override("separation", 10)
@@ -242,6 +241,8 @@ func _select_tab(i: int) -> void:
 	if i < 0 or i >= tabs.size():
 		i = 0
 	_tab = i
+	_close_create_popup()
+	_close_ai_info_popup()
 	_boss_card_views.clear()
 	for k in _tab_buttons.size():
 		GameUi.set_active(_tab_buttons[k], k == i)
@@ -261,11 +262,13 @@ func _select_tab(i: int) -> void:
 	var selected_tab: String = tabs[i]
 	var shared_tab: bool = (selected_tab in ["Luyện", "Tinh anh"]) and _online()   ## phòng train chung: tab Luyện + Tinh anh khi có mạng
 	_join_row.visible = shared_tab
-	_sub_bar.visible = shared_tab
-	for k in _sub_buttons.size():
-		GameUi.set_active(_sub_buttons[k], (k == 1) == _room_view)
-	if shared_tab and _room_view:
-		_build_rooms(selected_tab == "Tinh anh")
+	if shared_tab:
+		var is_hell_tab := selected_tab == "Tinh anh"
+		_build_rooms(is_hell_tab)
+		if not is_hell_tab:
+			var tm: Node = get_node_or_null("/root/TutorialManager")
+			if tm and tm.has_method("is_in_intro_flow") and tm.is_in_intro_flow():
+				call_deferred("_open_create_room_popup", false)
 		return
 	match selected_tab:
 		"Luyện":
@@ -280,9 +283,167 @@ func _select_tab(i: int) -> void:
 			if not GameModeManager.is_offline():
 				_build_boss()
 
-# ---------------------------------------------------------------- tab Ải (Thách Thức Thời Gian)
+# ---------------------------------------------------------------- tab Ải (dạng Grid + popup "?" xem mô tả)
 
-## Tab Ải: danh sách cuộn các chế độ (Vượt Ải Giang Hồ, Thách Thức Thời Gian, Phong Lăng Độ, Chiến Trường Tống Kim).
+const AI_CARD_IMG_H := 118.0
+
+func _close_ai_info_popup() -> void:
+	if _ai_info_popup != null and is_instance_valid(_ai_info_popup):
+		var popup := _ai_info_popup
+		_ai_info_popup = null
+		popup.remove_from_group("social_windows")
+		popup.kind = &""
+		popup.close_requested.emit()
+
+## Popup hiển thị toàn bộ thông tin mô tả & luật chơi của 1 màn trong tab Ải (mở khi bấm nút "?").
+func _open_ai_info_popup(title: String, desc_text: String, lines: Array, map_entry: Dictionary = {}) -> void:
+	_close_ai_info_popup()
+	var popup_w: float = SocialWindow.pw(680.0)
+	var dlg := SocialWindow.new(title, "", popup_w)
+	dlg.name = "AiInfoPopup"
+
+	if desc_text != "":
+		var desc := SocialUi.label(desc_text, SocialUi.MUTED, 13, HORIZONTAL_ALIGNMENT_CENTER)
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc.custom_minimum_size.x = popup_w - 40.0
+		dlg.body.add_child(desc)
+		dlg.body.add_child(SocialUi.divider())
+
+	var middle := HBoxContainer.new()
+	middle.add_theme_constant_override("separation", 14)
+	dlg.body.add_child(middle)
+
+	if not map_entry.is_empty():
+		var map_frame := _minimap_frame(map_entry)
+		map_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		middle.add_child(map_frame)
+
+	var info := VBoxContainer.new()
+	info.add_theme_constant_override("separation", 6)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.alignment = BoxContainer.ALIGNMENT_CENTER
+	middle.add_child(info)
+
+	for item in lines:
+		var line_text: String = str(item[0]) if item is Array else str(item)
+		var line_color: Color = item[1] if (item is Array and item.size() > 1 and item[1] is Color) else SocialUi.TEXT
+		var l := SocialUi.label(line_text, line_color, 13)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		info.add_child(l)
+
+	dlg.body.add_child(SocialUi.divider())
+	var btn_row := HBoxContainer.new()
+	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	dlg.body.add_child(btn_row)
+	var close_btn := SocialUi.stone_button(tr("Đóng"), Vector2(140, 38))
+	close_btn.pressed.connect(func() -> void: dlg.close_requested.emit())
+	btn_row.add_child(close_btn)
+
+	_ai_info_popup = dlg
+	dlg.close_requested.connect(func() -> void:
+		if _ai_info_popup == dlg:
+			_ai_info_popup = null
+	)
+	SocialWindow.present(self, dlg, &"ai_info_popup", true)
+
+## Khung thẻ dạng Grid gọn gàng cho tab Ải: ảnh bản đồ, tiêu đề + nút "?", khu thông tin chữ xanh dương, và khu nút chơi.
+func _ai_card_shell(parent: Control, title: String, map_entry: Dictionary, info_desc: String, info_lines: Array) -> Dictionary:
+	var card := GameUi.panel(GameUi.PANEL)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	parent.add_child(card)
+
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card.add_child(box)
+
+	# 1. Ảnh bản đồ
+	var img_frame := GameUi.panel(GameUi.PANEL)
+	img_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var img := TextureRect.new()
+	img.custom_minimum_size = Vector2(0, AI_CARD_IMG_H)
+	img.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	img.clip_contents = true
+	var tex := _crop_dark(MapCatalog.minimap_texture(map_entry)) if not map_entry.is_empty() else null
+	img.texture = tex
+	img_frame.add_child(img)
+	box.add_child(img_frame)
+
+	# 2. Tiêu đề + nút "?" mở popup mô tả
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 6)
+	box.add_child(head)
+
+	var title_lbl := SocialUi.label(title, SocialUi.TITLE, 15, HORIZONTAL_ALIGNMENT_LEFT)
+	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_lbl.clip_text = true
+	title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title_lbl.tooltip_text = title
+	title_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
+	head.add_child(title_lbl)
+
+	var help_btn := SocialUi.small_button("?")
+	help_btn.name = "HelpButton"
+	help_btn.custom_minimum_size = Vector2(28, 28)
+	help_btn.tooltip_text = tr("Xem thông tin mô tả")
+	help_btn.pressed.connect(_open_ai_info_popup.bind(title, info_desc, info_lines, map_entry))
+	head.add_child(help_btn)
+
+	# 3. Thông tin trạng thái (chữ xanh dương / cảnh báo)
+	var info_box := VBoxContainer.new()
+	info_box.add_theme_constant_override("separation", 3)
+	info_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_child(info_box)
+
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(spacer)
+
+	# 4. Khu nút chơi (căn đều đáy thẻ)
+	var actions := VBoxContainer.new()
+	actions.add_theme_constant_override("separation", 6)
+	actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_child(actions)
+
+	return {"card": card, "box": box, "info": info_box, "actions": actions, "help_btn": help_btn}
+
+func _ai_info_label(parent: Control, text: String, color: Color = SocialUi.LABEL_BLUE) -> Label:
+	var l := SocialUi.label(text, color, 12)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(l)
+	return l
+
+func _ai_add_buttons(actions: VBoxContainer, buttons: Array) -> void:
+	if buttons.is_empty():
+		return
+	for item in buttons:
+		var b := item as Button
+		if b == null:
+			continue
+		b.custom_minimum_size = Vector2(0, 36)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.clip_text = true
+		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		if b.tooltip_text == "":
+			b.tooltip_text = b.text
+	var idx := 0
+	while idx < buttons.size():
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		actions.add_child(row)
+		row.add_child(buttons[idx])
+		idx += 1
+		if idx < buttons.size():
+			row.add_child(buttons[idx])
+			idx += 1
+
+## Tab Ải: danh sách dạng Grid các chế độ (ảnh, tiêu đề, nút "?" xem mô tả, thông tin chữ xanh dương, các nút chơi).
 func _build_ai() -> void:
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -291,23 +452,26 @@ func _build_ai() -> void:
 	_content.add_child(scroll)
 	_ai_scroll = scroll
 	_ai_cards.clear()
-	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation", 10)
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(list)
+	var grid := GridContainer.new()
+	grid.name = "AiGrid"
+	grid.columns = 2 if SocialWindow.portrait_on() else 3
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(grid)
 	TouchScrollHelperScript.attach(scroll, scroll)
-	_ai_cards["thien_tam_thap"] = _build_thien_tam_thap(list)
-	_ai_cards["tu_qua_nhai"] = _build_tu_qua_nhai(list)
-	_ai_cards["linh_lung_thap"] = _build_linh_lung_thap(list)
-	_ai_cards["honor_defense"] = _build_honor_defense(list)
-	_ai_cards["stages_challenge"] = _build_stages_challenge(list)
+	_ai_cards["thien_tam_thap"] = _build_thien_tam_thap(grid)
+	_ai_cards["tu_qua_nhai"] = _build_tu_qua_nhai(grid)
+	_ai_cards["linh_lung_thap"] = _build_linh_lung_thap(grid)
+	_ai_cards["honor_defense"] = _build_honor_defense(grid)
+	_ai_cards["stages_challenge"] = _build_stages_challenge(grid)
 	if GameModeManager.is_offline():   ## 2 màn đấu BOT chỉ có ở Offline (Online: PUBG / Lộn Xộn ở Hub, đấu người thật)
-		_ai_cards["pubg_offline"] = _build_pubg_offline(list)
-		_ai_cards["hon_chien_offline"] = _build_hon_chien_offline(list)
+		_ai_cards["pubg_offline"] = _build_pubg_offline(grid)
+		_ai_cards["hon_chien_offline"] = _build_hon_chien_offline(grid)
 	if not GameModeManager.is_offline():
-		_ai_cards["time_challenge"] = _build_time_challenge(list)
-		_ai_cards["ferry"] = _build_phong_lang_do(list)
-		_ai_cards["battle"] = _build_battle(list)
+		_ai_cards["time_challenge"] = _build_time_challenge(grid)
+		_ai_cards["ferry"] = _build_phong_lang_do(grid)
+		_ai_cards["battle"] = _build_battle(grid)
 
 func _get_hub() -> Node:
 	if _host != null and is_instance_valid(_host):
@@ -325,233 +489,135 @@ func _get_hub() -> Node:
 
 ## Thẻ Ải "Hiệp Phong Luận Kiếm"
 func _build_thien_tam_thap(parent: Control) -> Control:
-	var card := GameUi.panel(GameUi.PANEL)
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	parent.add_child(card)
-
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	card.add_child(box)
-
-	box.add_child(SocialUi.label("⚔️ " + tr("Hiệp Phong Luận Kiếm"), SocialUi.TITLE, 20, HORIZONTAL_ALIGNMENT_CENTER))
-	var desc := SocialUi.label(tr("Đấu trường Hiệp Phong Luận Kiếm đỉnh cao giang hồ so tài: Mỗi vòng 1 đợt quái từ heo, nai, nhím, heo rừng... đến tận cùng danh sách! Quái tăng x2 máu, rớt đồ x3, EXP x2. Cứ mỗi 10 ải xuất hiện Đại Boss (Máu x10, Rớt đồ x5)."),
-			SocialUi.MUTED, 13, HORIZONTAL_ALIGNMENT_CENTER)
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(desc)
-	box.add_child(SocialUi.divider())
-
-	var middle := HBoxContainer.new()
-	middle.add_theme_constant_override("separation", 16)
-	box.add_child(middle)
-
 	var map_entry: Dictionary = ThienTamThapScript.map_entry()
-	var map_frame := _minimap_frame(map_entry)
-	map_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	middle.add_child(map_frame)
-
-	var info := VBoxContainer.new()
-	info.add_theme_constant_override("separation", 6)
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.alignment = BoxContainer.ALIGNMENT_CENTER
-	middle.add_child(info)
-
-	info.add_child(SocialUi.label(tr("Điều kiện tham gia: Đẳng cấp 30 trở lên · Tối đa 3 lượt đi mỗi ngày."), SocialUi.GOLD, 14))
-	info.add_child(SocialUi.label(tr("Quy mô: Hơn 740 đợt quái liên hoàn theo thứ tự từ sơ khai đến cao cấp."), SocialUi.TEXT, 13))
-	info.add_child(SocialUi.label(tr("Cơ chế Quái thường: Máu nâng lên x2, Sát thương giữ nguyên, Rớt đồ gấp 3 lần, EXP x2."), SocialUi.TEXT, 13))
-	info.add_child(SocialUi.label(tr("Cơ chế Đại Boss: Mỗi 10 ải xuất hiện 1 Boss, Máu gấp 10 lần quái tiếp theo, Dame bằng quái tiếp theo, Rớt đồ x5."), SocialUi.TEXT, 13))
-	info.add_child(SocialUi.label(tr("Thành tích: Mỗi lần qua ải được tính 1 lần (ví dụ: vượt 200 ải, vượt 201 ải), lưu kỷ lục cao nhất."), SocialUi.LABEL_BLUE, 13))
-
 	var runs_cnt := ThienTamThapScript.runs_today(_profile)
 	var best_s := ThienTamThapScript.best_stage(_profile)
-	info.add_child(SocialUi.label(tr("Hôm nay đã đi: %d/%d lượt   ·   Kỷ lục đã vượt: %d ải") % [
-			runs_cnt,
-			ThienTamThapScript.RUNS_PER_DAY,
-			best_s
-		],
-		SocialUi.WARN if runs_cnt >= ThienTamThapScript.RUNS_PER_DAY else SocialUi.LABEL_BLUE, 14))
-
 	var reason := ThienTamThapScript.check_entry(_profile)
+	var desc_text := tr("Đấu trường Hiệp Phong Luận Kiếm đỉnh cao giang hồ so tài: Mỗi vòng 1 đợt quái từ heo, nai, nhím, heo rừng... đến tận cùng danh sách! Quái tăng x2 máu, rớt đồ x3, EXP x2. Cứ mỗi 10 ải xuất hiện Đại Boss (Máu x10, Rớt đồ x5).")
+	var progress_text := tr("Hôm nay đã đi: %d/%d lượt   ·   Kỷ lục đã vượt: %d ải") % [
+		runs_cnt,
+		ThienTamThapScript.RUNS_PER_DAY,
+		best_s
+	]
+	var progress_col := SocialUi.WARN if runs_cnt >= ThienTamThapScript.RUNS_PER_DAY else SocialUi.LABEL_BLUE
+	var info_lines := [
+		[tr("Điều kiện tham gia: Đẳng cấp 30 trở lên · Tối đa 3 lượt đi mỗi ngày."), SocialUi.GOLD],
+		[tr("Quy mô: Hơn 740 đợt quái liên hoàn theo thứ tự từ sơ khai đến cao cấp."), SocialUi.TEXT],
+		[tr("Cơ chế Quái thường: Máu nâng lên x2, Sát thương giữ nguyên, Rớt đồ gấp 3 lần, EXP x2."), SocialUi.TEXT],
+		[tr("Cơ chế Đại Boss: Mỗi 10 ải xuất hiện 1 Boss, Máu gấp 10 lần quái tiếp theo, Dame bằng quái tiếp theo, Rớt đồ x5."), SocialUi.TEXT],
+		[tr("Thành tích: Mỗi lần qua ải được tính 1 lần (ví dụ: vượt 200 ải, vượt 201 ải), lưu kỷ lục cao nhất."), SocialUi.LABEL_BLUE],
+		[progress_text, progress_col],
+	]
 	if reason != "":
-		var status := SocialUi.label(tr(reason), SocialUi.WARN, 13)
-		status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		info.add_child(status)
+		info_lines.append([tr(reason), SocialUi.WARN])
 
-	box.add_child(SocialUi.divider())
+	var shell := _ai_card_shell(parent, "⚔️ " + tr("Hiệp Phong Luận Kiếm"), map_entry, desc_text, info_lines)
+	var info_box: VBoxContainer = shell["info"]
+	_ai_info_label(info_box, progress_text, progress_col)
+	if reason != "":
+		_ai_info_label(info_box, tr(reason), SocialUi.WARN)
+	else:
+		_ai_info_label(info_box, tr("Đủ điều kiện tham gia."), SocialUi.LABEL_BLUE)
 
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 16)
-	box.add_child(row)
-
-	var play_btn := SocialUi.stone_button(tr("Vào Khiêu Chiến Hiệp Phong Luận Kiếm"), Vector2(250, 44))
+	var play_btn := SocialUi.stone_button(tr("Vào Khiêu Chiến"), Vector2(0, 36))
 	if reason != "":
 		play_btn.disabled = true
 		play_btn.tooltip_text = tr(reason)
 	else:
+		play_btn.tooltip_text = tr("Vào Khiêu Chiến Hiệp Phong Luận Kiếm")
 		play_btn.pressed.connect(func() -> void:
 			_play(map_entry)
 		)
-	row.add_child(play_btn)
 
-	var rank_btn := SocialUi.stone_button(tr("🏆 Bảng Xếp Hạng"), Vector2(170, 44))
+	var rank_btn := SocialUi.stone_button(tr("🏆 Bảng Xếp Hạng"), Vector2(0, 36))
 	rank_btn.tooltip_text = tr("Xem bảng xếp hạng cao thủ vượt ải Hiệp Phong Luận Kiếm cao nhất")
 	rank_btn.pressed.connect(func() -> void:
 		var lb_script: GDScript = load("res://ui/ranking/thien_tam_thap_leaderboard_window.gd")
 		if lb_script != null:
 			lb_script.open(self, _profile)
 	)
-	row.add_child(rank_btn)
-	return card
+	_ai_add_buttons(shell["actions"], [play_btn, rank_btn])
+	return shell["card"]
 
 # ---------------------------------------------------------------- tab Ải (Linh Lung Tháp)
 
 ## Thẻ Ải "Linh Lung Tháp" (Chuẩn VNG 2.0 Hoàng Kim Phong Mã)
 func _build_linh_lung_thap(parent: Control) -> Control:
-	var card := GameUi.panel(GameUi.PANEL)
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	parent.add_child(card)
-
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	card.add_child(box)
-
-	box.add_child(SocialUi.label("🏯 " + tr("Linh Lung Tháp — 7 Tầng & Cầm Long Trụ"), SocialUi.TITLE, 20, HORIZONTAL_ALIGNMENT_CENTER))
-	var quote := SocialUi.label(tr("Nhạc Xung: \"Đại hiệp hãy ẩn danh tiến vào 7 tầng tháp huyền bí, chiếm giữ Cầm Long Trụ tích lũy linh khí, đoạt Rương Đoạt Khôi.\""),
-			SocialUi.MUTED, 13, HORIZONTAL_ALIGNMENT_CENTER)
-	quote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(quote)
-	box.add_child(SocialUi.divider())
-
-	var middle := HBoxContainer.new()
-	middle.add_theme_constant_override("separation", 16)
-	box.add_child(middle)
-
-	var map_frame := _minimap_frame(LinhLungThapScript.map_entry())
-	map_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	middle.add_child(map_frame)
-
-	var info := VBoxContainer.new()
-	info.add_theme_constant_override("separation", 6)
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.alignment = BoxContainer.ALIGNMENT_CENTER
-	middle.add_child(info)
-
-	var lines := [
-		tr("Vượt 7 tầng tháp trong 25 phút: Cơ chế Ẩn Danh (Người Bí Ẩn), PK tự do tranh đoạt Cầm Long Trụ."),
-		tr("Quy tắc: Tích lũy đủ tiến độ cá nhân (diệt quái, chiếm Cầm Long Trụ, PK đối thủ) để thăng tầng; Bị đánh bại rơi tụt xuống tầng dưới."),
-		tr("Điều kiện: Cấp từ %d (8x) · Tối thiểu 5 người · Phí: 1 %s (hoặc %s lượng) · Mỗi ngày %d lượt.") % [
-			LinhLungThapScript.MIN_LEVEL,
-			tr(LinhLungThapScript.ENTRY_ITEM_NAME),
-			LinhLungThapScript._money(LinhLungThapScript.ENTRY_FEE),
-			LinhLungThapScript.RUNS_PER_DAY
-		],
-		tr("Phần thưởng: Rương Linh Lung Tháp Đoạt Khôi, Đúc Thiết, Huyền Tinh và Kinh nghiệm khủng."),
-	]
-	for t in lines:
-		var l := SocialUi.label(t, SocialUi.TEXT, 14)
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		info.add_child(l)
-
+	var map_entry: Dictionary = LinhLungThapScript.map_entry()
 	var item_cnt := LinhLungThapScript.entry_item_count(_profile)
 	var fee_str := tr("1 Lệnh bài") if item_cnt > 0 else tr("%s lượng") % LinhLungThapScript._money(LinhLungThapScript.ENTRY_FEE)
 	var best_f := LinhLungThapScript.best_floor(_profile)
 	var best_s := LinhLungThapScript.best_score(_profile)
-	info.add_child(SocialUi.label(tr("Lệnh bài hiện có: %d   ·   Hôm nay đã đi: %d/%d   ·   Kỷ lục: Tầng %d (%d điểm)") % [
-			item_cnt,
-			LinhLungThapScript.runs_today(_profile),
-			LinhLungThapScript.RUNS_PER_DAY,
-			best_f if best_f > 0 else 1,
-			best_s
-		],
-		SocialUi.LABEL_BLUE, 14))
-
+	var progress_text := tr("Lệnh bài hiện có: %d   ·   Hôm nay đã đi: %d/%d   ·   Kỷ lục: Tầng %d (%d điểm)") % [
+		item_cnt,
+		LinhLungThapScript.runs_today(_profile),
+		LinhLungThapScript.RUNS_PER_DAY,
+		best_f if best_f > 0 else 1,
+		best_s
+	]
 	var reason := LinhLungThapScript.check_entry(_profile)
 	var status_text := tr(reason) if reason != "" else tr("Đủ điều kiện tham gia (thủ tục: nộp %s).") % fee_str
-	var status := SocialUi.label(status_text, SocialUi.WARN if reason != "" else SocialUi.LABEL_BLUE, 14)
-	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.add_child(status)
+	var status_col := SocialUi.WARN if reason != "" else SocialUi.LABEL_BLUE
+	var quote_text := tr("Nhạc Xung: \"Đại hiệp hãy ẩn danh tiến vào 7 tầng tháp huyền bí, chiếm giữ Cầm Long Trụ tích lũy linh khí, đoạt Rương Đoạt Khôi.\"")
+	var info_lines := [
+		[tr("Vượt 7 tầng tháp trong 25 phút: Cơ chế Ẩn Danh (Người Bí Ẩn), PK tự do tranh đoạt Cầm Long Trụ."), SocialUi.TEXT],
+		[tr("Quy tắc: Tích lũy đủ tiến độ cá nhân (diệt quái, chiếm Cầm Long Trụ, PK đối thủ) để thăng tầng; Bị đánh bại rơi tụt xuống tầng dưới."), SocialUi.TEXT],
+		[tr("Điều kiện: Cấp từ %d (8x) · Tối thiểu 5 người · Phí: 1 %s (hoặc %s lượng) · Mỗi ngày %d lượt.") % [
+			LinhLungThapScript.MIN_LEVEL,
+			tr(LinhLungThapScript.ENTRY_ITEM_NAME),
+			LinhLungThapScript._money(LinhLungThapScript.ENTRY_FEE),
+			LinhLungThapScript.RUNS_PER_DAY
+		], SocialUi.TEXT],
+		[tr("Phần thưởng: Rương Linh Lung Tháp Đoạt Khôi, Đúc Thiết, Huyền Tinh và Kinh nghiệm khủng."), SocialUi.TEXT],
+		[progress_text, SocialUi.LABEL_BLUE],
+		[status_text, status_col],
+	]
 
-	box.add_child(SocialUi.divider())
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 16)
-	box.add_child(row)
+	var shell := _ai_card_shell(parent, "🏯 " + tr("Linh Lung Tháp — 7 Tầng & Cầm Long Trụ"), map_entry, quote_text, info_lines)
+	var info_box: VBoxContainer = shell["info"]
+	_ai_info_label(info_box, progress_text, SocialUi.LABEL_BLUE)
+	_ai_info_label(info_box, status_text, status_col)
 
-	var enter_btn := SocialUi.stone_button(tr("Báo Danh Tiến Vào Linh Lung Tháp"), Vector2(250, 44))
+	var enter_btn := SocialUi.stone_button(tr("Báo Danh Tiến Vào"), Vector2(0, 36))
+	enter_btn.tooltip_text = tr("Báo Danh Tiến Vào Linh Lung Tháp")
 	enter_btn.disabled = reason != ""
 	enter_btn.pressed.connect(_start_linh_lung_thap)
-	row.add_child(enter_btn)
 
-	var claim_btn := SocialUi.stone_button(tr("⚡ Nhận Lệnh Bài Thử Nghiệm"), Vector2(220, 44))
+	var claim_btn := SocialUi.stone_button(tr("⚡ Nhận Lệnh Bài"), Vector2(0, 36))
 	claim_btn.tooltip_text = tr("Nhận ngay 1 Lệnh Bài Linh Lung Tháp vào hành trang để thử nghiệm tính năng lập tức")
 	claim_btn.pressed.connect(_claim_linh_lung_thap_token)
-	row.add_child(claim_btn)
-	return card
+	_ai_add_buttons(shell["actions"], [enter_btn, claim_btn])
+	return shell["card"]
 
 ## Thẻ Ải "Tư Quá Nhai Thạch Quật" (Map 985)
 func _build_tu_qua_nhai(parent: Control) -> Control:
-	var card := GameUi.panel(GameUi.PANEL)
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	parent.add_child(card)
-
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	card.add_child(box)
-
-	box.add_child(SocialUi.label("🪨 " + tr("Tư Quá Nhai Thạch Quật"), SocialUi.TITLE, 20, HORIZONTAL_ALIGNMENT_CENTER))
-	var quote := SocialUi.label(tr("Tô Phóng: \"Tư Quá Nhai thạch quật chướng khí âm u, mỗi ngày đại hiệp chỉ được lưu lại nhận lợi ích 2 giờ; vật phẩm thu thập phải xử lý trong vòng 10 phút, nếu không sẽ tan biến mất.\""),
-			SocialUi.MUTED, 13, HORIZONTAL_ALIGNMENT_CENTER)
-	quote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(quote)
-	box.add_child(SocialUi.divider())
-
-	var middle := HBoxContainer.new()
-	middle.add_theme_constant_override("separation", 16)
-	box.add_child(middle)
-
 	var map_entry: Dictionary = TuQuaNhaiScript.map_entry()
-	var map_frame := _minimap_frame(map_entry)
-	map_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	middle.add_child(map_frame)
-
-	var info := VBoxContainer.new()
-	info.add_theme_constant_override("separation", 6)
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.alignment = BoxContainer.ALIGNMENT_CENTER
-	middle.add_child(info)
-
-	var lines := [
-		tr("Vào thẳng bản đồ: Không cần mảnh bản đồ Tư Quá Nhai hay lệ phí."),
-		tr("Vùng An Toàn (218/212 · Tô Phóng): Rời vùng bắt đầu đếm ngược xử lý 10:00; quay lại 218/212 đồng hồ quay lại 10:00."),
-		tr("Thu thập Phòng Phong Thảo trong Thạch Quật giúp giảm 30 giây thời gian xử lý để mảnh sớm thành Đã Kiểm Định."),
-		tr("Quái bản gốc (Linh Điệp, Kiêu Điệp, Mê Điệp, Tinh Anh & Đăng Điệp) tung kỹ năng môn phái của người chơi."),
-	]
-	for t in lines:
-		var l := SocialUi.label(t, SocialUi.TEXT, 13)
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		info.add_child(l)
-
 	var rem := TuQuaNhaiScript.benefit_remaining(_profile)
 	var submitted := TuQuaNhaiScript.total_fragments_submitted(_profile)
-	info.add_child(SocialUi.label(tr("Thời gian nhận lợi ích còn lại hôm nay: %s   ·   Tổng mảnh đã giao nộp: %d") % [
-			TuQuaNhaiScript.format_hms(rem),
-			submitted
-		],
-		SocialUi.WARN if rem <= 0 else SocialUi.LABEL_BLUE, 14))
+	var progress_text := tr("Thời gian nhận lợi ích còn lại hôm nay: %s   ·   Tổng mảnh đã giao nộp: %d") % [
+		TuQuaNhaiScript.format_hms(rem),
+		submitted
+	]
+	var progress_col := SocialUi.WARN if rem <= 0 else SocialUi.LABEL_BLUE
+	var quote_text := tr("Tô Phóng: \"Tư Quá Nhai thạch quật chướng khí âm u, mỗi ngày đại hiệp chỉ được lưu lại nhận lợi ích 2 giờ; vật phẩm thu thập phải xử lý trong vòng 10 phút, nếu không sẽ tan biến mất.\"")
+	var info_lines := [
+		[tr("Vào thẳng bản đồ: Không cần mảnh bản đồ Tư Quá Nhai hay lệ phí."), SocialUi.TEXT],
+		[tr("Vùng An Toàn (218/212 · Tô Phóng): Rời vùng bắt đầu đếm ngược xử lý 10:00; quay lại 218/212 đồng hồ quay lại 10:00."), SocialUi.TEXT],
+		[tr("Thu thập Phòng Phong Thảo trong Thạch Quật giúp giảm 30 giây thời gian xử lý để mảnh sớm thành Đã Kiểm Định."), SocialUi.TEXT],
+		[tr("Quái bản gốc (Linh Điệp, Kiêu Điệp, Mê Điệp, Tinh Anh & Đăng Điệp) tung kỹ năng môn phái của người chơi."), SocialUi.TEXT],
+		[progress_text, progress_col],
+	]
 
-	box.add_child(SocialUi.divider())
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 16)
-	box.add_child(row)
+	var shell := _ai_card_shell(parent, "🪨 " + tr("Tư Quá Nhai Thạch Quật"), map_entry, quote_text, info_lines)
+	_ai_info_label(shell["info"], progress_text, progress_col)
 
-	var npc_btn := SocialUi.stone_button(tr("💬 Phong Thái Linh"), Vector2(220, 44))
+	var npc_btn := SocialUi.stone_button(tr("💬 Phong Thái Linh"), Vector2(0, 36))
 	npc_btn.tooltip_text = tr("Đối thoại với NPC Phong Thái Linh: vào thạch quật, kiểm tra thời gian, số lượng mảnh, kiểm định & giao nộp mảnh")
 	npc_btn.pressed.connect(func() -> void:
 		_open_phong_thai_linh_dialog(map_entry)
 	)
-	row.add_child(npc_btn)
-	return card
+	_ai_add_buttons(shell["actions"], [npc_btn])
+	return shell["card"]
 
 ## Popup đối thoại NPC Phong Thái Linh (Tư Quá Nhai Thạch Quật)
 func _open_phong_thai_linh_dialog(map_entry: Dictionary) -> void:
@@ -667,55 +733,26 @@ func _claim_linh_lung_thap_token() -> void:
 
 ## Thẻ Ải "Bảo Vệ Trụ Danh Dự"
 func _build_honor_defense(parent: Control) -> Control:
-	var card := GameUi.panel(GameUi.PANEL)
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	parent.add_child(card)
-
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	card.add_child(box)
-
-	box.add_child(SocialUi.label("🛡️ " + tr("Bảo Vệ Trụ Danh Dự"), SocialUi.TITLE, 20, HORIZONTAL_ALIGNMENT_CENTER))
-	var desc := SocialUi.label(tr("Đài chiến trung tâm Lâm An đang bị 200 đợt quái giang hồ công phá từ 4 cổng! Cùng đồng đội tử thủ Long Trụ, chiêu mộ Danh Tướng viện binh."),
-			SocialUi.MUTED, 13, HORIZONTAL_ALIGNMENT_CENTER)
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(desc)
-	box.add_child(SocialUi.divider())
-
-	var middle := HBoxContainer.new()
-	middle.add_theme_constant_override("separation", 16)
-	box.add_child(middle)
-
 	var map_entry: Dictionary = HonorDefenseChallenge.map_entry()
-	var map_frame := _minimap_frame(map_entry)
-	map_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	middle.add_child(map_frame)
+	var desc_text := tr("Đài chiến trung tâm Lâm An đang bị 200 đợt quái giang hồ công phá từ 4 cổng! Cùng đồng đội tử thủ Long Trụ, chiêu mộ Danh Tướng viện binh.")
+	var blue_line := tr("Viện binh: Dùng Điểm Thủ Trụ mua Boss Đồng Minh (Thiên Vương, Nga Mi, Võ Đang...).")
+	var info_lines := [
+		[tr("Quy mô: 200 đợt quái (cấp 1 - 200) · 20s/đợt · 20 quái/đợt · 4 cổng xuất kích."), SocialUi.GOLD],
+		[tr("Cơ chế Boss: Mỗi 10 đợt xuất hiện 1 Đại Boss (máu tăng gấp 15 lần)."), SocialUi.TEXT],
+		[tr("Kỹ năng quái: Luân chuyển Ngũ Hành & kích hoạt trọn bộ kỹ năng Buff 15 môn phái."), SocialUi.TEXT],
+		[blue_line, SocialUi.LABEL_BLUE],
+		[tr("Phần thưởng: EXP & Vàng nhân theo số ải vượt qua, Sát Thủ Giản, Lệnh Bài Phong Lăng Độ."), SocialUi.GOLD],
+	]
 
-	var info := VBoxContainer.new()
-	info.add_theme_constant_override("separation", 6)
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.alignment = BoxContainer.ALIGNMENT_CENTER
-	middle.add_child(info)
+	var shell := _ai_card_shell(parent, "🛡️ " + tr("Bảo Vệ Trụ Danh Dự"), map_entry, desc_text, info_lines)
+	_ai_info_label(shell["info"], blue_line, SocialUi.LABEL_BLUE)
 
-	info.add_child(SocialUi.label(tr("Quy mô: 200 đợt quái (cấp 1 - 200) · 20s/đợt · 20 quái/đợt · 4 cổng xuất kích."), SocialUi.GOLD, 14))
-	info.add_child(SocialUi.label(tr("Cơ chế Boss: Mỗi 10 đợt xuất hiện 1 Đại Boss (máu tăng gấp 15 lần)."), SocialUi.TEXT, 13))
-	info.add_child(SocialUi.label(tr("Kỹ năng quái: Luân chuyển Ngũ Hành & kích hoạt trọn bộ kỹ năng Buff 15 môn phái."), SocialUi.TEXT, 13))
-	info.add_child(SocialUi.label(tr("Viện binh: Dùng Điểm Thủ Trụ mua Boss Đồng Minh (Thiên Vương, Nga Mi, Võ Đang...)."), SocialUi.LABEL_BLUE, 13))
-	info.add_child(SocialUi.label(tr("Phần thưởng: EXP & Vàng nhân theo số ải vượt qua, Sát Thủ Giản, Lệnh Bài Phong Lăng Độ."), SocialUi.GOLD, 13))
-
-	box.add_child(SocialUi.divider())
-
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 16)
-	box.add_child(row)
-
-	var play_btn := SocialUi.stone_button(tr("Vào Khiêu Chiến (200 Đợt)"), Vector2(240, 44))
+	var play_btn := SocialUi.stone_button(tr("Vào Khiêu Chiến (200 Đợt)"), Vector2(0, 36))
 	play_btn.pressed.connect(func() -> void:
 		_play(map_entry)
 	)
-	row.add_child(play_btn)
-	return card
+	_ai_add_buttons(shell["actions"], [play_btn])
+	return shell["card"]
 
 # ---------------------------------------------------------------- tab Ải: 2 màn đấu BOT của Offline
 
@@ -727,15 +764,20 @@ const BOT_DIFFICULTY_NAMES := ["Dễ", "Thường", "Khó"]   ## = OfflineBot.Di
 ## Hàng nút chọn 1 trong `choices` (nút đang chọn sáng lên); trả về Callable đọc giá trị đang chọn.
 func _choice_row(parent: Control, caption: String, choices: Array, fmt: String, default_idx: int) -> Callable:
 	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 8)
+	row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	row.add_theme_constant_override("separation", 4)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	parent.add_child(row)
-	row.add_child(SocialUi.label(caption, SocialUi.TEXT, 14))
+	var cap_lbl := SocialUi.label(caption, SocialUi.TEXT, 12)
+	cap_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(cap_lbl)
 	var state := {"v": choices[default_idx]}
 	var btns: Array[Button] = []
 	for c in choices:
 		var b := GameUi.button(fmt % c)
-		b.custom_minimum_size = Vector2(84, 32)
+		b.custom_minimum_size = Vector2(56, 28)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 12)
 		btns.append(b)
 		row.add_child(b)
 	for i in btns.size():
@@ -747,40 +789,17 @@ func _choice_row(parent: Control, caption: String, choices: Array, fmt: String, 
 		GameUi.set_active(btns[i], i == default_idx)
 	return func() -> Variant: return state["v"]
 
-func _offline_card(parent: Control, title: String, desc_text: String, map_entry: Dictionary, lines: Array) -> VBoxContainer:
-	var card := GameUi.panel(GameUi.PANEL)
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	parent.add_child(card)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	card.add_child(box)
-	box.add_child(SocialUi.label(title, SocialUi.TITLE, 20, HORIZONTAL_ALIGNMENT_CENTER))
-	var desc := SocialUi.label(desc_text, SocialUi.MUTED, 13, HORIZONTAL_ALIGNMENT_CENTER)
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(desc)
-	box.add_child(SocialUi.divider())
-	var middle := HBoxContainer.new()
-	middle.add_theme_constant_override("separation", 16)
-	box.add_child(middle)
-	var map_frame := _minimap_frame(map_entry)
-	map_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	middle.add_child(map_frame)
-	var info := VBoxContainer.new()
-	info.add_theme_constant_override("separation", 6)
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.alignment = BoxContainer.ALIGNMENT_CENTER
-	middle.add_child(info)
+func _offline_card(parent: Control, title: String, desc_text: String, map_entry: Dictionary, lines: Array) -> Dictionary:
+	var shell := _ai_card_shell(parent, title, map_entry, desc_text, lines)
 	for l in lines:
-		var lab := SocialUi.label(str(l[0]), l[1], 13)
-		lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		info.add_child(lab)
-	box.add_child(SocialUi.divider())
-	return box
+		if l is Array and l.size() > 1 and l[1] == SocialUi.LABEL_BLUE:
+			_ai_info_label(shell["info"], str(l[0]), SocialUi.LABEL_BLUE)
+	return shell
 
 ## PUBG Offline: Chiến Trường Sinh Tồn 1 mình đấu số bot cố định (OfflinePubgMatch) — bot chết không sinh lại.
 func _build_pubg_offline(parent: Control) -> Control:
 	var first_map: int = int(SurvivalMaps.ids()[0]) if not SurvivalMaps.ids().is_empty() else 0
-	var box := _offline_card(parent, "🪂 " + tr("PUBG Offline — Chiến Trường Sinh Tồn (đấu Bot)"),
+	var shell := _offline_card(parent, "🪂 " + tr("PUBG Offline — Chiến Trường Sinh Tồn (đấu Bot)"),
 		tr("Nhảy dù xuống bản đồ 8x cùng các đối thủ Bot. Nhặt đồ, chạy vào vòng bo, hạ hết đối thủ để là người cuối cùng sống sót."),
 		{"name": SurvivalMaps.name_of(first_map), "dir": SurvivalMaps.dir_of(first_map)},
 		[
@@ -789,24 +808,22 @@ func _build_pubg_offline(parent: Control) -> Control:
 			[tr("Vòng bo co 5 lần, đứng ngoài bo mất máu — Bot cũng biết chạy vào bo, nhặt đồ, đánh quái lấy đồ."), SocialUi.TEXT],
 			[tr("Bot không hết nội lực nhưng máu phải bơm thuốc như bạn; mỗi Bot 1 tính cách (hiếu chiến / cẩn thận / thả diều / cơ hội): biết né đạn, bay, khống chế rồi dồn đòn, rút lui bơm máu, tránh trận bất lợi."), SocialUi.LABEL_BLUE],
 		])
-	var get_bots := _choice_row(box, tr("Số đối thủ:"), PUBG_OFFLINE_BOT_CHOICES, "%d Bot", 1)
-	var get_diff := _choice_row(box, tr("Độ khó Bot:"), BOT_DIFFICULTY_NAMES, "%s", 1)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_child(row)
-	var play_btn := SocialUi.stone_button(tr("Vào Chiến Trường"), Vector2(240, 44))
+	var actions: VBoxContainer = shell["actions"]
+	var get_bots := _choice_row(actions, tr("Số đối thủ:"), PUBG_OFFLINE_BOT_CHOICES, "%d Bot", 1)
+	var get_diff := _choice_row(actions, tr("Độ khó Bot:"), BOT_DIFFICULTY_NAMES, "%s", 1)
+	var play_btn := SocialUi.stone_button(tr("Vào Chiến Trường"), Vector2(0, 36))
 	play_btn.pressed.connect(func() -> void:
 		if _profile == null:
 			return
 		SaveManager.save_profile(_profile)   ## lưu nhân vật thật TRƯỚC khi đổi sang hồ sơ tạm cấp 200 (lúc trận chạy không lưu)
 		_play(PubgManager.start_offline_match(_profile, int(get_bots.call()), BOT_DIFFICULTY_NAMES.find(get_diff.call()))))
-	row.add_child(play_btn)
-	return box.get_parent() as Control
+	_ai_add_buttons(actions, [play_btn])
+	return shell["card"]
 
 ## Hỗn Chiến Offline: loạn đả tự do với 15 Bot, bot chết có bot mới thay vào liên tục (PkBrawlMatch, cờ hon_chien).
 func _build_hon_chien_offline(parent: Control) -> Control:
 	var map_info := PkRules.get_brawl_map_info(HON_CHIEN_MAP_ID)
-	var box := _offline_card(parent, "🌀 " + tr("Hỗn Chiến Offline (đấu Bot)"),
+	var shell := _offline_card(parent, "🌀 " + tr("Hỗn Chiến Offline (đấu Bot)"),
 		tr("Loạn đả tự do: 15 Bot cùng cấp với bạn, ai cũng là địch. Bot ngã xuống thì Bot mới lập tức nhảy vào — trận không bao giờ vắng."),
 		{"name": str(map_info.get("name", "Lâm Du Quan")), "dir": str(map_info.get("dir", "res://world/maps/map_319"))},
 		[
@@ -814,16 +831,14 @@ func _build_hon_chien_offline(parent: Control) -> Control:
 			[tr("Bot sinh liên tục: chết sau 3 giây có Bot mới (phái ngẫu nhiên) vào thay. Bạn chết hồi sinh sau 3 giây."), SocialUi.TEXT],
 			[tr("Bot không hết nội lực nhưng máu phải bơm thuốc (20 bình); mỗi Bot 1 tính cách: biết né đạn, bay, khống chế rồi dồn đòn, rút lui bơm máu, tránh bị vây."), SocialUi.LABEL_BLUE],
 		])
-	var get_kills := _choice_row(box, tr("Thắng khi đạt:"), HON_CHIEN_KILL_CHOICES, "%d mạng", 0)
-	var get_diff := _choice_row(box, tr("Độ khó Bot:"), BOT_DIFFICULTY_NAMES, "%s", 1)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_child(row)
-	var play_btn := SocialUi.stone_button(tr("Vào Hỗn Chiến"), Vector2(240, 44))
+	var actions: VBoxContainer = shell["actions"]
+	var get_kills := _choice_row(actions, tr("Thắng khi đạt:"), HON_CHIEN_KILL_CHOICES, "%d mạng", 0)
+	var get_diff := _choice_row(actions, tr("Độ khó Bot:"), BOT_DIFFICULTY_NAMES, "%s", 1)
+	var play_btn := SocialUi.stone_button(tr("Vào Hỗn Chiến"), Vector2(0, 36))
 	play_btn.pressed.connect(func() -> void:
 		_play(hon_chien_entry(int(get_kills.call()), BOT_DIFFICULTY_NAMES.find(get_diff.call()))))
-	row.add_child(play_btn)
-	return box.get_parent() as Control
+	_ai_add_buttons(actions, [play_btn])
+	return shell["card"]
 
 ## Mục map của Hỗn Chiến Offline (dùng chung cho test).
 static func hon_chien_entry(target_kills: int, difficulty: int = 1) -> Dictionary:
@@ -839,24 +854,6 @@ static func hon_chien_entry(target_kills: int, difficulty: int = 1) -> Dictionar
 
 ## Thẻ Vượt Ải Giang Hồ (10 Bàn chơi kinh điển có ảnh thumbnail xem trước đầy đủ)
 func _build_stages_challenge(parent: Control) -> Control:
-	var card := GameUi.panel(GameUi.PANEL)
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	parent.add_child(card)
-
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	card.add_child(box)
-
-	box.add_child(SocialUi.label(tr("Thập Nhị Đại Vượt Ải — Khiêu Chiến Sơn Môn (1x - 12x)"), SocialUi.TITLE, 20, HORIZONTAL_ALIGNMENT_CENTER))
-	var desc := SocialUi.label(tr("Hành trình vượt qua 12 ải giang hồ liên hoàn (từ 1x đến 12x). Mỗi ải tương ứng với một bản đồ ngoài trời và hệ thống quái đặc trưng của bản đồ đó."), SocialUi.MUTED, 13, HORIZONTAL_ALIGNMENT_CENTER)
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(desc)
-	box.add_child(SocialUi.divider())
-
-	var middle := HBoxContainer.new()
-	middle.add_theme_constant_override("separation", 16)
-	box.add_child(middle)
-
 	var hub := _get_hub()
 	var stages_arr: Array[StageData] = []
 	if GameManager != null and GameManager.has_method("get_all_stages"):
@@ -873,30 +870,23 @@ func _build_stages_challenge(parent: Control) -> Control:
 		if st.vltk_map_id > 0:
 			map_dir_current = "res://world/maps/map_%d" % st.vltk_map_id
 
-	var map_frame := _minimap_frame({"name": preview_stage_name, "dir": map_dir_current})
-	map_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	middle.add_child(map_frame)
-
-	var info := VBoxContainer.new()
-	info.add_theme_constant_override("separation", 6)
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.alignment = BoxContainer.ALIGNMENT_CENTER
-	middle.add_child(info)
-
-	info.add_child(SocialUi.label(tr("Bàn hiện tại: %s") % preview_stage_name, SocialUi.GOLD, 15))
+	var map_entry := {"name": preview_stage_name, "dir": map_dir_current}
 	var cleared_cnt: int = _profile.stages_cleared if _profile else 0
-	info.add_child(SocialUi.label(tr("Tiến độ: Đã vượt %d/%d bàn") % [cleared_cnt, total_stages], SocialUi.LABEL_BLUE, 14))
+	var desc_text := tr("Hành trình vượt qua 12 ải giang hồ liên hoàn (từ 1x đến 12x). Mỗi ải tương ứng với một bản đồ ngoài trời và hệ thống quái đặc trưng của bản đồ đó.")
+	var progress_text := tr("Tiến độ: Đã vượt %d/%d bàn") % [cleared_cnt, total_stages]
+	var info_lines := [
+		[tr("Bàn hiện tại: %s") % preview_stage_name, SocialUi.GOLD],
+		[progress_text, SocialUi.LABEL_BLUE],
+	]
 	if AccountApi.is_gm():
-		info.add_child(SocialUi.label(tr("✦ Quyền Admin: Mở khóa toàn bộ %d bàn chơi (chọn trong danh sách)") % total_stages, SocialUi.GOLD, 13))
-	info.add_child(SocialUi.label(tr("Phần thưởng: Điểm kinh nghiệm, Trang bị, Huyền Tinh và mở khóa các bàn chơi mới."), SocialUi.TEXT, 13))
+		info_lines.append([tr("✦ Quyền Admin: Mở khóa toàn bộ %d bàn chơi (chọn trong danh sách)") % total_stages, SocialUi.GOLD])
+	info_lines.append([tr("Phần thưởng: Điểm kinh nghiệm, Trang bị, Huyền Tinh và mở khóa các bàn chơi mới."), SocialUi.TEXT])
 
-	box.add_child(SocialUi.divider())
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 16)
-	box.add_child(row)
+	var shell := _ai_card_shell(parent, tr("Thập Nhị Đại Vượt Ải — Khiêu Chiến Sơn Môn (1x - 12x)"), map_entry, desc_text, info_lines)
+	_ai_info_label(shell["info"], "%s · %s" % [progress_text, preview_stage_name], SocialUi.LABEL_BLUE)
 
-	var select_btn := SocialUi.stone_button(tr("Chọn Bàn (Danh Sách Có Ảnh)"), Vector2(230, 44))
+	var select_btn := SocialUi.stone_button(tr("Chọn Bàn"), Vector2(0, 36))
+	select_btn.tooltip_text = tr("Chọn Bàn (Danh Sách Có Ảnh)")
 	select_btn.pressed.connect(func() -> void:
 		var parent_node := _get_hub()
 		var hub_stages: Array[StageData] = []
@@ -915,9 +905,8 @@ func _build_stages_challenge(parent: Control) -> Control:
 					parent_node._enter_field_map(entry)
 			, func() -> void: pass)
 	)
-	row.add_child(select_btn)
 
-	var next_btn := SocialUi.stone_button(tr("Vào Bàn %d") % (current_stage_idx + 1), Vector2(170, 44))
+	var next_btn := SocialUi.stone_button(tr("Vào Bàn %d") % (current_stage_idx + 1), Vector2(0, 36))
 	var is_admin_stage := AccountApi.is_gm()
 	var next_stage_req_lvl := (int(current_stage_idx / 3) + 1) * 10
 	if current_stage_idx < stages_arr.size() and "required_level" in stages_arr[current_stage_idx]:
@@ -938,10 +927,10 @@ func _build_stages_challenge(parent: Control) -> Control:
 			var selected_stage: StageData = hub_stages[current_stage_idx]
 			_play({"stage": selected_stage, "name": selected_stage.stage_name})
 	)
-	row.add_child(next_btn)
 
+	var btns: Array[Button] = [select_btn, next_btn]
 	if GameModeManager.is_offline():
-		var td_btn := SocialUi.stone_button(tr("🛡️ Thủ Thành (1x-12x)"), Vector2(240, 44))
+		var td_btn := SocialUi.stone_button(tr("🛡️ Thủ Thành (1x-12x)"), Vector2(0, 36))
 		td_btn.tooltip_text = tr("Chuyển sang tab Thủ Thành (1x - 12x)")
 		td_btn.pressed.connect(func() -> void:
 			var tab_names := get_tabs()
@@ -950,76 +939,52 @@ func _build_stages_challenge(parent: Control) -> Control:
 					_select_tab(idx)
 					break
 		)
-		row.add_child(td_btn)
-	return card
+		btns.append(td_btn)
+	_ai_add_buttons(shell["actions"], btns)
+	return shell["card"]
 
 func _build_time_challenge(parent: Control) -> Control:
 	var r := TimeChallenge.rules()
-	var card := GameUi.panel(GameUi.PANEL)
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	parent.add_child(card)
-	## Bố cục: tiêu đề + lời NPC trải ngang cả thẻ; giữa là luật chơi (trái) + mini map map ải 480 (phải, căn giữa dọc);
-	## dưới cùng 2 nút căn giữa thẻ.
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	card.add_child(box)
-	box.add_child(SocialUi.label(tr("Thách Thức Thời Gian"), SocialUi.TITLE, 20, HORIZONTAL_ALIGNMENT_CENTER))
-	var quote := SocialUi.label(tr("Nhiếp Thí Trần: \"Hãy tiếp nhận nhiệm vụ thách thức thời gian để thể nghiệm sức mạnh đồng đội và khả năng sát thủ của mình.\""),
-			SocialUi.MUTED, 13, HORIZONTAL_ALIGNMENT_CENTER)
-	quote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(quote)
-	box.add_child(SocialUi.divider())
-	var middle := HBoxContainer.new()
-	middle.add_theme_constant_override("separation", 16)
-	box.add_child(middle)
-	var map_frame := _minimap_frame(TimeChallenge.map_entry())
-	map_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	middle.add_child(map_frame)
-	var info := VBoxContainer.new()
-	info.add_theme_constant_override("separation", 6)
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.alignment = BoxContainer.ALIGNMENT_CENTER
-	middle.add_child(info)
-	var lines := [
-		tr("Vượt qua 28 ải trong %d phút: hết quái ải này mới ra ải sau; 12 ải có boss, ải 28 là đại boss Độc Cô Quỷ Kiếm.") % int(int(r.get("time_limit_sec", 1800)) / 60.0),
-		tr("Điều kiện: cấp từ %d · phí %s lượng + 1 %s · mỗi ngày %d lượt.") % [int(r.get("min_level", 80)), TimeChallenge._money(int(r.get("cost", 150000))), tr(TimeChallenge.ENTRY_ITEM_NAME), int(r.get("runs_per_day", 2))],
-		tr("Hoàn thành: thưởng kinh nghiệm, ghi thời gian vượt ải."),
-	]
-	for t in lines:
-		var l := SocialUi.label(t, SocialUi.TEXT, 14)
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		info.add_child(l)
+	var map_entry: Dictionary = TimeChallenge.map_entry()
 	var best := TimeChallenge.best_time(_profile)
-	info.add_child(SocialUi.label(tr("Kỷ lục của bạn: %s   ·   Hôm nay đã tham gia: %d/%d") % [
-			TimeChallenge.format_time(best) if best > 0 else tr("chưa có"), TimeChallenge.runs_today(_profile), int(r.get("runs_per_day", 2))],
-			SocialUi.LABEL_BLUE, 14))
+	var record_text := tr("Kỷ lục của bạn: %s   ·   Hôm nay đã tham gia: %d/%d") % [
+		TimeChallenge.format_time(best) if best > 0 else tr("chưa có"), TimeChallenge.runs_today(_profile), int(r.get("runs_per_day", 2))]
 	var reason := TimeChallenge.check_entry(_profile)
-	var status := SocialUi.label(tr(reason) if reason != "" else tr("Đủ điều kiện tham gia."), SocialUi.WARN if reason != "" else SocialUi.LABEL_BLUE, 14)
-	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.add_child(status)
-	box.add_child(SocialUi.divider())
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 16)
-	box.add_child(row)
-	var solo := SocialUi.stone_button(tr("Khiêu chiến một mình"), Vector2(200, 44))
+	var status_text := tr(reason) if reason != "" else tr("Đủ điều kiện tham gia.")
+	var status_col := SocialUi.WARN if reason != "" else SocialUi.LABEL_BLUE
+	var quote_text := tr("Nhiếp Thí Trần: \"Hãy tiếp nhận nhiệm vụ thách thức thời gian để thể nghiệm sức mạnh đồng đội và khả năng sát thủ của mình.\"")
+	var info_lines := [
+		[tr("Vượt qua 28 ải trong %d phút: hết quái ải này mới ra ải sau; 12 ải có boss, ải 28 là đại boss Độc Cô Quỷ Kiếm.") % int(int(r.get("time_limit_sec", 1800)) / 60.0), SocialUi.TEXT],
+		[tr("Điều kiện: cấp từ %d · phí %s lượng + 1 %s · mỗi ngày %d lượt.") % [int(r.get("min_level", 80)), TimeChallenge._money(int(r.get("cost", 150000))), tr(TimeChallenge.ENTRY_ITEM_NAME), int(r.get("runs_per_day", 2))], SocialUi.TEXT],
+		[tr("Hoàn thành: thưởng kinh nghiệm, ghi thời gian vượt ải."), SocialUi.TEXT],
+		[record_text, SocialUi.LABEL_BLUE],
+		[status_text, status_col],
+	]
+
+	var shell := _ai_card_shell(parent, tr("Thách Thức Thời Gian"), map_entry, quote_text, info_lines)
+	var info_box: VBoxContainer = shell["info"]
+	_ai_info_label(info_box, record_text, SocialUi.LABEL_BLUE)
+	_ai_info_label(info_box, status_text, status_col)
+
+	var solo := SocialUi.stone_button(tr("Khiêu chiến một mình"), Vector2(0, 36))
 	solo.disabled = reason != ""
 	solo.pressed.connect(_start_time_challenge)
-	row.add_child(solo)
 
+	var btns: Array[Button] = [solo]
 	if best > 0:
-		var sweep_btn := SocialUi.stone_button(tr("⚡ Càn Quét Nhanh"), Vector2(170, 44))
+		var sweep_btn := SocialUi.stone_button(tr("⚡ Càn Quét Nhanh"), Vector2(0, 36))
 		sweep_btn.disabled = reason != ""
 		sweep_btn.tooltip_text = tr("Nhận ngay phần thưởng vượt ải mà không cần đánh tay (đã hoàn thành trước đó)")
 		sweep_btn.pressed.connect(_sweep_time_challenge)
-		row.add_child(sweep_btn)
+		btns.append(sweep_btn)
 
-	var team := SocialUi.stone_button(tr("Chờ tổ đội"), Vector2(140, 44))
+	var team := SocialUi.stone_button(tr("Chờ tổ đội"), Vector2(0, 36))
 	team.disabled = false
 	team.tooltip_text = tr("Khiêu chiến cùng tổ đội tối đa 8 người (phòng chờ và danh sách phòng)")
 	team.pressed.connect(_open_time_challenge_party)
-	row.add_child(team)
-	return card
+	btns.append(team)
+	_ai_add_buttons(shell["actions"], btns)
+	return shell["card"]
 
 func _open_time_challenge_party() -> void:
 	var win_script: GDScript = load("res://ui/events/time_challenge_window.gd")
@@ -1059,85 +1024,51 @@ func _sweep_time_challenge() -> void:
 # ---------------------------------------------------------------- tab Ải (Ải Thuyền Phong Lăng Độ)
 
 func _build_phong_lang_do(parent: Control) -> Control:
-	var card := GameUi.panel(GameUi.PANEL)
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	parent.add_child(card)
-
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	card.add_child(box)
-
-	box.add_child(SocialUi.label(tr("Phong Lăng Độ — Bến Thuyền Vượt Sông"), SocialUi.TITLE, 20, HORIZONTAL_ALIGNMENT_CENTER))
-	var quote := SocialUi.label(tr("Thuyền Phu: \"Sóng to gió lớn, Thủy Tặc Hoàng Hà cực kỳ hung hãn. Đại hiệp đã chuẩn bị kỹ càng để vượt sông chưa?\""),
-			SocialUi.MUTED, 13, HORIZONTAL_ALIGNMENT_CENTER)
-	quote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(quote)
-	box.add_child(SocialUi.divider())
-
-	var middle := HBoxContainer.new()
-	middle.add_theme_constant_override("separation", 16)
-	box.add_child(middle)
-
-	var map_frame := _minimap_frame(PhongLangDoChallenge.map_entry())
-	map_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	middle.add_child(map_frame)
-
-	var info := VBoxContainer.new()
-	info.add_theme_constant_override("separation", 6)
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.alignment = BoxContainer.ALIGNMENT_CENTER
-	middle.add_child(info)
-
-	var lines := [
-		tr("Vượt sông Hoàng Hà trong 10 phút: tiêu diệt 3 đợt Thủy Tặc & Đại Boss Hoàng Kim Yên Hiểu Trái."),
-		tr("Điều kiện: Cấp từ %d · Phí: 1 %s (hoặc %s lượng) · Mỗi ngày %d lượt.") % [
+	var map_entry: Dictionary = PhongLangDoChallenge.map_entry()
+	var item_cnt := PhongLangDoChallenge.entry_item_count(_profile)
+	var fee_str := tr("1 Lệnh bài") if item_cnt > 0 else tr("%s lượng") % PhongLangDoChallenge._money(PhongLangDoChallenge.ENTRY_FEE)
+	var best := PhongLangDoChallenge.best_time(_profile)
+	var progress_text := tr("Lệnh bài hiện có: %d   ·   Hôm nay đã đi: %d/%d   ·   Kỷ lục: %s") % [
+		item_cnt,
+		PhongLangDoChallenge.runs_today(_profile),
+		PhongLangDoChallenge.RUNS_PER_DAY,
+		PhongLangDoChallenge.format_time(best) if best > 0 else tr("chưa có")
+	]
+	var reason := PhongLangDoChallenge.check_entry(_profile)
+	var status_text := tr(reason) if reason != "" else tr("Đủ điều kiện lên thuyền (thủ tục: nộp %s).") % fee_str
+	var status_col := SocialUi.WARN if reason != "" else SocialUi.LABEL_BLUE
+	var quote_text := tr("Thuyền Phu: \"Sóng to gió lớn, Thủy Tặc Hoàng Hà cực kỳ hung hãn. Đại hiệp đã chuẩn bị kỹ càng để vượt sông chưa?\"")
+	var info_lines := [
+		[tr("Vượt sông Hoàng Hà trong 10 phút: tiêu diệt 3 đợt Thủy Tặc & Đại Boss Hoàng Kim Yên Hiểu Trái."), SocialUi.TEXT],
+		[tr("Điều kiện: Cấp từ %d · Phí: 1 %s (hoặc %s lượng) · Mỗi ngày %d lượt.") % [
 			PhongLangDoChallenge.MIN_LEVEL,
 			tr(PhongLangDoChallenge.ENTRY_ITEM_NAME),
 			PhongLangDoChallenge._money(PhongLangDoChallenge.ENTRY_FEE),
 			PhongLangDoChallenge.RUNS_PER_DAY
-		],
-		tr("Phần thưởng: Kinh nghiệm dồi dào, Phúc duyên, Danh vọng, Thủy Tinh, Huyền Tinh và Trang bị Hoàng Kim."),
+		], SocialUi.TEXT],
+		[tr("Phần thưởng: Kinh nghiệm dồi dào, Phúc duyên, Danh vọng, Thủy Tinh, Huyền Tinh và Trang bị Hoàng Kim."), SocialUi.TEXT],
+		[progress_text, SocialUi.LABEL_BLUE],
+		[status_text, status_col],
 	]
-	for t in lines:
-		var l := SocialUi.label(t, SocialUi.TEXT, 14)
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		info.add_child(l)
 
-	var item_cnt := PhongLangDoChallenge.entry_item_count(_profile)
-	var fee_str := tr("1 Lệnh bài") if item_cnt > 0 else tr("%s lượng") % PhongLangDoChallenge._money(PhongLangDoChallenge.ENTRY_FEE)
-	var best := PhongLangDoChallenge.best_time(_profile)
-	info.add_child(SocialUi.label(tr("Lệnh bài hiện có: %d   ·   Hôm nay đã đi: %d/%d   ·   Kỷ lục: %s") % [
-			item_cnt,
-			PhongLangDoChallenge.runs_today(_profile),
-			PhongLangDoChallenge.RUNS_PER_DAY,
-			PhongLangDoChallenge.format_time(best) if best > 0 else tr("chưa có")
-		],
-		SocialUi.LABEL_BLUE, 14))
+	var shell := _ai_card_shell(parent, tr("Phong Lăng Độ — Bến Thuyền Vượt Sông"), map_entry, quote_text, info_lines)
+	var info_box: VBoxContainer = shell["info"]
+	_ai_info_label(info_box, progress_text, SocialUi.LABEL_BLUE)
+	_ai_info_label(info_box, status_text, status_col)
 
-	var reason := PhongLangDoChallenge.check_entry(_profile)
-	var status_text := tr(reason) if reason != "" else tr("Đủ điều kiện lên thuyền (thủ tục: nộp %s).") % fee_str
-	var status := SocialUi.label(status_text, SocialUi.WARN if reason != "" else SocialUi.LABEL_BLUE, 14)
-	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.add_child(status)
-
-	box.add_child(SocialUi.divider())
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 16)
-	box.add_child(row)
-
-	var board_btn := SocialUi.stone_button(tr("Lên thuyền xuất bến"), Vector2(200, 44))
+	var board_btn := SocialUi.stone_button(tr("Lên thuyền xuất bến"), Vector2(0, 36))
 	board_btn.disabled = reason != ""
 	board_btn.pressed.connect(_start_phong_lang_do)
-	row.add_child(board_btn)
 
+	var btns: Array[Button] = [board_btn]
 	if best > 0:
-		var sweep_btn := SocialUi.stone_button(tr("⚡ Ủy Thác Vượt Sông"), Vector2(180, 44))
+		var sweep_btn := SocialUi.stone_button(tr("⚡ Ủy Thác Vượt Sông"), Vector2(0, 36))
 		sweep_btn.disabled = reason != ""
 		sweep_btn.tooltip_text = tr("Ủy thác thuyền vượt sông Hoàng Hà, nhận ngay phần thưởng mà không cần đánh tay")
 		sweep_btn.pressed.connect(_sweep_phong_lang_do)
-		row.add_child(sweep_btn)
-	return card
+		btns.append(sweep_btn)
+	_ai_add_buttons(shell["actions"], btns)
+	return shell["card"]
 
 func _start_phong_lang_do() -> void:
 	var reason := PhongLangDoChallenge.check_entry(_profile)
@@ -1176,41 +1107,33 @@ func _sweep_phong_lang_do() -> void:
 
 func _build_battle(parent: Control) -> Control:
 	_battle_buttons.clear()
-	var card := GameUi.panel(GameUi.PANEL)
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	parent.add_child(card)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	card.add_child(row)
-	row.add_child(_minimap_frame({"dir": _battle_dir(int(_battle.get("map_id", 378)))}))
-	var info := VBoxContainer.new()
-	info.add_theme_constant_override("separation", 4)
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(info)
-	info.add_child(SocialUi.label(tr(BATTLE_NAME), SocialUi.TITLE, 18))
-	var rules := SocialUi.label(tr("Chọn phe Tống hoặc Kim. Báo danh xong chờ trong doanh trại (chuẩn bị) tới giờ khai chiến mới được ra trận. Hạ người phe kia được điểm; chết về hậu doanh phe mình. Hết giờ phe nhiều điểm hơn thắng."), SocialUi.MUTED, 13)
-	rules.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.add_child(rules)
-	_battle_status = SocialUi.label(tr("Đang tải…"), SocialUi.LABEL_BLUE, 14)
-	info.add_child(_battle_status)
-	_battle_sides = SocialUi.label("", SocialUi.TEXT, 15)
-	info.add_child(_battle_sides)
-	_battle_msg = SocialUi.label("", SocialUi.WARN, 13)
-	_battle_msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.add_child(_battle_msg)
-	var buttons := HBoxContainer.new()
-	buttons.add_theme_constant_override("separation", 12)
-	info.add_child(buttons)
+	var map_entry := {"name": tr(BATTLE_NAME), "dir": _battle_dir(int(_battle.get("map_id", 378)))}
+	var rules_text := tr("Chọn phe Tống hoặc Kim. Báo danh xong chờ trong doanh trại (chuẩn bị) tới giờ khai chiến mới được ra trận. Hạ người phe kia được điểm; chết về hậu doanh phe mình. Hết giờ phe nhiều điểm hơn thắng.")
+	var info_lines := [
+		[rules_text, SocialUi.TEXT],
+		[tr("Quân Nhu Quan: đổi điểm tích lũy Tống Kim lấy kinh nghiệm, đạo cụ, An Bang Định Quốc, Nhạc Vương Kiếm; bảng vô song mãnh tướng."), SocialUi.LABEL_BLUE],
+	]
+
+	var shell := _ai_card_shell(parent, tr(BATTLE_NAME), map_entry, "", info_lines)
+	var info_box: VBoxContainer = shell["info"]
+	_battle_status = _ai_info_label(info_box, tr("Đang tải…"), SocialUi.LABEL_BLUE)
+	_battle_sides = _ai_info_label(info_box, "", SocialUi.LABEL_BLUE)
+	_battle_sides.visible = false
+	_battle_msg = _ai_info_label(info_box, "", SocialUi.WARN)
+	_battle_msg.visible = false
+
+	var btns: Array[Button] = []
 	for side in BattleServer.SIDES:
-		var b := SocialUi.stone_button(tr("Vào phe %s") % tr(BattleServer.SIDE_NAMES[side]), Vector2(140, 40))
+		var b := SocialUi.stone_button(tr("Vào phe %s") % tr(BattleServer.SIDE_NAMES[side]), Vector2(0, 36))
 		b.pressed.connect(_join_battle.bind(side))
-		buttons.add_child(b)
+		btns.append(b)
 		_battle_buttons[side] = b
 	## Quân Nhu Quan ở điểm báo danh: đổi điểm tích lũy Tống Kim (SongjinExchangeWindow) — không cần vào trận.
-	var exchange := SocialUi.stone_button(tr("Đổi thưởng"), Vector2(140, 40))
+	var exchange := SocialUi.stone_button(tr("Đổi thưởng"), Vector2(0, 36))
 	exchange.tooltip_text = tr("Quân Nhu Quan: đổi điểm tích lũy Tống Kim lấy kinh nghiệm, đạo cụ, An Bang Định Quốc, Nhạc Vương Kiếm; bảng vô song mãnh tướng")
 	exchange.pressed.connect(func() -> void: SongjinExchangeWindow.open(self))
-	buttons.add_child(exchange)
+	btns.append(exchange)
+	_ai_add_buttons(shell["actions"], btns)
 
 	## Tống Kim truyền thống: CHỈ 1 trận chung toàn máy chủ (battle server) — không có nút vào phòng bot / Tống Kim LOL
 	## (phòng đó chạy riêng trên từng máy nên 2 người vào không gặp nhau).
@@ -1222,7 +1145,7 @@ func _build_battle(parent: Control) -> Control:
 		_battle_timer.start()
 	_battle_poll_acc = BATTLE_POLL
 	_battle_tick()
-	return card
+	return shell["card"]
 
 ## Khung ảnh mini map của 1 map (entry có "dir") — dùng chung cho thẻ map luyện công, Thách Thức Thời Gian, Tống Kim.
 static func _minimap_frame(entry: Dictionary) -> Control:
@@ -1322,11 +1245,13 @@ func _render_battle() -> void:
 		if min_lvl <= 0:
 			min_lvl = 40
 		_battle_status.text = "%s · còn %02d:%02d · cấp từ %d" % [BATTLE_PHASES.get(str(_battle.get("phase", "")), "?"), minutes, left % 60, min_lvl]
-		_battle_sides.text = "Phe Tống: %d người · %d điểm        Phe Kim: %d người · %d điểm" % [int(_battle.get("song", 0)),
+		_battle_sides.text = "Phe Tống: %d người · %d điểm\nPhe Kim: %d người · %d điểm" % [int(_battle.get("song", 0)),
 			int(_battle.get("song_points", 0)), int(_battle.get("jin", 0)), int(_battle.get("jin_points", 0))]
 		if _my_side() != "":
-			_battle_sides.text += "
-Bạn đang có phiên trong trận này (phe %s) — vào lại để đánh tiếp, điểm và số mạng hạ vẫn giữ nguyên." % BattleServer.SIDE_NAMES[_my_side()]
+			_battle_sides.text += "\nBạn đang có phiên trong trận này (phe %s) — vào lại để đánh tiếp, điểm và số mạng hạ vẫn giữ nguyên." % BattleServer.SIDE_NAMES[_my_side()]
+	_battle_sides.visible = _battle_sides.text != ""
+	if _battle_msg != null and is_instance_valid(_battle_msg):
+		_battle_msg.visible = _battle_msg.text != ""
 	var mine := _my_side()
 	for side in _battle_buttons:
 		var b: Button = _battle_buttons[side]
@@ -1381,10 +1306,13 @@ func _enter_battle(side: String) -> void:
 
 # ---------------------------------------------------------------- tab Thường
 
-func _build_normal() -> void:
+func _build_normal(target: Control = null) -> void:
+	_tier_buttons.clear()
+	var host: Control = target if target != null else _content
+	var list_size: Vector2 = _popup_list_size() if target != null else LIST_SIZE
 	var tier_scroll := ScrollContainer.new()
 	tier_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	tier_scroll.custom_minimum_size = Vector2(_tier_w(), LIST_SIZE.y)
+	tier_scroll.custom_minimum_size = Vector2(_tier_w(), list_size.y)
 	var tiers := VBoxContainer.new()
 	tiers.add_theme_constant_override("separation", 6)
 	tiers.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1409,16 +1337,16 @@ func _build_normal() -> void:
 			b.pressed.connect(_select_tier.bind(t))
 		tiers.add_child(b)
 		_tier_buttons.append(b)
-	_content.add_child(tier_scroll)
+	host.add_child(tier_scroll)
 	TouchScrollHelperScript.attach(tier_scroll, tier_scroll)
 
 	var list_scroll := ScrollContainer.new()
 	list_scroll.name = "MapList"
 	list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	list_scroll.custom_minimum_size = LIST_SIZE
+	list_scroll.custom_minimum_size = list_size
 	list_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_map_list_scroll = list_scroll
-	_content.add_child(list_scroll)
+	host.add_child(list_scroll)
 
 	# Đảm bảo mốc được chọn không vượt quá mốc đã mở khóa
 	if not is_admin and _tier > max_unlocked_tier:
@@ -1721,12 +1649,15 @@ var _hell_tier_buttons: Array[Button] = []
 ## Số sao đã chọn cho từng map (giữ khi đóng / mở lại cửa sổ).
 static var _hell_stars: Dictionary = {}
 
-func _build_hell() -> void:
+func _build_hell(target: Control = null) -> void:
 	_hell_tier_buttons.clear()
+	var host: Control = target if target != null else _content
+	var list_size: Vector2 = _popup_list_size() if target != null else LIST_SIZE
 	var page := VBoxContainer.new()
 	page.add_theme_constant_override("separation", 10)
 	page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_content.add_child(page)
+	page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	host.add_child(page)
 	page.add_child(_hell_banner())
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
@@ -1737,7 +1668,8 @@ func _build_hell() -> void:
 	tiers.custom_minimum_size.x = _tier_w()
 	row.add_child(tiers)
 	var is_admin: bool = AccountApi.is_gm()
-	var char_level: int = _profile.level if _profile else 1
+	var prof := _get_profile()
+	var char_level: int = prof.level if prof else 1
 	var max_unlocked_tier: int = 12 if is_admin else MapCatalog.unlocked_tier(char_level)
 
 	for t in MapCatalog.HELL_TIERS:
@@ -1759,7 +1691,7 @@ func _build_hell() -> void:
 	var scroll := ScrollContainer.new()
 	scroll.name = "HellList"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size = Vector2(LIST_SIZE.x, LIST_SIZE.y - 96)
+	scroll.custom_minimum_size = Vector2(list_size.x, list_size.y - 96)
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hell_list_scroll = scroll
 	row.add_child(scroll)
@@ -1811,8 +1743,9 @@ func _select_hell_tier(t: int) -> void:
 func _hell_card(m: Dictionary) -> Control:
 	var id := int(m["id"])
 	var playable := MapCatalog.is_playable(m)
+	var prof := _get_profile()
 	var req_lvl := MapCatalog.min_level_for_tier(MapCatalog.tier_of_level(int(m.get("level", 100))))
-	var has_level := AccountApi.is_gm() or (_profile != null and _profile.level >= req_lvl)
+	var has_level := AccountApi.is_gm() or (prof != null and prof.level >= req_lvl)
 
 	var card := _card_shell(m, CARD_IMG_H + 128.0)
 	var style := GameUi.box(Color(0.10, 0.03, 0.14), Color(0.55, 0.20, 0.70), 8, 1, 6)
@@ -1850,7 +1783,7 @@ func _hell_card(m: Dictionary) -> Control:
 		note.text = "🔒 Cấp %d" % req_lvl
 		card.tooltip_text = tr("Cần đạt cấp %d trở lên để vào bản đồ tinh anh này!") % req_lvl
 	else:
-		if _profile and _profile.level < int(m["level"]) - 10:
+		if prof and prof.level < int(m["level"]) - 10:
 			note.text = tr("⚠ Nên đạt cấp %d") % (int(m["level"]) - 10)
 		card.tooltip_text = _monster_tooltip(m)
 	_card_lock(card, not playable or not has_level)
@@ -2104,20 +2037,9 @@ func _check_room_password(id: String, password: String) -> String:
 		return str(r.get("message", "Thao tác quá nhanh, vui lòng thử lại sau ít phút"))
 	return ""
 
-# ---------------------------------------------------------------- tab con "Bản đồ" / "Danh sách phòng"
+# ---------------------------------------------------------------- Danh sách phòng & popup tạo phòng (Luyện / Tinh anh)
 
-func _build_sub_bar() -> void:
-	_sub_bar = HBoxContainer.new()
-	_sub_bar.add_theme_constant_override("separation", 6)
-	body.add_child(_sub_bar)
-	for k in 2:
-		var b := GameUi.button(tr("Bản đồ") if k == 0 else tr("Danh sách phòng"), GameUi.TAB)
-		b.custom_minimum_size = Vector2(150, 32)
-		b.pressed.connect(func() -> void:
-			_room_view = k == 1
-			_select_tab(_tab))
-		_sub_bar.add_child(b)
-		_sub_buttons.append(b)
+func _setup_rooms_timer() -> void:
 	_rooms_timer = Timer.new()
 	_rooms_timer.wait_time = ROOMS_POLL
 	_rooms_timer.timeout.connect(func() -> void:
@@ -2125,6 +2047,58 @@ func _build_sub_bar() -> void:
 			_refresh_rooms())
 	add_child(_rooms_timer)
 	_rooms_timer.autostart = true
+
+func _popup_list_size() -> Vector2:
+	if SocialWindow.portrait_on():
+		return Vector2(SocialWindow.PORTRAIT_W - 44.0 - _tier_w() - 10.0, 760.0)
+	return Vector2(960.0, 500.0)
+
+func _close_create_popup() -> void:
+	if _create_popup != null and is_instance_valid(_create_popup):
+		var popup := _create_popup
+		_create_popup = null
+		popup.remove_from_group("social_windows")
+		popup.kind = &""
+		popup.close_requested.emit()
+
+## Mở popup bản đồ + danh sách mốc cấp (giống tab Bản đồ cũ) để chọn bản đồ tạo phòng mới.
+func _open_create_room_popup(hell: bool) -> void:
+	_close_create_popup()
+	var popup_w: float = SocialWindow.PORTRAIT_W if SocialWindow.portrait_on() else 1120.0
+	var popup_title: String = "%s — %s" % [tr("Tạo phòng"), tr("Tinh anh") if hell else tr("Luyện")]
+	var popup_sub: String = tr("Chọn mốc cấp, số sao và bản đồ bên dưới để tạo phòng Tinh anh") if hell else tr("Chọn mốc cấp và bản đồ bên dưới để tạo phòng luyện công")
+	var dlg := SocialWindow.new(popup_title, popup_sub, popup_w)
+	dlg.name = "CreateRoomPopup"
+	dlg.custom_minimum_size = Vector2(popup_w, 860.0 if SocialWindow.portrait_on() else 610.0)
+
+	var container := HBoxContainer.new()
+	container.name = "PopupMapContent"
+	container.add_theme_constant_override("separation", 10)
+	container.custom_minimum_size.y = _popup_list_size().y
+	container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	container.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	dlg.body.add_child(container)
+
+	_tier_buttons.clear()
+	_hell_tier_buttons.clear()
+	_map_list_scroll = null
+	_hell_list_scroll = null
+
+	if hell:
+		_build_hell(container)
+	else:
+		_build_normal(container)
+
+	_create_popup = dlg
+	dlg.close_requested.connect(func() -> void:
+		if _create_popup == dlg:
+			_create_popup = null
+			_tier_buttons.clear()
+			_hell_tier_buttons.clear()
+			_map_list_scroll = null
+			_hell_list_scroll = null
+	)
+	SocialWindow.present(self, dlg, &"map_create_room", true)
 
 ## Danh sách phòng đang chơi của tab Luyện (hell = false) hoặc Tinh anh (hell = true).
 func _build_rooms(hell: bool) -> void:
@@ -2140,8 +2114,15 @@ func _build_rooms(hell: bool) -> void:
 	page.add_child(top)
 	_rooms_msg = SocialUi.label(tr("Đang tải danh sách phòng…"), SocialUi.MUTED, 13)
 	_rooms_msg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_rooms_msg.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	top.add_child(_rooms_msg)
+	var create_btn := SocialUi.stone_button("➕ " + tr("Tạo phòng"), Vector2(150, 36))
+	create_btn.name = "CreateRoomButton"
+	create_btn.tooltip_text = tr("Mở danh sách bản đồ để tạo phòng mới")
+	create_btn.pressed.connect(_open_create_room_popup.bind(hell))
+	top.add_child(create_btn)
 	var refresh := SocialUi.small_button(tr("Làm mới"))
+	refresh.custom_minimum_size.y = 36
 	refresh.pressed.connect(_refresh_rooms)
 	top.add_child(refresh)
 
@@ -2209,7 +2190,7 @@ func _refresh_rooms() -> void:
 		return
 	var rooms := rooms_for_tab(st.get("rooms", []), hell)
 	if rooms.is_empty():
-		_rooms_msg.text = tr("Chưa có phòng nào — sang tab Bản đồ bấm Vào để mở phòng mới.")
+		_rooms_msg.text = tr("Chưa có phòng nào — bấm Tạo phòng để mở phòng mới.")
 	else:
 		_rooms_msg.text = tr("%d phòng đang chơi") % rooms.size()
 	for r in rooms:
@@ -2308,6 +2289,8 @@ static func join_entry(room: Dictionary) -> Dictionary:
 	return MapCatalog.hell_entry(m, int(room.get("stars", 1))) if tier != 0 else m.duplicate(true)
 
 func _play(m: Dictionary) -> void:
+	_close_create_popup()
+	_close_ai_info_popup()
 	close_requested.emit()
 	var tm_intro: Node = get_node_or_null("/root/TutorialManager")
 	if tm_intro and tm_intro.has_method("is_in_intro_flow") and tm_intro.is_in_intro_flow():

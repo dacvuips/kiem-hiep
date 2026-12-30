@@ -103,7 +103,16 @@ func _fill_header() -> void:
 		name_label.visible = false
 		return
 	var base := _item.get_base()
-	name_label.text = base.get("name", "?")
+	if _item.is_platina():
+		var p_rec := ItemDatabase.get_platina_for_gold_index(_item.gold_index)
+		name_label.text = "%s +%d" % [str(p_rec.get("name", base.get("name", "?"))), _item.platina_level]
+		name_label.add_theme_color_override("font_outline_color", Color.html("6464ff"))
+		name_label.add_theme_constant_override("outline_size", 4)
+		name_label.add_theme_color_override("font_shadow_color", Color(0.24, 0.35, 1.0, 0.9))
+		name_label.add_theme_constant_override("shadow_offset_x", 1)
+		name_label.add_theme_constant_override("shadow_offset_y", 1)
+	else:
+		name_label.text = base.get("name", "?")
 	name_label.add_theme_color_override("font_color", Color.html(ItemText.name_color_of(_item)))
 	var icon_rect: TextureRect = %Icon
 	icon_rect.texture = _item.get_icon()

@@ -20,10 +20,12 @@ const OLD_MANTLE_ITEMS := [MantlePress.ITEM_ID]
 ## Nhóm "Ngân lượng": cộng thẳng vào tiền mang theo (profile.gold), không phải vật phẩm.
 const MONEY_AMOUNTS := [10000, 100000, 1000000, 10000000, 100000000]
 const MONEY_MAX := 2000000000  ## int32 gốc — không cho tiền vượt quá
-## Vật liệu ép đồ tím: Huyền Tinh, Nguyên khoáng hiện 1/2/3 (Huyền Thiết, Mật Ngân, Chu Sa) + Nguyên thạch ẩn 1/2/3 có hệ
-## (Khổng Tước, Phù Dung, Chung Nhũ), Thủy tinh Lam/Tử/Lục, Phúc Duyên Lộ tiểu/trung/đại, Thần bí khoáng thạch (vật phẩm phụ Chế tạo).
+## Vật liệu ép đồ tím & Bạch Kim: Huyền Tinh, Nguyên khoáng hiện 1/2/3 (Huyền Thiết, Mật Ngân, Chu Sa) + Nguyên thạch ẩn 1/2/3 có hệ
+## (Khổng Tước, Phù Dung, Chung Nhũ), Thủy tinh Lam/Tử/Lục, Phúc Duyên Lộ tiểu/trung/đại, Thần bí khoáng thạch,
+## Mảnh Bổ Thiên Thạch (tiểu/trung/đại) và Bắc Đẩu Luyện Kim Thuật (Quyển 1-4).
 const PURPLE_ITEMS := ["6_1_147", "6_1_149", "6_1_150", "6_1_151", "6_1_152", "6_1_153", "6_1_154",
-	"4_238_1", "4_239_1", "4_240_1", "6_1_122", "6_1_123", "6_1_124", "6_1_398"]
+	"4_238_1", "4_239_1", "4_240_1", "6_1_122", "6_1_123", "6_1_124", "6_1_398",
+	"6_1_1308", "6_1_1309", "6_1_1310", "6_1_2127", "6_1_2160", "6_1_2161", "6_1_2162"]
 ## Sát Thủ lệnh (phần thưởng giết Boss sát thủ, 5 lệnh cùng cấp đổi 1 giản) + Sát thủ giản (gọi Boss),
 ## Sát Thủ Giản lễ hộp (mở ra 2 giản), Sát Thủ Bí Bảo, Lệnh Bài Sát Thủ + Huyết Lệ Chi Thư (nhiệm vụ Nhiếp Thí Trần),
 ## Ngọc Long Lệnh Bài (sát thủ), Lệnh bài Bắc Đẩu - Boss sát thủ.
@@ -108,7 +110,7 @@ func _ready() -> void:
 	body.add_child(form)
 
 	_quality = _add_option(form, "quality", "Nhóm", ["Thường", "Xanh (magic)", "Hoàng kim", "Mặt nạ", "Phi phong", "Thuốc",
-		"Huyền Tinh - ép đồ tím", "Sát thủ (lệnh bài)", "Phong Lăng Độ (lệnh bài)", "Ngân lượng", "Phi phong cũ (ép vào áo)",
+		"Huyền Tinh - ép đồ tím / Bạch Kim", "Sát thủ (lệnh bài)", "Phong Lăng Độ (lệnh bài)", "Ngân lượng", "Phi phong cũ (ép vào áo)",
 		"Ấn", "Trang sức"])
 	_type = _add_option(form, "type", "Loại", [])
 	_level = _add_option(form, "level", "Cấp đồ", [])
@@ -136,6 +138,7 @@ func _ready() -> void:
 
 	## Cột xem trước: ảnh vật phẩm (kích thước gốc, nét) phía trên mô tả.
 	var preview_box := VBoxContainer.new()
+	preview_box.custom_minimum_size = Vector2(400, 0)
 	preview_box.add_theme_constant_override("separation", 6)
 	body.add_child(preview_box)
 	_preview_icon = TextureRect.new()
@@ -143,13 +146,17 @@ func _ready() -> void:
 	_preview_icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	_preview_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	preview_box.add_child(_preview_icon)
+	var preview_scroll := ScrollContainer.new()
+	preview_scroll.custom_minimum_size = Vector2(400, 300)
+	preview_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	preview_box.add_child(preview_scroll)
 	_preview_text = RichTextLabel.new()
 	_preview_text.bbcode_enabled = true
 	_preview_text.fit_content = true
-	_preview_text.autowrap_mode = TextServer.AUTOWRAP_OFF
-	_preview_text.custom_minimum_size = Vector2(400, 300)
+	_preview_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_preview_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_preview_text.add_theme_font_size_override("normal_font_size", 13)
-	preview_box.add_child(_preview_text)
+	preview_scroll.add_child(_preview_text)
 
 	## Thanh nhận nhanh đồ test (Đồ ngẫu nhiên, Mặt Nạ, Phi Phong)
 	var quick_bar := HBoxContainer.new()
@@ -188,8 +195,10 @@ func _ready() -> void:
 	s_label.add_theme_color_override("font_color", GameUi.GOLD)
 	set_bar.add_child(s_label)
 	_gold_set = OptionButton.new()
-	_gold_set.custom_minimum_size = Vector2(360, 0)
+	_gold_set.custom_minimum_size = Vector2(300, 0)
 	_gold_set.fit_to_longest_item = false
+	_gold_set.clip_text = true
+	_gold_set.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_gold_set_groups = ItemDatabase.list_custom_gold_groups()
 	for group in _gold_set_groups:
 		_gold_set.add_item(ItemDatabase.gold_set_label(group))
@@ -236,6 +245,8 @@ func _add_option(parent: VBoxContainer, key: String, label_text: String, items: 
 	var opt := OptionButton.new()
 	opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	opt.fit_to_longest_item = false
+	opt.clip_text = true
+	opt.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	for it in items:
 		opt.add_item(str(it))
 	row.add_child(opt)

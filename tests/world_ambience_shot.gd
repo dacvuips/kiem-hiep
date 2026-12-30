@@ -50,14 +50,14 @@ func _ready() -> void:
 	if OS.get_environment("AMB_SET") == "mua":
 		await _shot("tuyet_ngay", 60.0, WorldClock.Weather.DONG, 6.0)
 		await _shot("mua_nho", 60.0, WorldClock.Weather.MUA_NHO, 4.0)
-		await _shot("mua_sam_chieu", 150.0, WorldClock.Weather.MUA_SAM, 4.0)
+		await _shot("mua_sam_chieu", 190.0, WorldClock.Weather.MUA_SAM, 4.0)
 		for k in 900:   ## chờ tới lúc chớp sáng (lịch theo giờ thật)
 			if WorldClock.lightning() > 0.6:
 				break
 			await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		_save("mua_sam_chop")
-		await _shot("mua_sam_dem", 205.0, WorldClock.Weather.MUA_SAM, 2.0)
+		await _shot("mua_sam_dem", 215.0, WorldClock.Weather.MUA_SAM, 2.0)
 		## Vệt nước / đốm tuyết nằm trên đất bản đồ: nhân vật chạy thì chúng đứng yên theo đất (đo bằng toạ độ khung hình).
 		var sp: SeasonParticles = WorldAmbience.current._particles
 		WorldClock.force_minute = 60.0
@@ -77,7 +77,7 @@ func _ready() -> void:
 		GameSettings._render_3d = true
 		World3DView.sync()
 		World3DView.cam_pitch_deg = 18.0
-		await _shot("mua_sam_3d", 150.0, WorldClock.Weather.MUA_SAM, 3.0)
+		await _shot("mua_sam_3d", 190.0, WorldClock.Weather.MUA_SAM, 3.0)
 		await _shot("mua_nho_3d", 60.0, WorldClock.Weather.MUA_NHO, 3.0)
 		await _shot("tuyet_3d", 60.0, WorldClock.Weather.DONG, 6.0)
 		World3DView.cam_yaw = deg_to_rad(70.0)
@@ -89,10 +89,9 @@ func _ready() -> void:
 		get_tree().quit()
 		return
 	await _shot("ngay_xuan", 60.0, WorldClock.Weather.XUAN, 2.5)
-	await _shot("chieu_thu", 150.0, WorldClock.Weather.THU, 3.0)
-	await _shot("dem_dong", 205.0, WorldClock.Weather.DONG, 3.0, pl, casts)
-	await _shot("dem_ha", 205.0, WorldClock.Weather.HA, 3.5)
-	await _shot("binh_minh", 8.0, WorldClock.Weather.XUAN, 2.0)
+	await _shot("chieu_thu", 190.0, WorldClock.Weather.THU, 3.0)
+	await _shot("dem_dong", 215.0, WorldClock.Weather.DONG, 3.0, pl, casts)
+	await _shot("dem_ha", 215.0, WorldClock.Weather.HA, 3.5)
 	## Sương mù: bỏ đoạn kéo đến cho nhanh.
 	WorldClock.force_minute = 60.0
 	WorldClock.force_weather = WorldClock.Weather.SUONG_MU
@@ -113,7 +112,7 @@ func _ready() -> void:
 	_save("suong_chieu")
 	await get_tree().create_timer(5.0).timeout
 	_save("suong_tran_lai")
-	WorldClock.force_minute = 205.0
+	WorldClock.force_minute = 215.0
 	await get_tree().create_timer(2.0).timeout
 	_save("suong_dem")
 	## 3D
@@ -126,7 +125,7 @@ func _ready() -> void:
 	await get_tree().create_timer(1.0).timeout
 	_save("suong_3d_xoay")
 	World3DView.cam_yaw = 0.0
-	WorldClock.force_minute = 205.0
+	WorldClock.force_minute = 215.0
 	WorldClock.force_weather = WorldClock.Weather.DONG
 	await get_tree().create_timer(1.0).timeout
 	if pl != null:

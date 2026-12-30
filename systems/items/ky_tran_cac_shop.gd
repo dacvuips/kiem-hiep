@@ -30,13 +30,21 @@ const ITEMS_VAT_PHAM: Array[Array] = [
 		{"id": "4_238_1", "name": "Lam Thủy Tinh", "price_original": 20, "price": 20},
 		{"id": "ky_tui_lenh_bai_datau", "name": "Túi Lệnh Bài Dã Tẩu", "price_original": 15, "price": 15},
 	],
-	# Trang 2 / 2 (5 món)
+	# Trang 2 / 2 (13 món: Phúc Duyên Lộ + Nguyên liệu chế tạo & thăng cấp Bạch Kim)
 	[
 		{"id": "6_1_2309", "name": "Trống Khải Hoàn", "price_original": 10, "price": 10},
 		{"id": "6_1_122", "name": "Phúc Duyên Lộ (Tiểu)", "price_original": 2, "price": 2},
 		{"id": "6_1_123", "name": "Phúc Duyên Lộ (Trung)", "price_original": 4, "price": 4},
 		{"id": "6_1_124", "name": "Phúc Duyên Lộ (Đại)", "price_original": 8, "price": 8},
 		{"id": "ky_datau_huy", "name": "Lệnh Bài Hủy Dã Tẩu", "price_original": 1, "price": 1},
+		{"id": "6_1_1308", "name": "Mảnh Bổ Thiên Thạch (tiểu)", "price_original": 5, "price": 5},
+		{"id": "6_1_1309", "name": "Mảnh Bổ Thiên Thạch (trung)", "price_original": 20, "price": 20},
+		{"id": "6_1_1310", "name": "Mảnh Bổ Thiên Thạch (đại)", "price_original": 150, "price": 150},
+		{"id": "6_1_398", "name": "Thần bí khoáng thạch", "price_original": 15, "price": 15},
+		{"id": "6_1_2127", "name": "Bắc Đẩu Luyện Kim Thuật (Quyển 1)", "price_original": 50, "price": 50},
+		{"id": "6_1_2160", "name": "Bắc đẩu luyện kim thuật (Quyển 2)", "price_original": 80, "price": 80},
+		{"id": "6_1_2161", "name": "Bắc đẩu luyện kim thuật (Quyển 3)", "price_original": 120, "price": 120},
+		{"id": "6_1_2162", "name": "Bắc đẩu luyện kim thuật (Quyển 4)", "price_original": 180, "price": 180},
 	]
 ]
 

@@ -2,6 +2,43 @@
   "source": "script/startgame (AddNpcNew) — tools/export_training_maps.py",
   "maps": [
     {
+      "id": 53,
+      "name": "Ba Lăng Huyện",
+      "kind": "Country",
+      "level": 10,
+      "order": 0,
+      "monster_count": 223,
+      "monsters": [
+        {
+          "t": 43,
+          "name": "Heo trắng",
+          "level": 10,
+          "count": 75
+        },
+        {
+          "t": 31,
+          "name": "Kim Miêu",
+          "level": 10,
+          "count": 75
+        },
+        {
+          "t": 42,
+          "name": "Hươu đốm",
+          "level": 10,
+          "count": 73
+        }
+      ],
+      "dir": "res://world/maps/map_53",
+      "drop_diadochi_rate": 0.015625,
+      "drop_matchi_rate": 0.0476,
+      "drop_matdo_rate": 0.00606,
+      "vuotai": "vuotai/ba_lang_huyen",
+      "arena_center": [
+        50544,
+        52664
+      ]
+    },
+    {
       "id": 20,
       "name": "Giang Tân Thôn",
       "kind": "Country",
@@ -69,42 +106,6 @@
       "arena_center": [
         46768,
         45480
-      ]
-    },
-    {
-      "id": 53,
-      "name": "Ba Lăng Huyện",
-      "kind": "Country",
-      "level": 10,
-      "monster_count": 223,
-      "monsters": [
-        {
-          "t": 43,
-          "name": "Heo trắng",
-          "level": 10,
-          "count": 75
-        },
-        {
-          "t": 31,
-          "name": "Kim Miêu",
-          "level": 10,
-          "count": 75
-        },
-        {
-          "t": 42,
-          "name": "Hươu đốm",
-          "level": 10,
-          "count": 73
-        }
-      ],
-      "dir": "res://world/maps/map_53",
-      "drop_diadochi_rate": 0.015625,
-      "drop_matchi_rate": 0.0476,
-      "drop_matdo_rate": 0.00606,
-      "vuotai": "vuotai/ba_lang_huyen",
-      "arena_center": [
-        50544,
-        52664
       ]
     },
     {

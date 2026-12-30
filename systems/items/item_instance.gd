@@ -115,12 +115,16 @@ func get_sale_price() -> int:
 ## Kiểm tra vật phẩm có thể bán được không
 func can_sell() -> bool:
 	return get_sale_price() > 0 and not is_locked()
-## ---- Đồ tím (Trang bị Huyền Tinh — Compound: Chế đồ tím / Khảm) ----
-## Phẩm chất gốc (GetItemQuality): 0 = trắng/xanh, 2 = đồ tím (có ô khảm). Hoàng kim nhận biết qua gold_index.
+## ---- Đồ tím / Đồ Bạch Kim (Compound) ----
+## Phẩm chất gốc (GetItemQuality): 0 = trắng/xanh, 2 = đồ tím (có ô khảm), 4 = đồ Bạch Kim (cấp 0..10). Hoàng kim nhận biết qua gold_index.
 const QUALITY_PURPLE := 2
+const QUALITY_PLATINA := 4
 var quality: int = 0
 ## Số ô khảm CÒN TRỐNG của đồ tím — nằm sau các dòng magic đã khảm (ô k = dòng magic thứ k).
 var sockets: int = 0
+## Cấp cường hóa Bạch Kim (0..10, GetPlatinaLevel gốc) & tỷ lệ hoàn mỹ [0.0..1.0] giữ từ món Hoàng Kim gốc khi ép.
+var platina_level: int = 0
+var platina_ratios: Array = []
 ## Khoáng thuộc tính (6_1_200..205): mã thuộc tính (MAGIC_ID) mang theo — tách từ đồ, dùng để khảm.
 var ore_magic: int = 0
 ## Mã riêng của MÓN ĐỒ NÀY (không trùng món nào khác) — online: server dùng để biết món nào thuộc về ai, chống nhân bản đồ.
@@ -152,6 +156,10 @@ func get_icon(small: bool = false) -> Texture2D:
 
 func is_gold() -> bool:
 	return gold_index >= 0
+
+## ĐỒ BẠCH KIM: món Hoàng Kim đã trùng luyện thành Bạch Kim (quality 4, cấp 0..10) — vẫn giữ gold_index để kích hoạt chung bộ HKMP.
+func is_platina() -> bool:
+	return quality == QUALITY_PLATINA and gold_index >= 0 and not is_misc()
 
 ## ĐỒ TÍM: món đã qua "Chế đồ tím" (quality 2) — tên màu tím, ô có vòng sáng tím (RarityRing).
 func is_purple() -> bool:
@@ -193,23 +201,31 @@ func get_display_name() -> String:
 		if misc_id == "6_1_147" and item_level > 0:
 			n = "Huyền Tinh Cấp %d" % item_level
 		return "%s x%d" % [n, count] if count > 1 else n
+	if is_platina():
+		var p_rec := ItemDatabase.get_platina_for_gold_index(gold_index)
+		var p_name := str(p_rec.get("name", get_base().get("name", "?")))
+		return "%s +%d" % [p_name, platina_level]
 	## Phi phong / Ấn / Trang sức hoàng kim gốc không có hệ (Series 5) — tên gốc không kèm hệ.
 	if is_gold() and int(get_base().get("detail", -1)) in [ItemDatabase.Detail.MANTLE, ItemDatabase.Detail.SIGNET, ItemDatabase.Detail.SHIPIN]:
 		return str(get_base().get("name", "?"))
 	return "%s (%s)" % [get_base().get("name", "?"), ElementTypes.ELEMENT_NAME.get(series, "?")]
 
-## Thường trắng, có dòng magic xanh lam (đồ xanh VLTK), hoàng kim vàng.
+## Thường trắng, có dòng magic xanh lam (đồ xanh VLTK), hoàng kim vàng, bạch kim trắng xanh bạc.
 func get_quality_color() -> Color:
 	if misc_id in ["6_1_206", "6_1_213", "4_351_1"]:
 		return Color(1.0, 0.85, 0.3)
 	if misc_id == "6_1_196":
 		return Color(0.55, 0.88, 1.0)
+	if misc_id in ["6_1_1308", "6_1_1309", "6_1_1310", "6_1_2127", "6_1_2160", "6_1_2161", "6_1_2162"]:
+		return Color(0.82, 0.94, 1.0)
 	if misc_id == "6_1_147":
 		if item_level >= 8:
 			return Color(1.0, 0.78, 0.25)
 		if item_level >= 4:
 			return Color(0.82, 0.48, 1.0)
 		return Color(0.45, 0.75, 1.0)
+	if is_platina():
+		return Color(0.97, 0.96, 0.98)
 	if is_gold():
 		return Color(1.0, 0.82, 0.25)
 	if is_purple():
@@ -222,12 +238,17 @@ func get_requirements() -> Array:
 	return get_base().get("require", [])
 
 func to_dict() -> Dictionary:
-	return {"dv": DATA_VERSION, "base": base_index, "gold": gold_index, "series": series, "base_values": base_values.duplicate(true),
+	var d := {"dv": DATA_VERSION, "base": base_index, "gold": gold_index, "series": series, "base_values": base_values.duplicate(true),
 		"magic": magic.duplicate(true), "expand_magic": expand_magic.duplicate(true), "durability": durability, "dk": 1,
 		"seed": gen_seed, "luck": luck, "rx": room_x, "ry": room_y, "rb": room_bag,
 		"lock": lock_state, "unlock_at": unlock_at, "price": trade_price, "uid": _ensure_uid(),
 		"mid": misc_id, "count": count, "ilv": item_level, "q": quality, "sk": sockets, "om": ore_magic,
 		"bind": (1 if lock_trade else 0) | (2 if lock_sell else 0) | (4 if lock_drop else 0), "exp": expire_at}
+	if quality == QUALITY_PLATINA:
+		d["plv"] = platina_level
+		if not platina_ratios.is_empty():
+			d["prat"] = platina_ratios.duplicate()
+	return d
 
 func _ensure_uid() -> String:
 	if uid == "":
@@ -284,6 +305,11 @@ static func from_dict(data: Dictionary) -> ItemInstance:
 	item.item_level = int(data.get("ilv", 0))
 	item.quality = int(data.get("q", 0))
 	item.sockets = clampi(int(data.get("sk", 0)), 0, MAX_MAGIC)
+	item.platina_level = clampi(int(data.get("plv", 0)), 0, 10)
+	var prat: Variant = data.get("prat", [])
+	if prat is Array:
+		for x in prat:
+			item.platina_ratios.append(clampf(float(x), 0.0, 1.0))
 	item.ore_magic = int(data.get("om", 0))
 	if item.uid == "":
 		item.uid = new_uid()

@@ -118,7 +118,7 @@ var _connect_deadline := 0.0
 var is_hub := false
 
 func connect_to(server: Dictionary, access_token: String, character_id: int, hub := false) -> void:
-	disconnect_from_server()
+	disconnect_from_server(true)
 	is_hub = hub
 	_last_error = ["", ""]
 	var err := OK
@@ -152,14 +152,17 @@ func connect_to(server: Dictionary, access_token: String, character_id: int, hub
 			_fail(_last_error[0] if _last_error[0] != "" else "disconnected",
 				_last_error[1] if _last_error[1] != "" else "Mất kết nối với máy chủ game")).call_deferred())
 
-func disconnect_from_server() -> void:
+func disconnect_from_server(reconnecting := false) -> void:
 	if _peer:
 		_peer.close()
 	_peer = null
 	status = Status.OFFLINE
 	my_eid = 0
-	SeasonalEvents.use_local_overrides()   ## rời online: lịch sự kiện về bản của máy
-	WorldClock.use_local_config()          ## trời / thời tiết GM: về bản của máy
+	## Chỉ quay về cấu hình máy (offline) khi thật sự rời chế độ online; lúc chuyển cảnh giữa Hub <-> Map <-> Vượt Ải
+	## giữ nguyên đồng hồ & thời tiết server đã nhận để không bị nhảy sang thời tiết local rồi mới đổi lại.
+	if not reconnecting and not NetWorldSync.is_online_mode():
+		SeasonalEvents.use_local_overrides()
+		WorldClock.use_local_config()
 
 func is_in_world() -> bool:
 	return status == Status.IN_WORLD

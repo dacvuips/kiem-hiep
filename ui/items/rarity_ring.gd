@@ -7,6 +7,8 @@ class_name RarityRing
 ## Dùng chung với ItemSlotButton (vẽ qua draw_ring).
 
 const GOLD := Color(1.0, 0.78, 0.0)
+## Chuẩn WndBorder.cpp gốc VLTK (vsColors[3]): vòng sáng Bạch Kim màu trắng tinh RGB(247, 243, 247).
+const PLATINA := Color(0.97, 0.95, 0.97)
 const PURPLE := Color(0.85, 0.28, 1.0)
 const RUN_SPEED := 0.22   ## chu kỳ/giây (khoảng 4.5s hoàn thành 1 vòng 4 cạnh)
 const STREAK_LENGTH := 0.20 ## độ dài mỗi line (20% chu vi: 2 line cách nhau 0.30 chu vi, không bao giờ chạm hay chồng nhau)
@@ -22,6 +24,8 @@ var _target: CanvasItem
 static func color_of(item: ItemInstance) -> Color:
 	if item == null:
 		return Color(0, 0, 0, 0)
+	if item.is_platina():
+		return PLATINA
 	if item.is_gold():
 		return GOLD
 	return PURPLE if item.is_purple() else Color(0, 0, 0, 0)
@@ -85,17 +89,19 @@ static func _draw_streak(ci: CanvasItem, r: Rect2, start_t: float, length: float
 			var intensity := pow(a, 1.4)
 			var seg_col: Color
 			if a > 0.7:
-				var highlight := c.lerp(Color(1.0, 0.95, 0.45) if c.r > c.b else Color(0.95, 0.70, 1.0), (a - 0.7) / 0.3 * 0.4)
-				seg_col = Color(highlight, lerpf(0.1, 1.0, intensity))
+				var tip_col := Color(1.0, 1.0, 1.0) if (c.r > 0.9 and c.g > 0.9 and c.b > 0.9) else (Color(1.0, 0.95, 0.45) if c.r > c.b else Color(0.95, 0.70, 1.0))
+				var highlight := c.lerp(tip_col, (a - 0.7) / 0.3 * 0.5)
+				seg_col = Color(highlight, lerpf(0.15, 1.0, intensity))
 			else:
-				seg_col = Color(c, lerpf(0.04, 0.85, intensity))
+				seg_col = Color(c, lerpf(0.06, 0.88, intensity))
 			var w := lerpf(1.2, 2.6, intensity)
 			ci.draw_line(points[k], points[k + 1], seg_col, w)
-	# Điểm sáng phát quang ở đầu mỗi line (ánh vàng/tím đậm chất hoàng kim)
+	# Điểm sáng phát quang ở đầu mỗi line (ánh trắng bạch kim / vàng hoàng kim / tím)
 	var head := points[points.size() - 1]
-	ci.draw_circle(head, 2.8, Color(c, 0.4))
-	var head_core := c.lerp(Color(1.0, 0.96, 0.55) if c.r > c.b else Color(0.96, 0.80, 1.0), 0.45)
-	ci.draw_circle(head, 1.6, Color(head_core, 0.95))
+	ci.draw_circle(head, 2.8, Color(c, 0.45))
+	var head_tip := Color(1.0, 1.0, 1.0) if (c.r > 0.9 and c.g > 0.9 and c.b > 0.9) else (Color(1.0, 0.96, 0.55) if c.r > c.b else Color(0.96, 0.80, 1.0))
+	var head_core := c.lerp(head_tip, 0.5)
+	ci.draw_circle(head, 1.6, Color(head_core, 0.98))
 
 static func _point_on_perimeter(r: Rect2, t: float) -> Vector2:
 	var per := 2.0 * (r.size.x + r.size.y)

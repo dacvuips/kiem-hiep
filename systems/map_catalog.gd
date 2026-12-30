@@ -7,6 +7,8 @@ class_name MapCatalog
 
 const PATH := "res://data/maps/map_catalog.json"
 const TIER_COUNT := 12
+## Map ưu tiên xếp đầu nhóm cấp: Ba Lăng Huyện (1x), Nguyệt Ca Đảo (12x).
+const PRIORITY_FIRST_IDS := [53, 1041]
 
 static var _maps: Array = []
 static var _loaded := false
@@ -21,8 +23,8 @@ static func _ensure() -> void:
 	if parsed is Dictionary:
 		_maps = parsed.get("maps", [])
 		_maps.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-			var p_a: int = int(a.get("order", 0 if int(a.get("id", 0)) == 1041 else 100))
-			var p_b: int = int(b.get("order", 0 if int(b.get("id", 0)) == 1041 else 100))
+			var p_a: int = int(a.get("order", 0 if int(a.get("id", 0)) in PRIORITY_FIRST_IDS else 100))
+			var p_b: int = int(b.get("order", 0 if int(b.get("id", 0)) in PRIORITY_FIRST_IDS else 100))
 			return [int(a["level"]), p_a, int(a["id"])] < [int(b["level"]), p_b, int(b["id"])])
 
 static func all() -> Array:

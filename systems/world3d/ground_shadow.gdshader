@@ -25,5 +25,13 @@ void fragment() {
 }
 
 void light() {
-	DIFFUSE_LIGHT += vec3((1.0 - shade) * ATTENUATION / light_gain);
+	if (LIGHT_IS_DIRECTIONAL) {
+		// Giữ nguyên độ sáng ảnh 2D ban ngày (sun.light_energy = 0.8), dịu dần theo ánh trăng ban đêm
+		float sun_k = clamp(LIGHT_COLOR.r / 0.8, 0.0, 1.0);
+		DIFFUSE_LIGHT += vec3((1.0 - shade) * ATTENUATION * sun_k / light_gain);
+	} else {
+		// Đèn ấm từ trong nhà (SpotLight3D shadow_enabled) hắt sáng ra sân/đường + đổ bóng thật từ cột hiên, người, ngựa, quái
+		float ndl = max(dot(NORMAL, LIGHT), 0.30);
+		DIFFUSE_LIGHT += LIGHT_COLOR * (ATTENUATION * ndl * 0.36);
+	}
 }

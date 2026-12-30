@@ -2217,9 +2217,11 @@ func _build_world_tab() -> void:
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	head[1].add_child(note)
 	var left := WorldClock.seconds_to_next_cycle()
-	var w_auto := int(cfg["weather"]) < 0
-	head[1].add_child(SocialUi.label("Hiện tại: %s · %s%s" % [WorldClock.phase_name(), WorldClock.weather_name(),
-		("   (ngẫu nhiên — đổi sau %d giờ %02d phút)" % [floori(left / 3600.0), floori((left % 3600) / 60.0)]) if w_auto else "   (GM cố định)"]
+	var s_auto := int(cfg.get("season", -1)) < 0
+	var wm_cfg := int(cfg.get("weather_mask", -1))
+	var w_auto := wm_cfg < 0
+	head[1].add_child(SocialUi.label("Hiện tại: %s · %s%s" % [WorldClock.phase_name(), WorldClock.combo_name(),
+		("   (đổi sau %d giờ %02d phút)" % [floori(left / 3600.0), floori((left % 3600) / 60.0)]) if (s_auto or w_auto) else "   (GM cố định)"]
 		if on else "Hiện tại: ĐANG TẮT — không tối, không hiệu ứng, không sương mù.",
 		SocialUi.LABEL_GREEN if on else SocialUi.WARN, 14))
 	_content_area.add_child(head[0])
@@ -2229,24 +2231,37 @@ func _build_world_tab() -> void:
 	box[1].add_child(_world_row("Chức năng", [["Bật", on, {"enabled": true}], ["Tắt", not on, {"enabled": false}]], online))
 	var ph := WorldClock.phase()
 	var phases := []
-	for p in [WorldClock.Phase.DAWN, WorldClock.Phase.DAY, WorldClock.Phase.AFTERNOON, WorldClock.Phase.NIGHT]:
+	for p in [WorldClock.Phase.DAY, WorldClock.Phase.AFTERNOON, WorldClock.Phase.NIGHT]:
 		phases.append([WorldClock.phase_name(p), on and ph == p, {"enabled": true, "phase": p}])
 	box[1].add_child(_world_row("Buổi", phases, online))
-	var hint := SocialUi.label("Chọn buổi: đồng hồ nhảy tới đầu buổi đó rồi chạy tiếp như thường — VD chọn Ban đêm thì hết đêm là bình minh, "
-		+ "ban ngày, buổi chiều rồi lại đêm. (Hiệu ứng Ngẫu nhiên có thể đổi theo vì sang chu kỳ khác.)", SocialUi.MUTED, 11)
+	var hint := SocialUi.label("Chọn buổi: đồng hồ nhảy tới đầu buổi đó rồi chạy tiếp như thường — VD chọn Ban đêm thì hết đêm (40 phút) "
+		+ "sẽ sang ban ngày (3 tiếng), buổi chiều (20 phút) rồi lại đêm. Nhóm Mùa & Thời tiết mix độc lập; 3 hiệu ứng Sương mù / Mưa nhỏ / Mưa sấm chớp "
+		+ "có thể bật SONG SONG cùng lúc (chiếm tổng 20%, Trời quang 80% khi ngẫu nhiên).", SocialUi.MUTED, 11)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box[1].add_child(hint)
-	var weathers := [["Ngẫu nhiên", w_auto, {"enabled": true, "weather": -1}]]
-	for w in WorldClock.WEATHER_COUNT:
-		weathers.append([WorldClock.weather_name(w), int(cfg["weather"]) == w, {"enabled": true, "weather": w}])
-	box[1].add_child(_world_row("Hiệu ứng", weathers, online))
+	var seasons := [["Ngẫu nhiên", s_auto, {"enabled": true, "season": -1}]]
+	for s in WorldClock.SEASON_WEATHERS:
+		seasons.append([WorldClock.season_name(s), int(cfg.get("season", -1)) == s, {"enabled": true, "season": s}])
+	box[1].add_child(_world_row("Mùa", seasons, online))
+	var weathers := [
+		["Ngẫu nhiên", w_auto, {"enabled": true, "weather_mask": -1}],
+		[WorldClock.weather_name(WorldClock.Weather.SUONG_MU), not w_auto and (wm_cfg & WorldClock.FLAG_SUONG_MU) != 0,
+			{"enabled": true, "toggle_weather_flag": WorldClock.FLAG_SUONG_MU}],
+		[WorldClock.weather_name(WorldClock.Weather.MUA_NHO), not w_auto and (wm_cfg & WorldClock.FLAG_MUA_NHO) != 0,
+			{"enabled": true, "toggle_weather_flag": WorldClock.FLAG_MUA_NHO}],
+		[WorldClock.weather_name(WorldClock.Weather.MUA_SAM), not w_auto and (wm_cfg & WorldClock.FLAG_MUA_SAM) != 0,
+			{"enabled": true, "toggle_weather_flag": WorldClock.FLAG_MUA_SAM}],
+		[WorldClock.weather_name(WorldClock.Weather.TROI_QUANG), not w_auto and wm_cfg == 0,
+			{"enabled": true, "weather_mask": 0}],
+	]
+	box[1].add_child(_world_row("Thời tiết", weathers, online))
 
 	var foot := HBoxContainer.new()
 	foot.alignment = BoxContainer.ALIGNMENT_END
 	var b_def := SocialUi.small_button("Về mặc định")
-	b_def.tooltip_text = "Bật, hiệu ứng ngẫu nhiên mỗi 4 tiếng, đồng hồ theo giờ thật."
-	b_def.disabled = on and w_auto and int(cfg["shift"]) == 0
-	b_def.pressed.connect(func() -> void: _gm_world({"enabled": true, "weather": -1, "reset": true}, online))
+	b_def.tooltip_text = "Bật, Mùa & Thời tiết ngẫu nhiên mỗi 4 tiếng (80% Trời quang, 20% 3 hiệu ứng đơn/song song), đồng hồ theo giờ thật."
+	b_def.disabled = on and s_auto and w_auto and int(cfg["shift"]) == 0
+	b_def.pressed.connect(func() -> void: _gm_world({"enabled": true, "season": -1, "weather": -1, "weather_mask": -1, "reset": true}, online))
 	foot.add_child(b_def)
 	box[1].add_child(foot)
 
@@ -2267,22 +2282,48 @@ func _world_row(title: String, items: Array, online: bool) -> Control:
 		line.add_child(b)
 	return line
 
-## Gửi lệnh trời: {enabled?, weather?, phase?, reset?}. Online -> server (áp cho mọi người); offline -> máy này.
+## Gửi lệnh trời: {enabled?, season?, weather_mask?, toggle_weather_flag?, phase?, reset?}. Online -> server; offline -> máy này.
 func _gm_world(cmd: Dictionary, online: bool) -> void:
 	var cfg := WorldClock.config()
-	var d := {"enabled": cmd.get("enabled", cfg["enabled"]), "weather": cmd.get("weather", cfg["weather"]),
-		"phase": int(cmd.get("phase", -1))}
+	var ph: int = int(cmd.get("phase", -1))
+	var next_mask: int = int(cfg.get("weather_mask", -1))
+	if cmd.get("reset", false):
+		next_mask = -1
+	elif cmd.has("toggle_weather_flag"):
+		var cur_m := maxi(0, next_mask)
+		next_mask = cur_m ^ int(cmd["toggle_weather_flag"])
+	elif cmd.has("weather_mask"):
+		next_mask = clampi(int(cmd["weather_mask"]), -1, WorldClock.MASK_ALL)
+	var next_weather: int = -1 if next_mask < 0 else int(WorldClock.primary_weather_of_mask(next_mask))
+	var d := {"enabled": cmd.get("enabled", cfg["enabled"]),
+		"season": cmd.get("season", cfg.get("season", -1)),
+		"weather": next_weather,
+		"weather_mask": next_mask,
+		"phase": -1}
 	if cmd.get("reset", false):
 		d["shift"] = 0
+	elif ph >= 0:
+		## Tự tính shift theo lịch mới 180/20/40 (đã cộng server_offset) và gửi phase = -1 để
+		## kể cả game server online chưa build lại vẫn đặt đúng mốc Buổi chiều (180.1p) / Ban đêm (200.1p).
+		d["shift"] = WorldClock.shift_for_phase(ph)
 	if online:
+		## Áp trước gm_season / gm_weather_mask cục bộ phòng trường hợp server cũ chưa truyền 2 khóa này về trong S_WORLD_ENV
+		var local_changed := false
+		if cmd.has("season") or cmd.get("reset", false):
+			WorldClock.gm_season = clampi(int(d["season"]), -1, WorldClock.Weather.DONG)
+			local_changed = true
+		if cmd.has("weather_mask") or cmd.has("toggle_weather_flag") or cmd.get("reset", false):
+			WorldClock.gm_weather_mask = next_mask
+			WorldClock.gm_weather = next_weather
+			local_changed = true
 		NetClient.send_event("gm_world_env", d)   ## server trả S_WORLD_ENV + S_NOTICE cho mọi người
+		if local_changed:
+			_render_tab()
 		_await_event_server()
 		return
 	var shift: int = int(d.get("shift", cfg["shift"]))
-	if int(d["phase"]) >= 0:
-		shift = WorldClock.shift_for_phase(int(d["phase"]))
-	WorldClock.set_local_config({"enabled": d["enabled"], "weather": d["weather"], "shift": shift})
-	_show_toast("Đã đổi trời: %s · %s." % [WorldClock.phase_name(), WorldClock.weather_name()] if WorldClock.is_enabled()
+	WorldClock.set_local_config({"enabled": d["enabled"], "season": d["season"], "weather": next_weather, "weather_mask": next_mask, "shift": shift})
+	_show_toast("Đã đổi trời: %s · %s." % [WorldClock.phase_name(), WorldClock.combo_name()] if WorldClock.is_enabled()
 		else "Đã tắt hiệu ứng trời.")
 	_render_tab()
 

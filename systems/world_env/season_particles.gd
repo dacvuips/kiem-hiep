@@ -147,8 +147,8 @@ func _build() -> void:
 		WorldClock.Weather.HA: count = 34 if _night_mode else 16
 		WorldClock.Weather.THU: count = 26
 		WorldClock.Weather.DONG: count = 130
-		WorldClock.Weather.MUA_NHO: count = 110
-		WorldClock.Weather.MUA_SAM: count = 300
+		WorldClock.Weather.MUA_NHO: count = 165
+		WorldClock.Weather.MUA_SAM: count = 580
 		_: count = 0
 	if _kind == WorldClock.Weather.THU and _leaves.is_empty():
 		_load_leaves()
@@ -207,7 +207,7 @@ func _spawn() -> Dictionary:
 			var storm := _kind == WorldClock.Weather.MUA_SAM
 			p["vs"] = randf_range(620, 820) if storm else randf_range(430, 560)
 			p["wind"] = randf_range(-150, -110) if storm else randf_range(-55, -35)
-			p["len"] = randf_range(18, 30) if storm else randf_range(11, 18)
+			p["len"] = randf_range(20, 34) if storm else randf_range(12, 20)
 			p["fall"] = randf_range(260, 620)
 			_place_ground(p, false)
 		WorldClock.Weather.DONG:
@@ -267,7 +267,7 @@ func _step(delta: float) -> void:
 			WorldClock.Weather.MUA_NHO, WorldClock.Weather.MUA_SAM:
 				p["rem"] = float(p["rem"]) - delta
 				if float(p["rem"]) <= 0.0:
-					if _splashes.size() < 420:
+					if _splashes.size() < 560:
 						_splashes.append({"g": p["g"], "t": 0.0,
 							"big": _kind == WorldClock.Weather.MUA_SAM, "dir": signf(randf() - 0.5)})
 					p.merge(_spawn(), true)
@@ -350,9 +350,10 @@ func _draw() -> void:
 				var tail := _scr(g - wd * rt, vs * rt)
 				var k := clampf((head - tail).length() / float(p["len"]), 0.3, 2.0)   ## xa < 1 < gần
 				var rc := Color(0.78, 0.84, 0.96) * shade.lerp(Color.WHITE, flash * 0.6)
-				rc.a = (0.55 if _kind == WorldClock.Weather.MUA_SAM else 0.42) * _alpha * clampf(0.45 + 0.55 * k, 0.4, 1.0)
+				rc.a = (0.50 if _kind == WorldClock.Weather.MUA_SAM else 0.38) * _alpha * clampf(0.45 + 0.55 * k, 0.4, 1.0)
 				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-				draw_line(head, tail, rc, (1.3 if _kind == WorldClock.Weather.MUA_SAM else 1.0) * clampf(k, 0.6, 1.8), true)
+				var rw := (0.68 if _kind == WorldClock.Weather.MUA_SAM else 0.52) * clampf(k, 0.55, 1.15)
+				draw_line(head, tail, rc, rw, true)
 			WorldClock.Weather.DONG:
 				var g2: Vector2 = p["g"]
 				var rem2: float = p["rem"]
@@ -369,8 +370,14 @@ func _draw() -> void:
 	_draw_flakes(shade)
 	_draw_splashes(shade)
 
+func _ground_y_ratio() -> float:
+	if _w3d != null:
+		return sin(deg_to_rad(clampf(World3DView.cam_pitch_deg, 10.0, 85.0)))
+	return 0.5
+
 ## Bông tuyết đã chạm đất: lúc chạm bung nhẹ (đốm dẹt to ra) + vài hạt li ti tung lên, rồi nằm im và tan mờ dần.
 func _draw_flakes(shade: Color) -> void:
+	var gy_ratio := _ground_y_ratio()
 	for fl in _flakes:
 		var t: float = fl["t"]
 		var pos := _scr(fl["g"], 0.0)
@@ -381,7 +388,7 @@ func _draw_flakes(shade: Color) -> void:
 		var c := Color(0.95, 0.97, 1.0) * shade
 		c.a = clampf(1.0 - pow(k, 1.6), 0.0, 1.0) * 0.8 * _alpha
 		var grow := 1.0 + minf(t / 0.12, 1.0) * 0.6          ## bẹp ra khi chạm đất
-		draw_set_transform(pos, 0.0, Vector2(1.0, 0.45))
+		draw_set_transform(pos, 0.0, Vector2(1.0, gy_ratio))
 		draw_circle(Vector2.ZERO, sz * grow, c)
 		draw_circle(Vector2.ZERO, sz * grow * 1.9, Color(c.r, c.g, c.b, c.a * 0.18))
 		if t < 0.25:
@@ -393,8 +400,9 @@ func _draw_flakes(shade: Color) -> void:
 			draw_circle(pos + Vector2(dk * (2.5 + sz), -up * 0.8), 0.7, pc)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-## Vệt nước bắn: vòng loang dẹt (nằm trên mặt đất) nở ra + 2 giọt văng lên theo đường cong rồi rơi.
+## Vệt nước bắn: vòng loang tròn nằm phẳng đúng góc chiếu mặt đất + 2 giọt văng lên theo đường cong rồi rơi.
 func _draw_splashes(shade: Color) -> void:
+	var gy_ratio := _ground_y_ratio()
 	for sp in _splashes:
 		var t: float = sp["t"]
 		var k := t / SPLASH_LIFE
@@ -406,16 +414,16 @@ func _draw_splashes(shade: Color) -> void:
 		var c := Color(0.82, 0.88, 0.98) * shade.lerp(Color.WHITE, flash * 0.6)
 		c.a = (1.0 - k) * (0.7 if big else 0.55) * _alpha
 		var r := (2.0 + k * (11.0 if big else 7.0)) * s
-		draw_set_transform(pos, 0.0, Vector2(1.0, 0.38))
-		draw_arc(Vector2.ZERO, r, 0.0, TAU, 14, c, 1.2, true)
+		draw_set_transform(pos, 0.0, Vector2(1.0, gy_ratio))
+		draw_arc(Vector2.ZERO, r, 0.0, TAU, 14, c, 0.85, true)
 		if k < 0.55:
 			var dk := k / 0.55
 			var up := sin(dk * PI) * (7.0 if big else 4.5) * s
 			var side := dk * (9.0 if big else 6.0) * s
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			var dc := Color(c.r, c.g, c.b, c.a * 1.2)
-			draw_circle(pos + Vector2(-side, -up), 1.1, dc)
-			draw_circle(pos + Vector2(side * 0.8, -up * 0.8), 1.0, dc)
+			draw_circle(pos + Vector2(-side, -up), 0.85, dc)
+			draw_circle(pos + Vector2(side * 0.8, -up * 0.8), 0.75, dc)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 ## Chớp: loé trắng xanh cả khung + tia sét gấp khúc từ mép trên (dựng theo mã của lần chớp -> máy nào cũng cùng hình).

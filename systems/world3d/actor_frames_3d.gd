@@ -177,6 +177,85 @@ func _exit_tree() -> void:
 		_proxy.free()
 		_proxy = null
 
+static var _npc_anchor_cache := {}   ## "rid_region" -> Vector2(body_cx, body_bot) tâm chân thực của sprite NPC
+
+## Tìm (body_cx, body_bot) = tâm ngang & mép chân dưới cùng của phần pixel ĐỤC thật trong ảnh NPC (cache 1 lần).
+## Giúp NPC trong 3D đứng chặt tại đúng 1 vị trí cố định trên mặt đất, xoay quanh trục chân thay vì quay vòng theo camera.
+static func _npc_foot_anchor(tex: Texture2D, region: Rect2) -> Vector2:
+	var fallback := Vector2(region.size.x * 0.5, region.size.y)
+	if tex == null:
+		return fallback
+	var key := "%d_%d_%d_%d_%d" % [tex.get_rid().get_id(), int(region.position.x), int(region.position.y), int(region.size.x), int(region.size.y)]
+	if _npc_anchor_cache.has(key):
+		return _npc_anchor_cache[key] as Vector2
+	var img := tex.get_image()
+	if img == null or img.is_empty():
+		_npc_anchor_cache[key] = fallback
+		return fallback
+	if img.is_compressed():
+		img.decompress()
+	var x0 := clampi(int(region.position.x), 0, img.get_width() - 1)
+	var y0 := clampi(int(region.position.y), 0, img.get_height() - 1)
+	var x1 := clampi(int(region.end.x), x0 + 1, img.get_width())
+	var y1 := clampi(int(region.end.y), y0 + 1, img.get_height())
+	var min_x := x1
+	var max_x := x0 - 1
+	var max_y := y0 - 1
+	var step := 2 if maxi(x1 - x0, y1 - y0) > 128 else 1
+	for py in range(y0, y1, step):
+		for px in range(x0, x1, step):
+			if img.get_pixel(px, py).a >= 0.50:
+				if px < min_x:
+					min_x = px
+				if px > max_x:
+					max_x = px
+				if py > max_y:
+					max_y = py
+	var anchor := fallback
+	if max_x >= min_x and max_y >= y0:
+		anchor = Vector2((float(min_x + max_x) * 0.5) - region.position.x, float(mini(y1, max_y + step)) - region.position.y)
+	_npc_anchor_cache[key] = anchor
+	return anchor
+
+func _is_static_npc() -> bool:
+	return _avatar == null and _msprite == null and not soft and src != null \
+		and (src.is_in_group("npc_actor") or src.is_in_group("npc") or src.has_meta("npc"))
+
+## Toạ độ 2D điểm chân THẬT của actor: với NPC bản đồ tĩnh (Sprite2D có thể lệch ix/iy so với holder.position hoặc ảnh thừa
+## viền trong suốt), trả đúng điểm giữa 2 bàn chân thật của hình ảnh -> 3D đặt gốc & tên đúng chỗ, xoay camera NPC đứng im 1 chỗ.
+func actor_ground() -> Vector2:
+	if src == null or not is_instance_valid(src):
+		return Vector2.ZERO
+	if _is_static_npc():
+		if _generic.is_empty():
+			_scan_generic(src, 0)
+		for s in _generic:
+			if not is_instance_valid(s) or not (s as CanvasItem).is_visible_in_tree():
+				continue
+			var tex: Texture2D = null
+			var reg := Rect2()
+			if s is Sprite2D:
+				var sp := s as Sprite2D
+				tex = sp.texture
+				if tex != null:
+					reg = sp.region_rect if sp.region_enabled else Rect2(Vector2.ZERO, tex.get_size())
+			elif s is AnimatedSprite2D:
+				var an := s as AnimatedSprite2D
+				if an.sprite_frames != null and an.sprite_frames.has_animation(an.animation):
+					tex = an.sprite_frames.get_frame_texture(an.animation, an.frame)
+					if tex != null:
+						reg = Rect2(Vector2.ZERO, tex.get_size())
+			if tex == null or reg.size.x <= 0.0 or reg.size.y <= 0.0:
+				continue
+			var anchor := _npc_foot_anchor(tex, reg)
+			if bool(s.get("flip_h")):
+				anchor.x = reg.size.x - anchor.x
+			var offset: Vector2 = s.get("offset")
+			var local_pos := offset - (reg.size * 0.5 if bool(s.get("centered")) else Vector2.ZERO)
+			var xf: Transform2D = (s as Node2D).global_transform
+			return xf * (local_pos + anchor)
+	return VltkMath.ground_of(src)
+
 ## Gọi mỗi khung hình (World3DView). `ground` = toạ độ 2D chân nhân vật (VltkMath.ground_of).
 func refresh(ground: Vector2, delta: float) -> void:
 	if src == null or not is_instance_valid(src):
@@ -551,8 +630,8 @@ func _apply(items: Array) -> void:
 		if cam.projection == Camera3D.PROJECTION_PERSPECTIVE and is_inside_tree():
 			ray = cam.global_position - global_position
 		ray = ray.normalized()
-		var sin_e := maxf(ray.y, 0.15)
-		depth_k = snappedf(sqrt(maxf(0.0, 1.0 - sin_e * sin_e)) / (Z_SCREEN * sin_e), 0.005)
+		var sin_e := maxf(ray.y, 0.34)
+		depth_k = snappedf(minf(sqrt(maxf(0.0, 1.0 - sin_e * sin_e)) / (Z_SCREEN * sin_e), 2.8), 0.005)
 	if toward == _last_toward and (not _uses_depth or depth_k == _last_depth_k) and items == _last_items:
 		if skill_light:   ## vầng sáng còn chia theo số vầng ở gần -> vẫn cập nhật
 			_update_glow(_glow_acc, _glow_area, _glow_h)
@@ -608,6 +687,12 @@ func _apply(items: Array) -> void:
 		## đúng độ cao đó như 2D.
 		var push := 0.0
 		var stand_bottom := bottom
+		## NPC tĩnh: luôn dựng đứng trọn thân tới gót chân (không bao giờ cắt ngang hông trải dẹt xuống đất khi hạ camera thấp!).
+		var static_npc: bool = _is_static_npc() and not bool(it.get("ground", false))
+		if static_npc:
+			var anc := _npc_foot_anchor(it["tex"] as Texture2D, region)
+			rows_up = clampf(anc.y, 1.0, region.size.y)
+			stand_bottom = 0.0
 		var monster_body: bool = _msprite != null and not it.get("ground", false) and not it.get("soft", false) and not soft
 		if monster_body:
 			var fr := int(it.get("feet", -1))
@@ -649,7 +734,8 @@ func _apply(items: Array) -> void:
 				glow_area += area
 				glow_h += -(bottom - size.y * sc.y * 0.5) * PX / Z_SCREEN * area
 		var rows_down := region.size.y - rows_up
-		if rows_down >= 0.5:
+		## NPC tĩnh (không _avatar/_msprite): đã dựng đứng trọn thân tới bàn chân -> không bao giờ vẽ tấm nằm đất bị kéo dãn.
+		if rows_down >= 0.5 and not static_npc:
 			_setup_layer(fl, it, Rect2(region.position + Vector2(0, rows_up), Vector2(region.size.x, rows_down)), add, blend, true)
 			## Tấm nằm (xoay -90° quanh X: trục y của ảnh = hướng -Z, ra xa camera): hàng trên cùng của phần nằm ở đúng
 			## độ sâu của nó trên màn hình (điểm chân khi tách; mép trên ảnh khi cả ảnh nằm / cả ảnh ở dưới chân).

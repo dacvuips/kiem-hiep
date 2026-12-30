@@ -66,7 +66,6 @@ static func get_current_day_phase() -> DayPhase:
 	if custom_day_phase >= 0:
 		return custom_day_phase as DayPhase
 	match WorldClock.phase():
-		WorldClock.Phase.DAWN: return DayPhase.DAWN
 		WorldClock.Phase.AFTERNOON: return DayPhase.SUNSET
 		WorldClock.Phase.NIGHT: return DayPhase.NIGHT
 	return DayPhase.DAY

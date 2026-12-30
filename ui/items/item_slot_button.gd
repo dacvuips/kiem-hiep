@@ -22,6 +22,8 @@ var icon_max_scale: float = 1.0
 var _item_icon: Texture2D
 ## Số lượng chồng (vật phẩm khác: thuốc, khoáng thạch...) — > 1 thì ghi số ở góc dưới phải ô.
 var _count: int = 1
+## Cấp cường hóa Bạch Kim (>= 0 khi là trang bị Bạch Kim, -1 = không phải Bạch Kim) — hiện "+N" ở góc trên trái ô đồ.
+var _platina_level: int = -1
 
 func _ready() -> void:
 	set_process(is_gold)
@@ -49,6 +51,7 @@ func show_item(item: ItemInstance, bbcode: String, empty_tooltip: String = "", u
 		_ring_color = RarityRing.color_of(item)
 		is_gold = _ring_color.a > 0.0   ## có vòng sáng (hoàng kim hoặc tím)
 		_count = item.count
+		_platina_level = item.platina_level if item.is_platina() else -1
 		queue_redraw()
 	else:
 		_item_icon = null
@@ -57,6 +60,7 @@ func show_item(item: ItemInstance, bbcode: String, empty_tooltip: String = "", u
 		tooltip_text = empty_tooltip
 		is_gold = false
 		_count = 1
+		_platina_level = -1
 		queue_redraw()
 
 func set_count(c: int) -> void:
@@ -113,6 +117,12 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size).grow(-1.0), Color(0.50, 0.12, 0.10, 0.75), false, 1.0)
 	if _item_icon:
 		_draw_item_icon()
+	if _platina_level >= 0:
+		var font_p := get_theme_default_font()
+		var p_txt := "+%d" % _platina_level
+		var p_pos := Vector2(3.0, 12.0)
+		draw_string_outline(font_p, p_pos, p_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color.BLACK)
+		draw_string(font_p, p_pos, p_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 1.0, 1.0))
 	if _count > 1:
 		var font := get_theme_default_font()
 		var label := str(_count)

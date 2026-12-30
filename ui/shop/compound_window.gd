@@ -14,15 +14,20 @@ const CANVAS_W := 256.0   ## bề ngang khung ma pháp trận mà toạ độ ô
 const GRID_COLUMNS := 8
 const ALT_TARGET := -1
 
-enum Tab { REFINE, DISTILL, FORGE, ENCHASE, DOPHO }
+enum Tab { REFINE, DISTILL, FORGE, ENCHASE, DOPHO, PLATINA }
 enum RefineSub { XUANJING, UPGRADE_XJ, UPGRADE_PROP, KILLER }
+enum PlatinaSub { FORGE, UPGRADE }
 
-const TAB_TITLES := ["Tinh luyện ▼", "Lấy", "Chế tạo", "Khảm nạm", "Đồ phổ"]
+const TAB_TITLES := ["Tinh luyện ▼", "Lấy", "Chế tạo", "Khảm nạm", "Đồ phổ", "Bạch Kim ▼"]
 const REFINE_SUB_NAMES := [
 	"Luyện Huyền tinh khoáng thạch",
 	"Thăng cấp Huyền tinh khoáng thạch",
 	"Thăng cấp khoáng thạch thuộc tính",
 	"Hợp thành Sát thủ giản"
+]
+const PLATINA_SUB_NAMES := [
+	"Chế tạo trang bị Bạch Kim (HK → BK +0)",
+	"Thăng cấp trang bị Bạch Kim (+0 → +10)"
 ]
 
 signal slots_changed
@@ -31,6 +36,7 @@ var _profile: PlayerProfile
 var _on_changed: Callable
 var _active_tab: int = Tab.DISTILL
 var _refine_sub: int = RefineSub.XUANJING
+var _platina_sub: int = PlatinaSub.FORGE
 
 var _slots: Array = []        ## ItemInstance | null theo ô của cấu hình hiện tại
 var _alts: Array = []         ## vật phẩm phụ
@@ -78,6 +84,7 @@ func _exit_tree() -> void:
 
 var _tab_buttons: Array[Button] = []
 var _refine_popup: PopupMenu
+var _platina_popup: PopupMenu
 
 var _magic_canvas: Control
 var _main_box: BoxContainer
@@ -169,6 +176,10 @@ class MagicCircleCanvas extends Control:
 				_draw_enchase_pattern(center, gold_bright, gold_faint)
 			CompoundWindow.Tab.DOPHO:
 				_draw_dopho_pattern(center, gold_bright, gold_faint)
+			CompoundWindow.Tab.PLATINA:
+				var plat_bright := Color(0.80, 0.94, 1.0, 0.80)
+				var plat_faint := Color(0.65, 0.85, 0.98, 0.35)
+				_draw_forge_pattern(center, plat_bright, plat_faint)
 
 	func _draw_refine_pattern(center: Vector2, bright: Color, faint: Color) -> void:
 		draw_arc(center, 94.0, 0, TAU, 48, bright, 2.0, true)
@@ -274,6 +285,13 @@ func _init() -> void:
 		_refine_popup.add_item(tr(REFINE_SUB_NAMES[i]), i)
 	_refine_popup.id_pressed.connect(_on_refine_sub_selected)
 	add_child(_refine_popup)
+
+	# Popup Menu cho Tab Bạch Kim
+	_platina_popup = PopupMenu.new()
+	for i in PLATINA_SUB_NAMES.size():
+		_platina_popup.add_item(tr(PLATINA_SUB_NAMES[i]), i)
+	_platina_popup.id_pressed.connect(_on_platina_sub_selected)
+	add_child(_platina_popup)
 
 	# 2. Vùng Chế tạo chính (Chia đôi: Trái Ma Pháp Trận, Phải Thông tin)
 	var main_box := BoxContainer.new()   ## BoxContainer: màn dọc đổi sang xếp dọc (HBox không cho đổi)
@@ -411,11 +429,20 @@ func _on_tab_pressed(idx: int) -> void:
 		var pos := Vector2i(btn.global_position) + Vector2i(0, int(btn.size.y))
 		_refine_popup.popup(Rect2i(pos, Vector2i(230, 110)))
 		return
+	if idx == Tab.PLATINA and _active_tab == Tab.PLATINA:
+		var btn: Button = _tab_buttons[Tab.PLATINA]
+		var pos := Vector2i(btn.global_position) + Vector2i(0, int(btn.size.y))
+		_platina_popup.popup(Rect2i(pos, Vector2i(260, 70)))
+		return
 	_switch_tab(idx)
 
 func _on_refine_sub_selected(id: int) -> void:
 	_refine_sub = id
 	_switch_tab(Tab.REFINE)
+
+func _on_platina_sub_selected(id: int) -> void:
+	_platina_sub = id
+	_switch_tab(Tab.PLATINA)
 
 func _switch_tab(tab_idx: int) -> void:
 	_active_tab = tab_idx
@@ -455,6 +482,8 @@ func _current_op() -> int:
 			return Compound.Op.ENCHASE
 		Tab.DOPHO:
 			return Compound.Op.DOPHO
+		Tab.PLATINA:
+			return Compound.Op.PLATINA_FORGE if _platina_sub == PlatinaSub.FORGE else Compound.Op.PLATINA_UPGRADE
 	return Compound.Op.DISTILL
 
 func _current_slot_defs() -> Array:
@@ -518,6 +547,8 @@ func _rebuild_slots() -> void:
 			_layout_enchase_slots()
 		Tab.DOPHO:
 			_layout_dopho_slots()
+		Tab.PLATINA:
+			_layout_platina_slots()
 
 func _layout_refine_slots() -> void:
 	if _refine_sub == RefineSub.KILLER:
@@ -580,6 +611,26 @@ func _layout_dopho_slots() -> void:
 		_slot_container.add_child(btn)
 
 	_add_alt_grid(Vector2(90, 72), 2, 4, 36.0, 3.0, 8)
+
+func _layout_platina_slots() -> void:
+	if _platina_sub == PlatinaSub.FORGE:
+		var equip_btn := _create_equip_btn(0, Vector2(22, 68), Vector2(76, 152), tr("Trang bị\nHoàng Kim"))
+		_slot_container.add_child(equip_btn)
+
+		var bt_btn := _create_slot_btn(1, Vector2(138, 42), Vector2(48, 48), tr("Bổ Thiên\n(trung)"), true, Color(0.80, 0.94, 1.0, 0.75))
+		var xj_btn := _create_slot_btn(2, Vector2(138, 120), Vector2(48, 48), tr("Huyền Tinh\nCấp 8"), true, Color(1.0, 0.78, 0.25, 0.75))
+		var tb_btn := _create_slot_btn(3, Vector2(138, 198), Vector2(48, 48), tr("Thần bí\nkhoáng"), true, Color(0.82, 0.50, 1.0, 0.75))
+		_slot_container.add_child(bt_btn)
+		_slot_container.add_child(xj_btn)
+		_slot_container.add_child(tb_btn)
+	else:
+		var equip_btn := _create_equip_btn(0, Vector2(12, 70), Vector2(72, 144), tr("Trang bị\nBạch Kim"))
+		_slot_container.add_child(equip_btn)
+
+		var bt_btn := _create_slot_btn(1, Vector2(96, 118), Vector2(44, 44), tr("Bổ Thiên\nThạch"), true, Color(0.80, 0.94, 1.0, 0.75))
+		_slot_container.add_child(bt_btn)
+
+		_add_alt_grid(Vector2(152, 58), 2, 4, 38.0, 4.0, 8)
 
 func _add_alt_grid(origin: Vector2, cols: int, rows: int, cell_size: float, sep: float, max_count: int) -> void:
 	var wmark := Label.new()
@@ -757,8 +808,9 @@ func _fill_candidate_grid() -> void:
 		c.queue_free()
 
 	var defs := _current_slot_defs()
-	var kind := "alt" if _target == ALT_TARGET else (str(defs[_target]["kind"]) if _target < defs.size() else "")
-	var raw_label := "vật phẩm phụ" if _target == ALT_TARGET else (str(defs[_target]["label"]) if _target < defs.size() else "")
+	var alt_kind := "platina_alt" if _current_op() == Compound.Op.PLATINA_UPGRADE else "alt"
+	var kind := alt_kind if _target == ALT_TARGET else (str(defs[_target]["kind"]) if _target < defs.size() else "")
+	var raw_label := ("Bổ Thiên Thạch / Bắc Đẩu" if _current_op() == Compound.Op.PLATINA_UPGRADE else "vật phẩm phụ") if _target == ALT_TARGET else (str(defs[_target]["label"]) if _target < defs.size() else "")
 	_grid_title.text = "%s — %s %s:" % [tr("Hành trang"), tr("chọn"), tr(raw_label).to_lower()]
 
 	if _profile == null or kind == "":
@@ -1236,6 +1288,32 @@ func _get_kind_mismatch_error(item: ItemInstance, kind: String, label: String) -
 			return "Ô '%s' chỉ nhận Đồ phổ Hoàng Kim." % label
 		"skill_book":
 			return "Ô '%s' chỉ nhận Bí kíp kỹ năng môn phái." % label
+		"equip_gold_platina":
+			if item.is_platina():
+				return "Món này đã là trang bị Bạch Kim (chuyển sang chế độ Thăng cấp Bạch Kim)."
+			if not item.is_gold():
+				return "Ô '%s' chỉ nhận Trang bị Hoàng Kim Môn Phái có thể trùng luyện Bạch Kim." % label
+			if item.expire_at > 0:
+				return "Trang bị có thời hạn sử dụng không thể rèn thành Bạch Kim."
+			return "Trang bị Hoàng Kim '%s' chưa có công thức Bạch Kim." % item.get_display_name()
+		"equip_platina":
+			if not item.is_platina():
+				return "Ô '%s' chỉ nhận Trang bị Bạch Kim." % label
+			if item.platina_level >= Compound.PLATINA_MAX_LEVEL:
+				return "Trang bị Bạch Kim này đã đạt cấp tối đa (+%d)." % Compound.PLATINA_MAX_LEVEL
+			if item.expire_at > 0:
+				return "Trang bị có thời hạn sử dụng không thể thăng cấp."
+			return "Ô '%s' chỉ nhận Trang bị Bạch Kim dưới cấp %d." % [label, Compound.PLATINA_MAX_LEVEL]
+		"bo_thien_trung":
+			return "Ô '%s' chỉ nhận Mảnh Bổ Thiên Thạch (trung)." % label
+		"bo_thien":
+			return "Ô '%s' chỉ nhận Mảnh Bổ Thiên Thạch (tiểu, trung hoặc đại)." % label
+		"xuanjing_8":
+			return "Ô '%s' chỉ nhận Huyền Tinh Khoáng Thạch cấp 8." % label
+		"than_bi":
+			return "Ô '%s' chỉ nhận Thần bí khoáng thạch." % label
+		"platina_alt":
+			return "Ô phụ chỉ nhận Mảnh Bổ Thiên Thạch (tiểu/trung/đại) hoặc Bắc Đẩu Luyện Kim Thuật (Quyển 1-4)."
 		"stone":
 			return "Ô '%s' chỉ nhận Huyền Tinh hoặc Khoáng thạch thuộc tính." % label
 		"alt":
@@ -1251,7 +1329,11 @@ func _validate_item_for_alt(item: ItemInstance, from_source: String = "", from_a
 		return "Vật phẩm đang bị khóa, không thể dùng làm vật phẩm phụ."
 	if item.trade_price > 0:
 		return "Vật phẩm đang bày bán, không thể dùng làm vật phẩm phụ."
-	if not Compound.fits(item, "alt"):
+	var is_platina_up := _current_op() == Compound.Op.PLATINA_UPGRADE
+	var alt_kind := "platina_alt" if is_platina_up else "alt"
+	if not Compound.fits(item, alt_kind):
+		if is_platina_up:
+			return "Vật phẩm '%s' không hợp lệ (ô phụ Bạch Kim chỉ nhận Mảnh Bổ Thiên Thạch và Bắc Đẩu Luyện Kim Thuật)." % item.get_display_name()
 		return "Vật phẩm '%s' không phải vật phẩm phụ hợp lệ (chỉ nhận Thần Bí Khoáng Thạch, Thủy Tinh, Phúc Duyên Lộ, Huyền Tinh)." % item.get_display_name()
 
 	var used := _used_counts()
@@ -1264,7 +1346,7 @@ func _validate_item_for_alt(item: ItemInstance, from_source: String = "", from_a
 	if cur_count >= item.count:
 		return "Vật phẩm '%s' đã được đặt trong ô chế tạo khác." % item.get_display_name()
 
-	var max_alt := 8 if _active_tab == Tab.DOPHO else 6
+	var max_alt := 8 if (_active_tab == Tab.DOPHO or is_platina_up) else 6
 	if from_source != "craft_alt" and _alts.size() >= max_alt:
 		return "Các ô vật phẩm phụ đã đầy (%d/%d)." % [_alts.size(), max_alt]
 
@@ -1303,29 +1385,36 @@ func _flash_error_slot(slot_btn: Control) -> void:
 			_refresh()
 	)
 
-func _show_toast(msg: String) -> void:
+func _show_toast(msg: String, is_success: bool = false) -> void:
 	if _toast == null:
 		_toast = Label.new()
 		_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_toast.add_theme_font_size_override("font_size", 12)
-		_toast.add_theme_color_override("font_color", Color(1.0, 0.92, 0.65))
 		_toast.add_theme_color_override("font_outline_color", Color(0, 0, 0, 1))
 		_toast.add_theme_constant_override("outline_size", 4)
-		var tbox := StyleBoxFlat.new()
-		tbox.bg_color = Color(0.12, 0.02, 0.02, 0.94)
-		tbox.border_color = Color(0.95, 0.3, 0.25, 0.9)
-		tbox.set_border_width_all(1)
-		tbox.set_corner_radius_all(4)
-		tbox.set_content_margin_all(6)
-		_toast.add_theme_stylebox_override("panel", tbox)
 		_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_toast.z_as_relative = false
 		_toast.z_index = 500
 		_slot_container.add_child(_toast)
 
-	_toast.text = "⚠️ " + msg
+	var tbox := StyleBoxFlat.new()
+	if is_success:
+		tbox.bg_color = Color(0.03, 0.18, 0.08, 0.96)
+		tbox.border_color = Color(0.35, 1.0, 0.50, 0.95)
+		_toast.add_theme_color_override("font_color", Color(0.75, 1.0, 0.80))
+		_toast.text = "✔ " + msg
+	else:
+		tbox.bg_color = Color(0.12, 0.02, 0.02, 0.94)
+		tbox.border_color = Color(0.95, 0.3, 0.25, 0.9)
+		_toast.add_theme_color_override("font_color", Color(1.0, 0.92, 0.65))
+		_toast.text = "⚠ " + msg
+	tbox.set_border_width_all(1)
+	tbox.set_corner_radius_all(4)
+	tbox.set_content_margin_all(6)
+	_toast.add_theme_stylebox_override("panel", tbox)
+
 	_toast.size = Vector2(_slot_container.size.x - 24, 0)
 	_toast.position = Vector2(12, _slot_container.size.y * 0.5 - 20)
 	_toast.modulate.a = 1.0
@@ -1333,7 +1422,7 @@ func _show_toast(msg: String) -> void:
 	if _toast_tween:
 		_toast_tween.kill()
 	_toast_tween = create_tween()
-	_toast_tween.tween_interval(1.8)
+	_toast_tween.tween_interval(3.0 if is_success else 1.8)
 	_toast_tween.tween_property(_toast, "modulate:a", 0.0, 0.4)
 	_toast_tween.tween_callback(func() -> void:
 		if is_instance_valid(_toast):
@@ -1356,6 +1445,8 @@ func _render_info_and_preview() -> void:
 			act_text = tr("Khảm nạm")
 		Tab.DOPHO:
 			act_text = tr("Kết hợp")
+		Tab.PLATINA:
+			act_text = tr("Chế tạo") if _platina_sub == PlatinaSub.FORGE else tr("Thăng cấp")
 	_action_button.text = act_text
 
 	var lines := []
@@ -1366,6 +1457,12 @@ func _render_info_and_preview() -> void:
 	lines.append("\n[color=#ffff77]%s:[/color] %s" % [tr("Chi phí"), tr("miễn phí") if cost == 0 else "%s %s" % [InventoryPopup.format_money(cost), tr("lượng")]])
 
 	if _slots.has(null):
+		if _active_tab == Tab.PLATINA and _slots.size() > 0 and _slots[0] != null:
+			var eq: ItemInstance = _slots[0]
+			var next_lv := 0 if _platina_sub == PlatinaSub.FORGE else (eq.platina_level + 1)
+			var pv := Compound.preview_platina_bbcode(eq, next_lv)
+			if pv != "":
+				lines.append("\n[color=#d0f0ff]Xem trước thuộc tính Bạch Kim (+%d):[/color]\n%s" % [next_lv, pv])
 		lines.append("\n[color=#888888]%s[/color]" % tr("Chưa đủ nguyên liệu chính để tính toán kết quả."))
 		_preview.text = "\n".join(lines)
 		_action_button.disabled = true
@@ -1373,6 +1470,12 @@ func _render_info_and_preview() -> void:
 
 	var p := Compound.plan(_profile, op, _slots, _alts)
 	if not p["ok"]:
+		if _active_tab == Tab.PLATINA and _slots.size() > 0 and _slots[0] != null:
+			var eq: ItemInstance = _slots[0]
+			var next_lv := 0 if _platina_sub == PlatinaSub.FORGE else (eq.platina_level + 1)
+			var pv := Compound.preview_platina_bbcode(eq, next_lv)
+			if pv != "":
+				lines.append("\n[color=#d0f0ff]Xem trước thuộc tính Bạch Kim (+%d):[/color]\n%s" % [next_lv, pv])
 		lines.append("\n[color=#ff5555]%s: %s[/color]" % [tr("Lỗi"), p["error"]])
 		_preview.text = "\n".join(lines)
 		_action_button.disabled = true
@@ -1383,10 +1486,12 @@ func _render_info_and_preview() -> void:
 
 	lines.append("\n[color=#ffff77]%s:[/color]" % tr("Kết quả có thể nhận được"))
 	for o in p["outcomes"]:
-		lines.append("[color=#ffd75a]%5.1f%%[/color]  [color=#55ff55]%s[/color]" % [float(o["prob"]) * 100.0, o["text"]])
-	if float(p["fail"]) > 0.0005:
+		lines.append("[color=#ffd75a]%5.2f%%[/color]  [color=#55ff55]%s[/color]" % [float(o["prob"]) * 100.0, o["text"]])
+	if float(p["fail"]) > 0.00005:
 		var note := (" (%s)" % p["fail_note"]) if p.has("fail_note") else (" (%s)" % tr("mất nguyên liệu"))
-		lines.append("[color=#ff7070]%5.1f%%  %s%s[/color]" % [float(p["fail"]) * 100.0, tr("Thất bại"), note])
+		lines.append("[color=#ff7070]%5.2f%%  %s%s[/color]" % [float(p["fail"]) * 100.0, tr("Thất bại"), note])
+	if p.has("platina_preview") and str(p["platina_preview"]) != "":
+		lines.append("\n[color=#d0f0ff]Thuộc tính sau khi hoàn thành:[/color]\n%s" % str(p["platina_preview"]))
 
 	_preview.text = "\n".join(lines)
 	_action_button.disabled = false
@@ -1435,6 +1540,16 @@ func _tab_rules_text() -> String:
 				tr("Nguyên liệu cần thiết:"), tr("Đồ phổ hoàng kim, khoáng thạch có thuộc tính (Số lượng chủng loại cần phải xem đồ phổ), sách kỹ năng, huyền tinh khoáng thạch, 100.000 lượng, khoáng thạch thần bí (Có thể chọn nguyên liệu)..."),
 				tr("Quy tắc:"), tr("Đem đồ phổ hoàng kim và các nguyên liệu yêu cầu đặt vào các ô tương ứng, nhấn Kết hợp để tạo trang bị Hoàng Kim môn phái.")
 			]
+		Tab.PLATINA:
+			if _platina_sub == PlatinaSub.FORGE:
+				return "[color=#d0f0ff][b]Chế tạo trang bị Bạch Kim[/b][/color]\n[color=#55ff55]%s[/color] %s\n\n[color=#55ff55]%s[/color] %s" % [
+					tr("Nguyên liệu cần thiết:"), tr("1 Trang bị Hoàng Kim Môn Phái (không thời hạn), 1 Mảnh Bổ Thiên Thạch (trung), 1 Huyền Tinh Khoáng Thạch cấp 8, 1 Thần bí khoáng thạch và 1.000 vạn lượng."),
+					tr("Quy tắc:"), tr("Luôn thành công 100% tạo trang bị Bạch Kim cấp 0. Thuộc tính Bạch Kim phụ thuộc vào phẩm chất món Hoàng Kim gốc. Nhấn lại tab 'Bạch Kim ▼' để đổi sang Thăng cấp Bạch Kim.")
+				]
+			return "[color=#d0f0ff][b]Thăng cấp trang bị Bạch Kim (+0 → +10)[/b][/color]\n[color=#55ff55]%s[/color] %s\n\n[color=#55ff55]%s[/color] %s" % [
+				tr("Nguyên liệu cần thiết:"), tr("1 Trang bị Bạch Kim (< +10), Mảnh Bổ Thiên Thạch (tiểu/trung/đại) và 1.000 vạn lượng. Từ cấp +6 đến +9 cần thêm 1 cuốn Bắc Đẩu Luyện Kim Thuật (Quyển 1-4) vào ô phụ."),
+				tr("Quy tắc:"), tr("Đặt thêm Mảnh Bổ Thiên Thạch vào ô phụ để tăng tỉ lệ thành công. Thất bại giữ nguyên trang bị Bạch Kim, mất vật liệu và 1.000 vạn lượng. Nhấn lại tab 'Bạch Kim ▼' để đổi sang Chế tạo Bạch Kim.")
+			]
 	return ""
 
 # ---------------------------------------------------------------- Thao tác Chế tạo
@@ -1458,7 +1573,9 @@ func _make() -> void:
 		return
 
 	var r := Compound.run(_profile, op, uids, alt)
-	_message.text = str(r["message"])
+	var is_ok_success := bool(r.get("ok", false)) and bool(r.get("success", false))
+	_message.text = ("✔ " if is_ok_success else "✖ ") + str(r["message"])
+	_message.add_theme_color_override("font_color", Color(0.35, 1.0, 0.45) if is_ok_success else Color(1.0, 0.35, 0.35))
 	if r["ok"]:
 		SaveManager.save_profile(_profile)
 		if AccountApi.is_logged_in():
@@ -1468,7 +1585,7 @@ func _make() -> void:
 			_slots.append(null)
 		_alts = []
 		_target = 0
-		_show_toast(str(r["message"]))
+		_show_toast(str(r["message"]), is_ok_success)
 		_notify_slots_changed()
 	else:
 		_show_error(str(r["message"]))

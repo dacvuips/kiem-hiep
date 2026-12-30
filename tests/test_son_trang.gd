@@ -330,7 +330,7 @@ func run_tests() -> bool:
 	var wp := WorldClock.phase()
 	var fp := FarmTimeSystem.get_current_day_phase()
 	assert((wp == WorldClock.Phase.NIGHT) == (fp == FarmTimeSystem.DayPhase.NIGHT), "Đêm Sơn Trang trùng đêm thế giới")
-	assert((wp == WorldClock.Phase.DAWN) == (fp == FarmTimeSystem.DayPhase.DAWN), "Bình minh Sơn Trang trùng thế giới")
+	assert((wp == WorldClock.Phase.AFTERNOON) == (fp == FarmTimeSystem.DayPhase.SUNSET), "Chiều Sơn Trang trùng thế giới")
 	FarmTimeSystem.clear_test_weather()
 	assert(FarmTimeSystem.get_current_weather() == FarmTimeSystem.from_world_weather(WorldClock.weather()), "Thời tiết Sơn Trang theo thế giới")
 	assert(FarmTimeSystem.get_weather_info()["name"] == WorldClock.weather_name(), "Tên thời tiết hiển thị = tên thế giới")

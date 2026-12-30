@@ -100,11 +100,12 @@ func set_event_use_limit(item_id: String, limit: int, by: String) -> Dictionary:
 	return await _call(HTTPClient.METHOD_POST, "/internal/game/event-use-limit",
 		{"item_id": item_id, "limit": limit, "by": by})
 
-## Trời GM chỉnh {enabled, weather, shift} — lưu ở server tài khoản để MỌI tiến trình game nhận qua heartbeat.
-## Trả {ok, world_env: {enabled, weather, shift}}.
+## Trời GM chỉnh {enabled, season, weather, weather_mask, shift} — lưu ở server tài khoản để MỌI tiến trình game nhận qua heartbeat.
+## Trả {ok, world_env: {...}}.
 func set_world_env(cfg: Dictionary, by: String) -> Dictionary:
 	return await _call(HTTPClient.METHOD_POST, "/internal/game/world-env",
-		{"enabled": cfg["enabled"], "weather": cfg["weather"], "shift": cfg["shift"], "by": by})
+		{"enabled": cfg["enabled"], "season": cfg.get("season", -1), "weather": cfg["weather"],
+			"weather_mask": cfg.get("weather_mask", -1), "shift": cfg["shift"], "by": by})
 
 ## GM trong game khoá nick / cấm chat (action "ban" | "mute" | "unmute") — ghi vào tài khoản như web Admin. Trả {ok, until}.
 func gm_sanction(account_id: int, action: String, minutes: int, reason: String, by: String) -> Dictionary:

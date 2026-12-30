@@ -20,9 +20,9 @@ class_name Compound
 ## (tools/export_compound_data.py). Bỏ giới hạn tổng giá trị mỗi ngày toàn máy chủ của gốc.
 ## Dùng chung offline (máy mình) và game server (gói C_CRAFT -> run() trên hồ sơ của server) — luật giống hệt nhau.
 
-enum Op { KILLER, REFINE, UPGRADE, DISTILL, FORGE, ENCHASE, DOPHO }
-const OP_NAMES := ["Sát thủ giản", "Luyện Huyền Tinh", "Nâng cấp khoáng", "Tách khoáng", "Chế đồ tím", "Khảm đồ tím", "Hoàng kim đồ phổ"]
-const COST := [0, 1000, 5000, 5000, 10000, 10000, 100000]
+enum Op { KILLER, REFINE, UPGRADE, DISTILL, FORGE, ENCHASE, DOPHO, PLATINA_FORGE, PLATINA_UPGRADE }
+const OP_NAMES := ["Sát thủ giản", "Luyện Huyền Tinh", "Nâng cấp khoáng", "Tách khoáng", "Chế đồ tím", "Khảm đồ tím", "Hoàng kim đồ phổ", "Chế đồ Bạch Kim", "Thăng cấp Bạch Kim"]
+const COST := [0, 1000, 5000, 5000, 10000, 10000, 100000, 10000000, 10000000]
 ## Số vật phẩm phụ tối đa (ô vật phẩm phụ gốc 55×111 = 2 cột × 4 ô).
 const MAX_ALT := 8
 
@@ -30,6 +30,29 @@ const PATH := "res://data/items/compound.json"
 const XUANJING := "6_1_147"
 const KILLER_TOKEN := "6_1_399"
 const KILLER_SWORD := "6_1_400"
+const THAN_BI_KHOANG := "6_1_398"
+## Nguyên liệu Bạch Kim chuẩn script/global/platina_head.lua (bản 15 phái):
+const BO_THIEN_TIEU := "6_1_1308"
+const BO_THIEN_TRUNG := "6_1_1309"
+const BO_THIEN_DAI := "6_1_1310"
+const BO_THIEN_VALUES := {
+	"6_1_1308": 20000000.0,
+	"6_1_1309": 100000000.0,
+	"6_1_1310": 1000000000.0,
+}
+## Bắc Đẩu Luyện Kim Thuật (Quyển 1..4) yêu cầu khi nâng Bạch Kim từ cấp 6->7, 7->8, 8->9, 9->10.
+const BAC_DAU_BOOKS := {
+	6: "6_1_2127",
+	7: "6_1_2160",
+	8: "6_1_2161",
+	9: "6_1_2162",
+}
+## TB_PLATINAEQ_UPGRADERATE chuẩn platina_head.lua (PLATINAEQ_UPGRADERATE_BASIC = 10000).
+const PLATINA_UPGRADE_RATES: Array[float] = [
+	20000000.0, 40000000.0, 60000000.0, 80000000.0, 100000000.0,
+	150000000.0, 300000000.0, 500000000.0, 800000000.0, 1200000000.0,
+]
+const PLATINA_MAX_LEVEL := 10
 const RAW_ORES := ["6_1_149", "6_1_150", "6_1_151", "6_1_152", "6_1_153", "6_1_154"]   ## Nguyên khoáng / nguyên thạch -> dòng 1-6
 const PROP_ORES := ["6_1_200", "6_1_201", "6_1_202", "6_1_203", "6_1_204", "6_1_205"]  ## khoáng thuộc tính ô 1-6
 const JEWELRY := [3, 4, 9]   ## nhẫn, dây chuyền / hộ thân phù, ngọc bội / hương nang
@@ -90,10 +113,18 @@ static func slots_of(op: int) -> Array:
 			return [{"label": "Đồ phổ", "kind": "blueprint"}, {"label": "Khoáng thạch 1", "kind": "prop_ore"},
 				{"label": "Khoáng thạch 2", "kind": "prop_ore"}, {"label": "Sách kỹ năng", "kind": "skill_book"},
 				{"label": "Khoáng thạch 3", "kind": "prop_ore"}, {"label": "Khoáng thạch 4", "kind": "prop_ore"}]
+		Op.PLATINA_FORGE:
+			return [{"label": "Trang bị Hoàng Kim", "kind": "equip_gold_platina"},
+				{"label": "Bổ Thiên Thạch (trung)", "kind": "bo_thien_trung"},
+				{"label": "Huyền Tinh cấp 8", "kind": "xuanjing_8"},
+				{"label": "Thần bí khoáng thạch", "kind": "than_bi"}]
+		Op.PLATINA_UPGRADE:
+			return [{"label": "Trang bị Bạch Kim", "kind": "equip_platina"},
+				{"label": "Bổ Thiên Thạch", "kind": "bo_thien"}]
 	return []
 
 static func uses_alt(op: int) -> bool:
-	return op == Op.DISTILL or op == Op.ENCHASE or op == Op.DOPHO
+	return op == Op.DISTILL or op == Op.ENCHASE or op == Op.DOPHO or op == Op.PLATINA_UPGRADE
 
 ## Món đặt được vào ô loại `kind` (chưa xét luật giữa các ô).
 static func fits(item: ItemInstance, kind: String) -> bool:
@@ -127,6 +158,20 @@ static func fits(item: ItemInstance, kind: String) -> bool:
 			return item.is_misc() and ("đồ phổ" in item.get_display_name().to_lower() or item.misc_id.begins_with("6_1_2") or item.misc_id == "4_412_1")
 		"skill_book":
 			return item.is_misc() and ("bí kíp" in item.get_display_name().to_lower() or "thư tịch" in item.get_display_name().to_lower() or item.misc_id.begins_with("6_1_45"))
+		"equip_gold_platina":
+			return item.is_gold() and not item.is_platina() and item.expire_at <= 0 and not ItemDatabase.get_platina_for_gold_index(item.gold_index).is_empty()
+		"equip_platina":
+			return item.is_platina() and item.expire_at <= 0 and item.platina_level < PLATINA_MAX_LEVEL and not ItemDatabase.get_platina_for_gold_index(item.gold_index).is_empty()
+		"bo_thien_trung":
+			return item.misc_id == BO_THIEN_TRUNG
+		"bo_thien":
+			return BO_THIEN_VALUES.has(item.misc_id)
+		"xuanjing_8":
+			return item.misc_id == XUANJING and item.get_level() == 8
+		"than_bi":
+			return item.misc_id == THAN_BI_KHOANG
+		"platina_alt":
+			return BO_THIEN_VALUES.has(item.misc_id) or item.misc_id in BAC_DAU_BOOKS.values()
 		"alt":
 			return item.misc_id == XUANJING or data().get("alt", {}).has(item.misc_id)
 	return false
@@ -354,8 +399,9 @@ static func plan(profile: PlayerProfile, op: int, items: Array, alts: Array = []
 			return r
 	if not uses_alt(op):
 		alts = []
+	var alt_kind := "platina_alt" if op == Op.PLATINA_UPGRADE else "alt"
 	for a in alts:
-		if not fits(a, "alt"):
+		if not fits(a, alt_kind):
 			r["error"] = ERR_TEXT["lack"]
 			return r
 	var alt_sum := 0.0
@@ -379,6 +425,10 @@ static func plan(profile: PlayerProfile, op: int, items: Array, alts: Array = []
 			_plan_enchase(r, items, alt_sum)
 		Op.DOPHO:
 			_plan_dopho(r, items, alts)
+		Op.PLATINA_FORGE:
+			_plan_platina_forge(r, items)
+		Op.PLATINA_UPGRADE:
+			_plan_platina_upgrade(r, items, alts)
 	if r["error"] == "" and profile and profile.gold < int(r["cost"]):
 		r["error"] = ERR_TEXT["money"]
 	r["ok"] = r["error"] == ""
@@ -560,6 +610,126 @@ static func _plan_dopho(r: Dictionary, items: Array, alts: Array) -> void:
 	r["fail_note"] = "thất bại giữ Đồ phổ, mất nguyên liệu khác"
 	r["note"] = "Kết hợp Đồ phổ chế tạo thành trang bị Hoàng Kim môn phái."
 
+## Trích xuất tỷ lệ hoàn mỹ [0.0..1.0] từng dòng từ món Hoàng Kim hoặc Bạch Kim gốc (đúng nguyên tắc about_platina: đồ HK càng tốt -> đồ BK càng tốt).
+static func _extract_platina_ratios(src: ItemInstance) -> Array:
+	if src.is_platina() and src.platina_ratios.size() == ItemInstance.MAX_MAGIC:
+		return src.platina_ratios.duplicate()
+	var g_rec := ItemDatabase.get_gold(src.gold_index)
+	var g_lines: Array = g_rec.get("magic", [])
+	var fallback := clampf(float(src.luck) / 10.0, 0.0, 1.0)
+	var out := []
+	for i in ItemInstance.MAX_MAGIC:
+		var ratio := fallback
+		if i < src.magic.size() and i < g_lines.size() and g_lines[i] is Dictionary:
+			var g_ranges: Array = g_lines[i].get("range", [])
+			var v: Array = src.magic[i].get("value", [0, 0, 0])
+			if not g_ranges.is_empty() and g_ranges[0].size() >= 2:
+				var lo := int(g_ranges[0][0])
+				var hi := int(g_ranges[0][1])
+				if hi > lo:
+					ratio = clampf(float(int(v[0]) - lo) / float(hi - lo), 0.0, 1.0)
+		out.append(ratio)
+	return out
+
+## Tính danh sách 6 dòng magic Bạch Kim ở cấp `target_level` (0..10) từ món Hoàng Kim / Bạch Kim hiện tại.
+static func build_platina_magic(src: ItemInstance, target_level: int) -> Array:
+	var p_rec := ItemDatabase.get_platina_for_gold_index(src.gold_index)
+	var p_magic: Array = p_rec.get("magic", [])
+	var ratios := _extract_platina_ratios(src)
+	var out := []
+	for i in ItemInstance.MAX_MAGIC:
+		if i < p_magic.size() and p_magic[i] is Dictionary:
+			out.append(ItemDatabase.compute_platina_magic_line(p_magic[i], target_level, float(ratios[i]), i))
+		else:
+			out.append({"attrib": "", "value": [0, 0, 0], "name": "", "prefix": i % 2 == 0})
+	return out
+
+## Xem trước thuộc tính Bạch Kim sau khi chế tạo/nâng cấp (chuẩn preview_eq_format trong platina_upgrade.lua).
+static func preview_platina_bbcode(src: ItemInstance, target_level: int) -> String:
+	var next_magic := build_platina_magic(src, target_level)
+	var lines := []
+	for i in next_magic.size():
+		var nm: Dictionary = next_magic[i]
+		if str(nm.get("attrib", "")) == "":
+			continue
+		var txt := ItemText.format_attrib(str(nm["attrib"]), nm["value"])
+		if txt == "":
+			continue
+		var om: Dictionary = src.magic[i] if i < src.magic.size() else {}
+		if str(om.get("attrib", "")) == str(nm["attrib"]) and int(om.get("value", [0])[0]) != int(nm["value"][0]):
+			var diff := int(nm["value"][0]) - int(om["value"][0])
+			var diff_str := ("(+%d)" % diff) if diff > 0 else ("(%d)" % diff)
+			lines.append("[color=#ffff77]%s[/color] [color=#ff6060]%s[/color]" % [txt, diff_str])
+		elif str(om.get("attrib", "")) != str(nm["attrib"]):
+			lines.append("[color=#d0f0ff]%s (Mới)[/color]" % txt)
+		else:
+			lines.append("[color=#55ff55]%s[/color]" % txt)
+	return "\n".join(lines)
+
+static func _plan_platina_forge(r: Dictionary, items: Array) -> void:
+	var equip: ItemInstance = items[0]
+	var p_rec := ItemDatabase.get_platina_for_gold_index(equip.gold_index)
+	if p_rec.is_empty():
+		r["error"] = "Trang bị Hoàng Kim này chưa hỗ trợ chế tạo thành Bạch Kim."
+		return
+	var p_name := str(p_rec.get("name", equip.get_base().get("name", "?")))
+	r["outcomes"].append({
+		"text": "%s +0" % p_name,
+		"prob": 1.0,
+		"make": {"platina_level": 0}
+	})
+	r["fail"] = 0.0
+	r["note"] = "Chế tạo Bạch Kim cấp 0 luôn thành công (100%). Thuộc tính Bạch Kim phụ thuộc vào phẩm chất món Hoàng Kim gốc."
+	r["platina_preview"] = preview_platina_bbcode(equip, 0)
+
+static func _plan_platina_upgrade(r: Dictionary, items: Array, alts: Array) -> void:
+	var equip: ItemInstance = items[0]
+	var lv := equip.platina_level
+	if lv >= PLATINA_MAX_LEVEL:
+		r["error"] = "Trang bị Bạch Kim đã đạt đẳng cấp cao nhất (+%d)." % PLATINA_MAX_LEVEL
+		return
+	var p_rec := ItemDatabase.get_platina_for_gold_index(equip.gold_index)
+	if p_rec.is_empty():
+		r["error"] = ERR_TEXT["lack"]
+		return
+
+	## Kiểm tra Bắc Đẩu Luyện Kim Thuật (cấp 6->7: Quyển 1, 7->8: Quyển 2, 8->9: Quyển 3, 9->10: Quyển 4).
+	var need_book: String = str(BAC_DAU_BOOKS.get(lv, ""))
+	var book_count := 0
+	var total_val := float(BO_THIEN_VALUES.get((items[1] as ItemInstance).misc_id, 0.0))
+	for a in alts:
+		var aid := (a as ItemInstance).misc_id
+		if BO_THIEN_VALUES.has(aid):
+			total_val += float(BO_THIEN_VALUES[aid])
+		elif aid in BAC_DAU_BOOKS.values():
+			if need_book == "" or aid != need_book:
+				r["error"] = "Bắc Đẩu Luyện Kim Thuật không đúng cấp nâng (hiện tại Bạch Kim +%d)." % lv
+				return
+			book_count += 1
+	if need_book != "" and book_count != 1:
+		var b_name := str(ItemDatabase.get_misc(need_book).get("name", "Bắc Đẩu Luyện Kim Thuật"))
+		r["error"] = "Nâng Bạch Kim +%d lên +%d bắt buộc đặt đúng 1 cuốn %s vào ô phụ." % [lv, lv + 1, b_name]
+		return
+
+	var taskrate: float = float(p_rec.get("taskrate", 4.0))
+	var denom: float = taskrate * float(PLATINA_UPGRADE_RATES[lv])
+	var prob: float = total_val / denom if denom > 0.0 else 0.0
+	if prob >= 1.0:
+		prob = 1.0
+	elif prob >= 0.9999:
+		prob = 0.9999
+
+	var p_name := str(p_rec.get("name", equip.get_base().get("name", "?")))
+	r["outcomes"].append({
+		"text": "%s +%d" % [p_name, lv + 1],
+		"prob": prob,
+		"make": {"platina_level": lv + 1}
+	})
+	r["fail"] = maxf(0.0, 1.0 - prob)
+	r["fail_note"] = "thất bại giữ nguyên đồ Bạch Kim, mất Bổ Thiên Thạch & 1000 vạn lượng"
+	r["note"] = "Đặt thêm Mảnh Bổ Thiên Thạch (tiểu/trung/đại) vào ô phụ để tăng tỉ lệ thành công lên tối đa 100%."
+	r["platina_preview"] = preview_platina_bbcode(equip, lv + 1)
+
 # ---------------------------------------------------------------- thực hiện
 
 ## Chế tạo trên `profile` với ô theo uid (`uids` theo thứ tự ô; 1 uid được dùng nhiều lần nếu là chồng đủ số lượng) + vật phẩm phụ.
@@ -620,6 +790,13 @@ static func run(profile: PlayerProfile, op: int, uids: Array, alt_uids: Array = 
 				for a in alts:
 					_take(profile, a, 1)
 				return {"ok": true, "success": false, "message": "Ghép Đồ phổ thất bại — Đồ phổ vẫn còn, mất các nguyên liệu phụ."}
+		Op.PLATINA_UPGRADE:
+			if chosen < 0:   ## platina_upgrade.lua: thất bại giữ nguyên trang bị Bạch Kim, mất nguyên liệu & 1000 vạn lượng
+				for i in range(1, items.size()):
+					_take(profile, items[i], 1)
+				for a in alts:
+					_take(profile, a, 1)
+				return {"ok": true, "success": false, "message": "Thăng cấp Bạch Kim thất bại — trang bị Bạch Kim vẫn còn, mất vật liệu và 1.000 vạn lượng."}
 	if chosen < 0:
 		for it in items:
 			_take(profile, it, 1)
@@ -633,7 +810,7 @@ static func run(profile: PlayerProfile, op: int, uids: Array, alt_uids: Array = 
 		_take(profile, it, 1)
 	for a in alts:
 		_take(profile, a, 1)
-	if op == Op.ENCHASE:
+	if op == Op.ENCHASE or op == Op.PLATINA_FORGE or op == Op.PLATINA_UPGRADE:
 		result.durability = durability
 	if not profile.add_item(result):
 		## Hết chỗ: gốc vẫn tạo vật phẩm — ở đây trả về túi chắc chắn có chỗ vì vừa bỏ nguyên liệu ra.
@@ -674,6 +851,26 @@ static func _make_result(op: int, items: Array, make: Dictionary, rng: RandomNum
 			it.magic.append({"attrib": str(rr["attrib"]), "value": v, "name": str(rr["name"]), "prefix": pos % 2 == 0,
 				"mid": absi(int(rr["id"])), "mlv": j})
 			it.sockets -= 1
+			return it
+		Op.PLATINA_FORGE, Op.PLATINA_UPGRADE:
+			var src: ItemInstance = items[0]
+			var it := ItemInstance.from_dict(src.to_dict())
+			it.uid = ItemInstance.new_uid()
+			var target_lv := int(make.get("platina_level", 0))
+			it.platina_ratios = _extract_platina_ratios(src)
+			it.quality = ItemInstance.QUALITY_PLATINA
+			it.platina_level = clampi(target_lv, 0, PLATINA_MAX_LEVEL)
+			it.magic = build_platina_magic(src, it.platina_level)
+			if op == Op.PLATINA_FORGE:
+				var p_rec := ItemDatabase.get_platina_for_gold_index(src.gold_index)
+				var p_base: Array = p_rec.get("base", [])
+				if not p_base.is_empty():
+					var new_base := []
+					for entry in p_base:
+						new_base.append([entry[0], rng.randi_range(int(entry[1]), int(entry[2]))])
+					it.base_values = new_base
+			it.lock_state = ItemInstance.LOCK_NORMAL
+			it.trade_price = 0
 			return it
 	var out := ItemGenerator.generate_misc(str(make["mid"]), int(make.get("level", 0)), int(make.get("series", 0)))
 	out.ore_magic = int(make.get("ore_magic", 0))
