@@ -1335,6 +1335,41 @@ engine.preloadFile = function (file, path) {
 		initializing = false;
 	}
 
+	// Dich danh sach tinh nang thieu cua Godot sang tieng Viet: chi neu dung thu dang thieu
+	function buildMissingFeaturesMessage(missingFeatures) {
+		const LABELS = {
+			'WebGL2': 'WebGL2 (đồ họa 3D): trình duyệt chưa bật hoặc thiết bị không hỗ trợ.',
+			'Fetch': 'Fetch (tải dữ liệu): trình duyệt quá cũ, hãy cập nhật.',
+			'Secure Context': 'Kết nối bảo mật: hãy mở game bằng địa chỉ https://',
+			'Cross-Origin Isolation': 'SharedArrayBuffer (đa luồng): trình duyệt quá cũ hoặc máy chủ web chưa cấu hình đúng.',
+			'SharedArrayBuffer': 'SharedArrayBuffer (đa luồng): trình duyệt quá cũ hoặc máy chủ web chưa cấu hình đúng.',
+		};
+		const names = missingFeatures.map((item) => item.split(' - ')[0]);
+		const lines = ['Không thể chạy game vì thiếu:'];
+		names.forEach((name, i) => {
+			const line = '• ' + (LABELS[name] || missingFeatures[i]);
+			if (!lines.includes(line)) lines.push(line);
+		});
+
+		// iPadOS tu nhan la Macintosh nen phai xet them man hinh cam ung
+		const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent)
+			|| (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+		const noWebGL = names.includes('WebGL2');
+		const outdated = noWebGL || names.includes('Fetch')
+			|| (window.isSecureContext && (names.includes('SharedArrayBuffer') || names.includes('Cross-Origin Isolation')));
+		if (isIOS && outdated) {
+			const steps = ['Cập nhật iOS / iPadOS lên 16.4 trở lên (Cài đặt > Cài đặt chung > Cập nhật phần mềm).'];
+			if (noWebGL) {
+				steps.push('Nếu đang bật Chế độ phong tỏa (Lockdown Mode): vào Cài đặt > Quyền riêng tư & Bảo mật > Chế độ phong tỏa > Cấu hình duyệt web, rồi tắt cho trình duyệt đang dùng.');
+			}
+			steps.push('Đóng hẳn trình duyệt rồi mở lại game.');
+			steps.push('Nếu vẫn lỗi, hãy chơi trên máy tính.');
+			lines.push('', 'Cách khắc phục trên iPhone / iPad:');
+			steps.forEach((step, i) => lines.push((i + 1) + '. ' + step));
+		}
+		return lines.join('\\n');
+	}
+
 	// Tu dong don sach console lien tuc
 	const consoleCleaner = setInterval(function () {
 		try { window.console.clear(); } catch (e) {}
@@ -1366,8 +1401,7 @@ engine.preloadFile = function (file, path) {
 				window.location.reload();
 			}).catch(() => {});
 		} else {
-			const missingMsg = 'Lỗi tương thích:\\nTrình duyệt cần hỗ trợ WebAssembly và SharedArrayBuffer để chạy game.\\n' + missing.join('\\n');
-			displayFailureNotice(missingMsg);
+			displayFailureNotice(buildMissingFeaturesMessage(missing));
 		}
 	} else {
 		
