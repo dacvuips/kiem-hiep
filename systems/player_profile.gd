@@ -32,6 +32,8 @@ var songjin_points: int = 0
 ## Bộ đếm tuần của Quân Nhu Quan (SongjinExchange): {w, p, pw, pp, ex, cl} — điểm tuần (bảng vô song mãnh tướng), điểm đã đổi EXP,
 ## tuần đã nhận thưởng top. Chỉ game server ghi.
 var songjin_week: Dictionary = {}
+## Thịt chăn nuôi Sơn Trang lúc online (MeatExchange): {id: số miếng, _q, _t}. Chỉ game server ghi.
+var farm_meat: Dictionary = {}
 ## Điểm xếp hạng Đấu Trường Võ Lâm (PK): thắng +10, thua -2 ở Đại hội võ lâm & Võ lâm Liên đấu.
 var pk_points: int = 0
 ## Ô vật phẩm nhanh: mã vật phẩm (misc_items) gán vào từng ô, "" = trống. Bản thường dùng 4 ô đầu (QuickItemBar); bản web
@@ -1261,6 +1263,7 @@ func to_dict() -> Dictionary:
 		"prestige": prestige,
 		"songjin_points": songjin_points,
 		"songjin_week": songjin_week.duplicate(),
+		"farm_meat": farm_meat.duplicate(),
 		"pk_points": pk_points,
 		"quick_items": quick_items.duplicate(),
 		"world_rank": world_rank,
@@ -1341,6 +1344,9 @@ static func from_dict(data: Dictionary) -> PlayerProfile:
 	if data.get("songjin_week") is Dictionary:
 		for k in data["songjin_week"]:
 			profile.songjin_week[str(k)] = int(data["songjin_week"][k])
+	if data.get("farm_meat") is Dictionary:
+		for k in data["farm_meat"]:
+			profile.farm_meat[str(k)] = int(data["farm_meat"][k])
 	profile.pk_points = maxi(0, int(data.get("pk_points", 0)))
 	var qi: Variant = data.get("quick_items", [])
 	for i in mini(profile.quick_items.size(), (qi as Array).size() if qi is Array else 0):

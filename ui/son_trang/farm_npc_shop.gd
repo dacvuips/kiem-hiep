@@ -287,9 +287,9 @@ const SHOP_CATALOG := {
 				"icon": "mailk.png",
 				"price_gold": 70,
 				"price_xu": 0,
-				"desc": "Trâu cày kéo khỏe khoắn (3 phút), sản xuất dòng Sữa Trâu Thơm béo ngậy.",
+				"desc": "Trâu cày kéo khỏe khoắn (3 phút), thu hoạch Thịt Trâu Tươi.",
 				"category_tag": "Gia Súc Lớn",
-				"harvest_prod": "Sữa Trâu Thơm",
+				"harvest_prod": "Thịt Trâu Tươi",
 				"grow_time": 180,
 				"gold_reward": 95
 			},
@@ -301,9 +301,9 @@ const SHOP_CATALOG := {
 				"icon": "bainianqixingcao.png",
 				"price_gold": 100,
 				"price_xu": 0,
-				"desc": "Động vật quý hiếm (4 phút), thu hoạch Nhung Hươu Quý đại bổ nguyên khí.",
+				"desc": "Động vật quý hiếm (4 phút), thu hoạch Thịt Hươu Tươi.",
 				"category_tag": "Động Vật Quý",
-				"harvest_prod": "Nhung Hươu Quý",
+				"harvest_prod": "Thịt Hươu Tươi",
 				"grow_time": 240,
 				"gold_reward": 130
 			},

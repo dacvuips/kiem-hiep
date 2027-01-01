@@ -154,6 +154,12 @@ const WORLD_WEATHER_ICON := {
 	WorldClock.Weather.TROI_QUANG: "🌤️",
 }
 
+## EXP nhân vật mỗi giây ngồi gần đống lửa Sơn Trang (tuyết rơi x2) — dùng chung cho máy chơi offline, chữ nổi và game server.
+const CAMPFIRE_EXP_PER_SEC := 2000
+
+static func campfire_exp() -> int:
+	return int(CAMPFIRE_EXP_PER_SEC * float(get_weather_info().get("campfire_bonus", 1.0)))
+
 ## Lấy thông tin chi tiết đầy đủ của thời tiết
 static func get_weather_info(w: int = -1) -> Dictionary:
 	var target_w: Weather = (get_current_weather() if w < 0 else w) as Weather

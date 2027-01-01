@@ -1,5 +1,7 @@
 extends RefCounted
 class_name LivestockManager
+
+const MeatExchange := preload("res://systems/son_trang/meat_exchange.gd")
 ## Quản lý đàn gia súc (Khu Chăn Nuôi) trên Nguyệt Ca Đảo (Tọa độ 194/193).
 ## - Từng con thú có thanh đói (hunger) và thời gian sắp thu hoạch (countdown).
 ## - Nếu thanh đói và chỉ số đói bằng 0 -> Thời gian thu hoạch TẠM DỪNG cho tới khi được cho ăn.
@@ -208,6 +210,12 @@ class AnimalInfo:
 			"pos_y": pos_y
 		}
 
+	func fix_meat_id() -> void:
+		var id := MeatExchange.fix_id(product_id)
+		if id != product_id:
+			product_id = id
+			product_name = str(MeatExchange.recipe(id)["name"])
+
 	func from_dict(d: Dictionary) -> void:
 		index = int(d.get("index", 0))
 		level = clampi(int(d.get("level", 1)), 1, 5)
@@ -224,6 +232,7 @@ class AnimalInfo:
 		max_thirst = float(d.get("max_thirst", 100.0))
 		product_name = str(d.get("product_name", "Thịt Heo Sạch"))
 		product_id = str(d.get("product_id", "produce_pork"))
+		fix_meat_id()   ## thú mua từ bản cũ đang nuôi trong chuồng
 		gold_reward = int(d.get("gold_reward", 60))
 		exp_reward = int(d.get("exp_reward", 30))
 		care_count = int(d.get("care_count", 0))
@@ -409,6 +418,7 @@ func adopt_animal(d: Dictionary) -> bool:
 	var hp := str(d.get("harvest_prod", ""))
 	new_animal.product_name = hp if hp != "" else ("Thịt " + new_animal.name)
 	new_animal.product_id = str(d.get("prod_id", "prod_" + new_animal.animal_id))
+	new_animal.fix_meat_id()
 	new_animal.gold_reward = int(d.get("price_gold", 50)) + 20
 	new_animal.exp_reward = int(new_animal.gold_reward / 2)
 	new_animal.state = AnimalState.GROWING

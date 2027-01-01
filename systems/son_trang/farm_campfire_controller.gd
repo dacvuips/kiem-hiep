@@ -448,7 +448,7 @@ func _process(delta: float) -> void:
 
 func _check_player_warmth_notification() -> void:
 	var fuel: float = farm_mgr.campfire_fuel if farm_mgr else 0.0
-	if fuel <= 0.001:
+	if fuel <= 0.001 or not farm_mgr.can_receive_campfire_exp():
 		return
 	
 	var player = get_tree().get_first_node_in_group("player")
@@ -461,11 +461,7 @@ func _check_player_warmth_notification() -> void:
 
 func _spawn_exp_text(player: Node2D) -> void:
 	var lbl := Label.new()
-	var mult: float = 1.0
-	var w_info := FarmTimeSystem.get_weather_info()
-	if w_info.has("campfire_bonus"):
-		mult = float(w_info["campfire_bonus"])
-	var exp_val: int = int(2000 * mult)
+	var exp_val: int = FarmTimeSystem.campfire_exp()
 	lbl.text = "🔥 +%d EXP Tu Vi  +20 Sơn Trang" % exp_val
 	lbl.add_theme_font_size_override("font_size", 14)
 	lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.25))

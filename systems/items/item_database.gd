@@ -473,7 +473,7 @@ static func get_misc(misc_id: String) -> Dictionary:
 				"name": "Rương Bách Thú Sơn Trang",
 				"intro": "Bảo rương quý giá thu được khi đổi thịt thú nuôi cho Trù Thần. Mở ra nhận Trang Bị Quý, Tiên Thảo Lộ, Thủy Tinh, và tỷ lệ CỰC HIẾM rớt Tuyệt Kỹ 150, Bí Kíp 180!",
 				"icon": "item_goldenbox",
-				"price": 100000,
+				"price": 2000,
 				"level": 1,
 				"stack": 50,
 				"width": 1,

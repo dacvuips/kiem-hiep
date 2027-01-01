@@ -123,6 +123,9 @@ class Conn:
 	## Kết nối SẢNH (Character Hub, NetProto.HELLO_HUB): nhân vật không đứng trên map (không vào lưới tầm nhìn, room_id -1 = không
 	## "gần" ai), chỉ được gửi các gói trong HUB_ALLOWED — dùng cho Chợ, giao dịch theo ID, chat, tổ đội, bang, bạn bè từ Hub.
 	var hub := false
+	## Sưởi lửa Sơn Trang (C_ITEM_OP "campfire"): số giây còn được nhận EXP, nạp theo giờ server (_on_campfire).
+	var campfire_budget := 0.0
+	var campfire_at := -100.0
 	var stall_open := false
 	var stall_title := ""
 	## C_PROFILE đến dồn (quá MAX_PROFILE_PER_SEC): giữ bản mới nhất, xử lý ở tick sau thay vì bỏ.
@@ -1626,10 +1629,12 @@ func _with_exp_enhance(c: Conn, got: int) -> int:
 		got = int(round(got * (1.0 + float(exp_p) / 100.0)))
 	return got
 
-func _give_exp(c: Conn, got: int) -> void:
+## kill = EXP hạ quái: nhân hệ số exp_mult của web Admin.
+func _give_exp(c: Conn, got: int, kill := true) -> void:
 	if got <= 0 or c.profile == null or c.pubg_match != 0 or c.lonxon_host != 0 or c.profile.level >= PlayerProfile.MAX_LEVEL:
 		return
-	got = int(got * exp_mult)
+	if kill:
+		got = int(got * exp_mult)
 	var before := c.profile.level
 	c.profile.add_exp(got)
 	c.data["level"] = c.profile.level
@@ -3039,14 +3044,80 @@ func _on_songjin(c: Conn, text: String) -> void:
 		_save(c)
 	notice(c, str(r.get("message", "")))
 
+## Ngồi gần đống lửa Sơn Trang (map riêng trên máy người chơi, nối bằng kết nối sảnh): mỗi giây game xin 1 lần. Server không thấy
+## vị trí trong Sơn Trang nên khoá theo GIỜ SERVER: gửi dồn cỡ nào cũng tối đa 1 lượt / giây (dư 1 lượt bù lệch nhịp mạng).
+const CAMPFIRE_BURST := 2.0
+
+func _on_campfire(c: Conn) -> void:
+	if not c.hub:
+		return
+	c.campfire_budget = minf(CAMPFIRE_BURST, c.campfire_budget + _now - c.campfire_at)
+	c.campfire_at = _now
+	if c.campfire_budget < 1.0:
+		return
+	c.campfire_budget -= 1.0
+	_give_exp(c, FarmTimeSystem.campfire_exp(), false)
+
+const MeatExchange := preload("res://systems/son_trang/meat_exchange.gd")
+
+## Thu hoạch thú trong Sơn Trang (kết nối sảnh): cất thịt vào hồ sơ server.
+func _on_meat_add(c: Conn, id: String, n: int) -> void:
+	if not c.hub:
+		return
+	var err := MeatExchange.deposit(c.profile, id, n, int(Time.get_unix_time_from_system()))
+	if err != "":
+		notice(c, err)
+		send_profile(c)   ## máy đã cộng tạm -> trả về số đúng
+		return
+	c.data["farm_meat"] = c.profile.farm_meat.duplicate()
+	c.dirty = true
+
+## Đổi thịt ở Trù Thần: trừ thịt + trao EXP, lượng, rương trong 1 lần, lưu ngay.
+func _on_meat_exchange(c: Conn, id: String, n: int) -> void:
+	if not c.hub:
+		return
+	if not c.pending_profile.is_empty():   ## bản game gửi ngay trước lệnh này: gộp trước, không thì nó đè mất rương vừa trao
+		_apply_profile(c, c.pending_profile, c.pending_ack)
+	var r := MeatExchange.exchange(c.profile, id, n, int(Time.get_unix_time_from_system()))
+	if r["error"] != "":
+		notice(c, r["error"])
+		return
+	_give_exp(c, int(r["exp"]), false)
+	profile_changed(c)
+	_save(c)
+	notice(c, r["text"])   ## sau S_PROFILE: bảng Trù Thần dựa vào thứ tự này
+
+## Mở Rương Bách Thú: server tung thưởng, trừ rương, trao đồ + lượng + EXP, lưu ngay.
+func _on_chest_open(c: Conn, uid: String) -> void:
+	if c.pubg_match != 0 or c.lonxon_host != 0:
+		return   ## hồ sơ tạm
+	if not c.pending_profile.is_empty():
+		_apply_profile(c, c.pending_profile, c.pending_ack)
+	for it in c.profile.inventory:
+		if it.uid == uid and uid != "" and it.misc_id == MeatExchange.CHEST_ID:
+			var r := ItemConsumer.open_ruong_bach_thu(c.profile, it, false)
+			if r["ok"]:
+				_give_exp(c, int(r["exp"]), false)
+				profile_changed(c)
+				_save(c)
+			notice(c, str(r["message"]))
+			return
+	notice(c, "Không tìm thấy Rương Bách Thú trong hành trang.")
+
 func _on_item_op(c: Conn, text: String) -> void:
 	if c.profile == null:
 		return
-	if c.trade != null or c.profile.stall_open:
-		notice(c, "Đang giao dịch / bày bán, không thể sắp xếp hành trang.")
-		return
 	var a = JSON.parse_string(text)
 	if not a is Dictionary:
+		return
+	if str(a.get("op", "")) == "campfire":
+		_on_campfire(c)
+		return
+	if str(a.get("op", "")) == "meat_add":
+		_on_meat_add(c, str(a.get("id", "")), int(a.get("n", 0)))
+		return
+	if c.trade != null or c.profile.stall_open:
+		notice(c, "Đang giao dịch / bày bán, không thể sắp xếp hành trang.")
 		return
 	var err := ""
 	match str(a.get("op", "")):
@@ -3054,6 +3125,12 @@ func _on_item_op(c: Conn, text: String) -> void:
 			err = c.profile.split_stack(str(a.get("uid", "")).left(32), clampi(int(a.get("n", 0)), 0, 1_000_000))
 		"merge":
 			err = c.profile.merge_stack(str(a.get("from", "")).left(32), str(a.get("to", "")).left(32))
+		"meat_exchange":
+			_on_meat_exchange(c, str(a.get("id", "")), int(a.get("n", 0)))
+			return
+		"chest_open":
+			_on_chest_open(c, str(a.get("uid", "")).left(32))
+			return
 		"mantle":
 			## Phi Phong 6-1-15 ép vào áo đang mặc (KItemList::Mantle gốc) — đổi trang bị nên tính lại ngoại hình + lưu ngay.
 			var r := MantlePress.apply(c.profile, str(a.get("uid", "")).left(32))

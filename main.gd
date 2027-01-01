@@ -13,6 +13,7 @@ var elapsed_time: float = 0.0
 @onready var status_hud: PlayerStatusHud = $UI/PlayerStatusHud
 
 const HUB_SCENE_PATH := "res://ui/character_hub/CharacterHub.tscn"
+const ManorSession := preload("res://net/client/manor_session.gd")
 
 var _skill_book_open: bool = false
 
@@ -605,6 +606,10 @@ func _enter_main_map() -> void:
 	else:
 
 		ChatBox.attach($UI)   ## offline vẫn có ô chat Gần (online: NetWorldSync tự thêm)
+
+		## Sơn Trang lúc online: map riêng trên máy nhưng vẫn giữ kết nối sảnh để server cộng EXP đống lửa + lưu nhân vật.
+		if GameManager.is_manor_mode() and NetWorldSync.is_online_mode():
+			add_child(ManorSession.create(get_tree().get_first_node_in_group("player")))
 
 	if not battle.is_empty():
 
@@ -2369,9 +2374,9 @@ func _on_exit_confirmed() -> void:
 
 	if GameManager.local_profile != null:
 
-		if AccountApi.is_gm():
+		if AccountApi.is_gm() or GameManager.is_manor_mode():
 
-			## GM: lưu toàn bộ tiến trình khi thoát trận
+			## GM: lưu toàn bộ tiến trình khi thoát trận. Sơn Trang không phải trận đấu: EXP sưởi lửa, tiền, đồ phải giữ lại.
 
 			SaveManager.save_profile(GameManager.local_profile)
 

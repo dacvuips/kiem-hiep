@@ -5,6 +5,7 @@ extends RefCounted
 ## Áp dụng cho toàn bộ các vật phẩm tiêu hao, rương báu, lễ hộp, đan dược, bí kíp, lệnh bài...
 ## Hoạt động được ở cả trong trận đấu (Map) và ngoài sảnh (CharacterHub).
 
+const MeatExchange := preload("res://systems/son_trang/meat_exchange.gd")
 const HUB_SCENE_PATH := "res://ui/character_hub/CharacterHub.tscn"
 const TOWN_PORTAL_IDS: Array[String] = ["6_1_438", "5_0_0"]
 
@@ -729,8 +730,14 @@ static func use_item(profile: PlayerProfile, item: ItemInstance, player: Node = 
 
 	# 12.6. RƯƠNG BÁCH THÚ SƠN TRANG (ruong_bach_thu_son_trang)
 	if mid == "ruong_bach_thu_son_trang":
-		_consume_one(profile, item, index)
-		return open_ruong_bach_thu(profile)
+		## Online: server mở trên hồ sơ của nó (C_ITEM_OP "chest_open") — mở trên máy thì đồ + EXP bị server bỏ, mất rương.
+		if NetClient.is_in_world():
+			NetClient.send_profile(profile.to_dict())   ## lượng / đồ vừa đổi trên máy: gộp trước khi server gửi bản chuẩn về
+			NetClient.send_item_op("chest_open", {"uid": item.ensure_uid()})
+			return {"ok": false, "message": ""}
+		if GameModeManager.is_online():
+			return {"ok": false, "message": "Mất kết nối máy chủ, chưa mở được %s." % item_name}
+		return open_ruong_bach_thu(profile, item)
 
 	# 12.7. BAO HOÀNG KIM (6_1_1476) - Thường nhận từ Dã Tẩu hoặc sự kiện
 	# Mô tả: "Sử dụng sẽ có xác suất nhận được một trong những vật phẩm sau: vũ khí hoặc trang bị Hoàng Kim, Thần bí khoáng thạch, Huyền tinh khoáng thạch cấp 8 và túi may mắn (đại)."
@@ -1162,28 +1169,26 @@ static func use_item(profile: PlayerProfile, item: ItemInstance, player: Node = 
 
 ## MỞ RƯƠNG BÁCH THÚ SƠN TRANG (Phần thưởng khi đổi thịt thú nuôi cho NPC Trù Thần)
 ## Mở ra nhận:
-## 1. Lượng lớn EXP & Ngân lượng
-## 2. Trang Bị Quý: 15% Hoàng Kim Môn Phái, 85% Trang bị Xanh Cực Phẩm Cấp 9-10 (4-6 dòng)
-## 3. Tiên Thảo Lộ (50% cơ hội rơi Tiên Thảo Lộ Đặc Biệt hoặc Thường)
-## 4. Thủy Tinh / Tinh Hồng Bảo Thạch (40% cơ hội)
-## 5. CỰC HIẾM: Ngẫu nhiên Bí Kíp 180 của 15 phái (~2.5% tỷ lệ) hoặc Đại Thành Bí Kíp 150 (~5.0% tỷ lệ)
-static func open_ruong_bach_thu(profile: PlayerProfile) -> Dictionary:
+## 1. EXP (tính vào giới hạn ngày MeatExchange.EXP_PER_DAY) & Ngân lượng
+## 2. Trang Bị Quý: 3% Hoàng Kim Môn Phái, 97% Trang bị Xanh Cực Phẩm Cấp 9-10 (4-6 dòng)
+## 3. Tiên Thảo Lộ (30% cơ hội rơi Tiên Thảo Lộ Đặc Biệt hoặc Thường)
+## 4. Thủy Tinh / Tinh Hồng Bảo Thạch (20% cơ hội)
+## 5. CỰC HIẾM: Ngẫu nhiên Bí Kíp 180 của 15 phái (0,1%) hoặc Đại Thành Bí Kíp 150 (0,3%)
+## `chest` = món rương bị trừ 1 cái (null = không trừ). Đủ chỗ cho MỌI món thưởng mới mở, thiếu chỗ thì giữ nguyên rương.
+## give_exp = false: không cộng EXP vào hồ sơ, trả ở khoá "exp" để game server tự cộng (báo lên cấp).
+static func open_ruong_bach_thu(profile: PlayerProfile, chest: ItemInstance = null, give_exp := true) -> Dictionary:
 	if profile == null:
 		return {"ok": false, "message": "Không tìm thấy hồ sơ nhân vật!"}
 
-	var gained_exp := randi_range(300000, 800000)
-	var gained_gold := randi_range(50000, 150000)
-	profile.add_exp(gained_exp)
-	profile.gold += gained_gold
+	var gained_exp := randi_range(20000, 50000)
+	var gained_gold := randi_range(1000, 3000)
+	var items: Array[ItemInstance] = []
 
-	var rewards_text: Array[String] = [
-		"+ %s EXP" % _fmt(gained_exp),
-		"+ %s Lượng" % _fmt(gained_gold)
-	]
+	var rewards_text: Array[String] = ["+ %s Lượng" % _fmt(gained_gold)]
 
 	# 1. ĐỒ TRANG BỊ
 	var equip_item: ItemInstance = null
-	if randf() < 0.15:
+	if randf() < 0.03:
 		equip_item = ItemGenerator.generate_gold(randi_range(0, 4790), randi_range(7, 10))
 		if equip_item != null:
 			rewards_text.append("✨ [HOÀNG KIM] %s" % equip_item.get_display_name())
@@ -1193,45 +1198,45 @@ static func open_ruong_bach_thu(profile: PlayerProfile) -> Dictionary:
 		if equip_item != null:
 			rewards_text.append("🛡️ [Trang Bị] %s (%d dòng)" % [equip_item.get_display_name(), equip_item.magic.size()])
 	if equip_item != null:
-		profile.add_item(equip_item)
+		items.append(equip_item)
 
 	# 2. TIÊN THẢO LỘ
-	if randf() < 0.50:
+	if randf() < 0.30:
 		var ttl_id := "6_1_1181" if randf() < 0.50 else "6_1_71"
 		var ttl_count := randi_range(1, 2)
 		var ttl_item := ItemGenerator.generate_misc(ttl_id, 0, 0, ttl_count)
 		if ttl_item != null:
-			profile.add_item(ttl_item)
+			items.append(ttl_item)
 			rewards_text.append("🌿 %dx %s" % [ttl_count, ttl_item.get_display_name()])
 
 	# 3. THỦY TINH & BẢO THẠCH
-	if randf() < 0.40:
+	if randf() < 0.20:
 		var gem_ids := ["4_238_1", "4_239_1", "4_240_1", "4_353_1"]
 		var gem_item := ItemGenerator.generate_misc(gem_ids.pick_random(), 0, 0, 1)
 		if gem_item != null:
-			profile.add_item(gem_item)
+			items.append(gem_item)
 			rewards_text.append("💎 1x %s" % gem_item.get_display_name())
 
-	# 4. SKILL 180 (CỰC HIẾM ~2.5%): Ngẫu nhiên Bí Kíp 180 trong 15 Môn Phái
+	# 4. SKILL 180 (CỰC HIẾM 0,1%): Ngẫu nhiên Bí Kíp 180 trong 15 Môn Phái
 	var got_skill_180 := false
-	if randf() < 0.025:
+	if randf() < 0.001:
 		var b180_keys := BIKIP_180_MAP.keys()
 		var picked_180: String = b180_keys.pick_random()
 		var b180_item := ItemGenerator.generate_misc(picked_180, 0, 0, 1)
 		if b180_item != null:
-			profile.add_item(b180_item)
+			items.append(b180_item)
 			var sk_info: Dictionary = BIKIP_180_MAP.get(picked_180, {})
 			var sk_name: String = str(sk_info.get("name", "Bí Kíp 180"))
 			var s_name: String = str(sk_info.get("sect_name", "Môn Phái"))
 			rewards_text.append("⭐ [CỰC HIẾM] Bí Kíp 180 [%s] (%s)!" % [sk_name, s_name])
 			got_skill_180 = true
 
-	# 5. SKILL 150 (CỰC HIẾM ~5.0%): Rơi [Đại Thành Bí Kíp 150]
+	# 5. SKILL 150 (CỰC HIẾM 0,3%): Rơi [Đại Thành Bí Kíp 150]
 	var got_skill_150 := false
-	if not got_skill_180 and randf() < 0.050:
+	if not got_skill_180 and randf() < 0.003:
 		var b150_item := ItemGenerator.generate_misc("6_1_30446", 0, 0, 1)
 		if b150_item != null:
-			profile.add_item(b150_item)
+			items.append(b150_item)
 			rewards_text.append("🌟 [CỰC HIẾM] [Đại Thành Bí Kíp 150] (+5 Điểm Kỹ Năng)!")
 			got_skill_150 = true
 
@@ -1239,7 +1244,26 @@ static func open_ruong_bach_thu(profile: PlayerProfile) -> Dictionary:
 	if got_skill_180 or got_skill_150:
 		title_msg = "🎊 [ĐẠI CÁT ĐẠI LỢI] Khí Vận Hanh Thông! Mở Rương Bách Thú Nhận Tuyệt Phẩm!"
 
+	if chest != null:
+		chest.ensure_uid()
+	## Thử trên bản sao trước (bản sao cũng trừ rương: ô rương vừa trống dùng được).
+	for p: PlayerProfile in [PlayerProfile.from_dict(profile.to_dict()), profile]:
+		if chest != null:
+			var at := p.inventory.find_custom(func(x: ItemInstance) -> bool: return x.uid == chest.uid)
+			if at < 0:
+				return {"ok": false, "message": "Vật phẩm không còn trong hành trang."}
+			_consume_one(p, p.inventory[at], at)
+		for it in items:
+			if not p.add_item(ItemInstance.from_dict(it.to_dict())):
+				return {"ok": false, "message": "Hành trang không đủ chỗ, hãy dọn bớt rồi mở rương."}
+	var got_exp := MeatExchange.take_exp(profile, gained_exp, int(Time.get_unix_time_from_system()))
+	rewards_text.push_front(MeatExchange.exp_text(got_exp, gained_exp))
+	if give_exp:
+		profile.add_exp(got_exp)
+	profile.gold = mini(PlayerProfile.MAX_GOLD, profile.gold + gained_gold)
+
 	return {
 		"ok": true,
+		"exp": got_exp,
 		"message": "%s\n%s" % [title_msg, "\n".join(rewards_text)]
 	}

@@ -1279,6 +1279,10 @@ func _open_animal_action_modal(idx: int) -> void:
 func _harvest(idx: int, pos: Vector2) -> void:
 	if farm_mgr == null or farm_mgr.livestock_mgr == null:
 		return
+	var herd: Array = farm_mgr.livestock_mgr.animals
+	if idx >= 0 and idx < herd.size() and not farm_mgr.can_store_meat(herd[idx].product_id):
+		_show_floating_text("Chưa kết nối máy chủ, hãy thu hoạch lại sau.", pos)
+		return
 	var res: Dictionary = farm_mgr.livestock_mgr.harvest_animal(idx)
 	if res.get("success", false):
 		var prod_id: String = str(res.get("product_id", ""))
@@ -1286,11 +1290,11 @@ func _harvest(idx: int, pos: Vector2) -> void:
 		var exp_reward: int = int(res.get("exp", 30))
 		var meat_cnt: int = maxi(1, int(res.get("meat_count", 1)))
 
-		farm_mgr.add_to_chest(prod_id, meat_cnt, false)
+		farm_mgr.store_animal_product(prod_id, meat_cnt)
 		farm_mgr.add_farm_exp(exp_reward)
 		farm_mgr.save_farm_data()
 
-		_show_floating_text("✨ Thu hoạch x%d %s!\n(+%d Exp nông trại)\n🍗 Hãy gặp NPC Trù Thần (194/191) để đổi thịt lấy Bách Thú Bảo Rương!" % [meat_cnt, prod_name, exp_reward], pos)
+		_show_floating_text("✨ Thu hoạch x%d %s!\n(+%d Exp nông trại)\n🍗 Hãy gặp NPC Trù Thần (194/191) để đổi thịt lấy EXP, Lượng và cơ hội ra Bách Thú Bảo Rương!" % [meat_cnt, prod_name, exp_reward], pos)
 
 func _show_floating_text(text: String, pos: Vector2) -> void:
 	var lbl := Label.new()

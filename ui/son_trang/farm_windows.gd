@@ -1307,48 +1307,8 @@ static func get_item_meta(item_id: String, is_supply: bool) -> Dictionary:
 # NPC TRÙ THẦN SƠN TRANG - GIAO DIỆN ĐỔI THỊT THÚ LẤY EXP, TIỀN VÀ RƯƠNG BÁCH THÚ
 # ==============================================================================
 
-const MEAT_RECIPES := [
-	{
-		"id": "produce_pork",
-		"name": "Thịt Heo Sạch",
-		"icon": "zhurou.png",
-		"source_desc": "Thu hoạch từ Heo Trắng (Khu Vật Nuôi)",
-		"exp": 150000,
-		"gold": 30000,
-		"farm_exp": 30,
-		"chest": 1
-	},
-	{
-		"id": "produce_wild_pork",
-		"name": "Thịt Heo Rừng",
-		"icon": "zhurou.png",
-		"source_desc": "Thu hoạch từ Heo Rừng (Khu Vật Nuôi)",
-		"exp": 200000,
-		"gold": 45000,
-		"farm_exp": 40,
-		"chest": 1
-	},
-	{
-		"id": "produce_buffalo_meat",
-		"name": "Thịt Trâu Tươi",
-		"icon": "zhurou.png",
-		"source_desc": "Thu hoạch từ Trâu Cày (Khu Vật Nuôi)",
-		"exp": 250000,
-		"gold": 60000,
-		"farm_exp": 50,
-		"chest": 1
-	},
-	{
-		"id": "produce_deer_meat",
-		"name": "Thịt Hươu Tươi",
-		"icon": "zhurou.png",
-		"source_desc": "Thu hoạch từ Hươu Sao (Khu Vật Nuôi)",
-		"exp": 350000,
-		"gold": 90000,
-		"farm_exp": 70,
-		"chest": 1
-	}
-]
+const MeatExchange := preload("res://systems/son_trang/meat_exchange.gd")
+const MEAT_RECIPES := MeatExchange.RECIPES
 
 ## Mở bảng Giao Diện NPC Trù Thần: Đổi các miếng thịt thu hoạch từ chăn nuôi lấy EXP, Tiền và Rương Bách Thú
 static func open_meat_exchange(parent: Node) -> void:
@@ -1441,7 +1401,7 @@ static func open_meat_exchange(parent: Node) -> void:
 	title_vbox.add_child(title_lbl)
 
 	var subtitle_lbl := Label.new()
-	subtitle_lbl.text = "📍 Tọa độ 194/191 • Thu mua thịt tươi chăn nuôi: Mỗi miếng đổi lấy Lượng lớn EXP, Tiền & 1 Rương Bách Thú!"
+	subtitle_lbl.text = "📍 Tọa độ 194/191 • Thu mua thịt tươi chăn nuôi: đổi lấy EXP, Lượng và cơ hội nhận Rương Bách Thú"
 	subtitle_lbl.add_theme_color_override("font_color", Color(0.72, 0.82, 0.9))
 	subtitle_lbl.add_theme_font_size_override("font_size", 11)
 	title_vbox.add_child(subtitle_lbl)
@@ -1498,17 +1458,25 @@ static func open_meat_exchange(parent: Node) -> void:
 	list_vbox.add_theme_constant_override("separation", 8)
 	scroll.add_child(list_vbox)
 
+	var online: bool = gm != null and gm.is_online_mode()
+	var net = root.get_node_or_null("NetClient") if root != null else null
+	var pending := {}   ## lần đổi đang chờ server trả lời
+
 	# Callback dựng lại danh sách khi người chơi đổi thịt
-	var refresh_list: Callable
-	refresh_list = func():
+	var self_ref := {}   ## lambda chép biến lúc tạo nên không tự gọi được chính nó, phải qua Dictionary
+	var refresh_list := func():
 		for ch in list_vbox.get_children():
 			ch.queue_free()
+
+		if profile != null:
+			subtitle_lbl.text = "📍 Tọa độ 194/191 • Đổi thịt lấy EXP, Lượng, cơ hội ra Rương • Hôm nay còn nhận được %s EXP" % _fmt(
+				MeatExchange.exp_left(profile, int(Time.get_unix_time_from_system())))
 
 		var total_available_meat := 0
 
 		for recipe in MEAT_RECIPES:
 			var meat_id: String = recipe["id"]
-			var cur_cnt: int = int(farm_mgr.farm_chest_produce.get(meat_id, 0)) if farm_mgr else 0
+			var cur_cnt: int = farm_mgr.get_meat_count(meat_id) if farm_mgr else 0
 			total_available_meat += cur_cnt
 
 			var row := PanelContainer.new()
@@ -1559,8 +1527,8 @@ static func open_meat_exchange(parent: Node) -> void:
 			ivbox.add_child(name_row)
 
 			var rwd_lbl := Label.new()
-			rwd_lbl.text = "🎁 Mỗi miếng đổi: +%s EXP  •  +%s Lượng  •  +1 Rương Bách Thú  •  +%d EXP Nông Trại" % [
-				_fmt(recipe["exp"]), _fmt(recipe["gold"]), recipe["farm_exp"]
+			rwd_lbl.text = "🎁 Mỗi miếng đổi: +%s EXP  •  +%s Lượng  •  %d%% ra Rương Bách Thú  •  +%d EXP Nông Trại" % [
+				_fmt(recipe["exp"]), _fmt(recipe["gold"]), roundi(float(recipe["chest"]) * 100.0), recipe["farm_exp"]
 			]
 			rwd_lbl.add_theme_font_size_override("font_size", 11)
 			rwd_lbl.add_theme_color_override("font_color", Color(0.85, 0.92, 1.0))
@@ -1582,34 +1550,32 @@ static func open_meat_exchange(parent: Node) -> void:
 			var exchange_action := func(count: int):
 				if farm_mgr == null or profile == null:
 					return
-				var available: int = int(farm_mgr.farm_chest_produce.get(meat_id, 0))
+				var available: int = farm_mgr.get_meat_count(meat_id)
 				if available < count or count <= 0:
 					return
-				# Trừ thịt
+				if online:
+					## Server trừ thịt + trao EXP, lượng, rương trên hồ sơ của nó; kết quả về ở on_profile / on_notice.
+					if not net.is_in_world():
+						_show_exchange_success_popup(win, "⚠️ Chưa Đổi Được", ["Chưa kết nối máy chủ game, hãy thử lại sau."])
+						return
+					if not pending.is_empty():
+						return
+					pending.merge({"id": meat_id, "left": available - count, "count": count, "recipe": recipe})
+					net.send_profile(profile.to_dict())   ## lượng vừa tiêu trong Sơn Trang: server trừ trước khi trao thưởng
+					net.send_item_op("meat_exchange", {"id": meat_id, "n": count})
+					return
+				var res := MeatExchange.reward(profile, meat_id, count, int(Time.get_unix_time_from_system()))
+				if res["error"] != "":
+					_show_exchange_success_popup(win, "⚠️ Chưa Đổi Được", [res["error"]])
+					return
 				farm_mgr.remove_from_chest(meat_id, count, false)
-				# Tặng EXP, Tiền, EXP Nông Trại
-				var total_exp: int = int(recipe["exp"]) * count
-				var total_gold: int = int(recipe["gold"]) * count
-				var total_f_exp: int = int(recipe["farm_exp"]) * count
-				profile.add_exp(total_exp)
-				profile.gold = mini(PlayerProfile.MAX_GOLD, profile.gold + total_gold)
-				farm_mgr.add_farm_exp(total_f_exp)
-
-				# Tặng Rương Bách Thú Sơn Trang
-				var chest_item := ItemGenerator.generate_misc("ruong_bach_thu_son_trang", 0, 0, count)
-				if chest_item != null:
-					profile.add_item(chest_item)
-
+				profile.add_exp(int(res["exp"]))
+				farm_mgr.add_farm_exp(int(recipe["farm_exp"]) * count)
 				farm_mgr.save_farm_data()
 
 				# Hiển thị thông báo kết quả
-				_show_exchange_success_popup(win, "🎉 Đổi Thành Công x%d %s!" % [count, recipe["name"]], [
-					"+ %s EXP Nhân Vật" % _fmt(total_exp),
-					"+ %s Ngân Lượng" % _fmt(total_gold),
-					"+ %dx [Rương Bách Thú Sơn Trang] (Đã vào túi đồ)" % count,
-					"+ %d EXP Nông Trại Sơn Trang" % total_f_exp
-				])
-				refresh_list.call()
+				_show_meat_result(win, recipe, count, res["text"])
+				self_ref["refresh"].call()
 
 			if cur_cnt >= 1:
 				var exchange_one_btn := Button.new()
@@ -1639,7 +1605,36 @@ static func open_meat_exchange(parent: Node) -> void:
 			rhbox.add_child(btn_box)
 			list_vbox.add_child(row)
 
+	self_ref["refresh"] = refresh_list
+	root_wrap.tree_exited.connect(func() -> void: self_ref.clear())   ## cắt vòng giữ nhau
 	refresh_list.call()
+
+	if online and net != null:
+		var on_profile := func(_data: Dictionary) -> void:
+			refresh_list.call()   ## kết quả đổi thịt / mở rương nằm ở thông báo server gửi ngay sau
+		var on_notice := func(text: String) -> void:
+			if pending.is_empty():
+				return
+			var done := pending.duplicate()
+			pending.clear()
+			if done.has("chest"):
+				_show_exchange_success_popup(win, "🎁 KẾT QUẢ MỞ RƯƠNG", [text])
+			elif farm_mgr.get_meat_count(done["id"]) == int(done["left"]):
+				farm_mgr.add_farm_exp(int(done["recipe"]["farm_exp"]) * int(done["count"]))
+				farm_mgr.save_farm_data()
+				_show_meat_result(win, done["recipe"], int(done["count"]), text)
+			else:
+				_show_exchange_success_popup(win, "⚠️ Chưa Đổi Được", [text])
+		## Rớt mạng giữa chừng: không còn câu trả lời để chờ, mở khoá nút (nối lại sẽ nhận hồ sơ đúng).
+		var on_lost := func(_code: String, _message: String) -> void: pending.clear()
+		## NetSocial nối tín hiệu này từ lúc vào Sơn Trang (trước cửa sổ) nên hồ sơ đã chép xong khi tới đây.
+		net.profile_received.connect(on_profile)
+		net.server_notice.connect(on_notice)
+		net.disconnected.connect(on_lost)
+		root_wrap.tree_exiting.connect(func() -> void:
+			net.profile_received.disconnect(on_profile)
+			net.server_notice.disconnect(on_notice)
+			net.disconnected.disconnect(on_lost), CONNECT_ONE_SHOT)
 
 	# 4. Footer
 	var footer := HBoxContainer.new()
@@ -1663,13 +1658,18 @@ static func open_meat_exchange(parent: Node) -> void:
 				chest_idx = i
 				break
 		if chest_idx >= 0:
+			if online and not pending.is_empty():
+				return
 			var res = ItemConsumer.use_item(profile, profile.inventory[chest_idx])
+			if online and str(res.get("message", "")) == "":
+				pending["chest"] = true   ## server mở: kết quả về ở on_notice
+				return
 			var msg: String = str(res.get("message", "Đã mở rương!"))
 			_show_exchange_success_popup(win, "🎁 KẾT QUẢ MỞ RƯƠNG", [msg])
 		else:
 			_show_exchange_success_popup(win, "⚠️ Chưa Có Rương Bách Thú", [
 				"Bạn hiện chưa có [Rương Bách Thú Sơn Trang] trong hành trang!",
-				"Hãy đổi các miếng thịt chăn nuôi ở trên để nhận rương nhé."
+				"Đổi thịt chăn nuôi ở trên để có cơ hội nhận rương nhé."
 			])
 	)
 	footer.add_child(open_chest_btn)
@@ -1704,6 +1704,12 @@ static func _apply_exchange_button_style(btn: Button, bg_col: Color, border_col:
 	btn.add_theme_stylebox_override("pressed", normal)
 	btn.add_theme_color_override("font_color", Color(0.95, 0.95, 0.95))
 	btn.add_theme_font_size_override("font_size", 11)
+
+static func _show_meat_result(win: Node, recipe: Dictionary, count: int, text: String) -> void:
+	_show_exchange_success_popup(win, "🎉 Đổi Thành Công x%d %s!" % [count, recipe["name"]], [
+		text,
+		"+ %d EXP Nông Trại Sơn Trang" % (int(recipe["farm_exp"]) * count)
+	])
 
 static func _show_exchange_success_popup(parent: Node, title: String, lines: Array) -> void:
 	var popup := PanelContainer.new()

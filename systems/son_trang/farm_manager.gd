@@ -202,13 +202,53 @@ func _tick_campfire_reward() -> void:
 	if gm == null or not gm.has_method("is_manor_mode") or not gm.is_manor_mode():
 		return
 	if gm != null and "local_profile" in gm and gm.local_profile != null:
-		# Nhận EXP nhân vật: 2000 exp mỗi 1s (theo thời tiết x2 khi có tuyết rơi)
-		var mult := 1.0
-		var w_info := FarmTimeSystem.get_weather_info()
-		if w_info.has("campfire_bonus"):
-			mult = float(w_info["campfire_bonus"])
-		gm.local_profile.add_exp(int(2000 * mult))
+		if not can_receive_campfire_exp():
+			return
+		if gm.is_online_mode():
+			## Online: cấp + EXP chỉ game server được đổi. Tự cộng trên máy thì ra Hub nhận S_PROFILE là tụt về cấp cũ
+			## -> xin server cộng (GameServer._on_campfire), ManorSession áp S_PROGRESS.
+			tree.root.get_node("NetClient").send_item_op("campfire")
+		else:
+			gm.local_profile.add_exp(FarmTimeSystem.campfire_exp())
+			var save_mgr = tree.root.get_node_or_null("SaveManager")
+			if save_mgr != null:
+				save_mgr.request_exp_save(gm.local_profile)
 		add_farm_exp(20)
+
+const MeatExchange := preload("res://systems/son_trang/meat_exchange.gd")
+
+func _online_profile() -> PlayerProfile:
+	var tree := Engine.get_main_loop() as SceneTree
+	var gm = tree.root.get_node_or_null("GameManager") if (tree and tree.root) else null
+	return gm.local_profile if gm != null and gm.is_online_mode() else null
+
+## Số thịt đổi được ở Trù Thần: online theo hồ sơ server, offline theo rương trên máy.
+func get_meat_count(id: String) -> int:
+	var p := _online_profile()
+	return MeatExchange.count_of(p, id) if p != null else int(farm_chest_produce.get(id, 0))
+
+## Online mà mất kết nối thì chưa cho thu hoạch thú lấy thịt (server không ghi nhận -> mất thịt).
+func can_store_meat(id: String) -> bool:
+	return MeatExchange.recipe(id).is_empty() or can_receive_campfire_exp()
+
+## Cất sản phẩm vừa thu hoạch từ thú: thịt online gửi server giữ, còn lại vào rương trên máy như cũ.
+func store_animal_product(id: String, n: int) -> void:
+	var p := _online_profile()
+	if p == null or MeatExchange.recipe(id).is_empty():
+		add_to_chest(id, n, false)
+		return
+	(Engine.get_main_loop() as SceneTree).root.get_node("NetClient").send_item_op("meat_add", {"id": id, "n": n})
+	p.farm_meat[id] = MeatExchange.count_of(p, id) + n   ## hiện ngay; server từ chối thì nó gửi lại bản chuẩn
+	farm_data_changed.emit()
+
+## Online mà chưa nối được game server thì không ai ghi nhận EXP -> không cộng, không hiện chữ "+EXP".
+func can_receive_campfire_exp() -> bool:
+	var tree := Engine.get_main_loop() as SceneTree
+	var gm = tree.root.get_node_or_null("GameManager") if (tree and tree.root) else null
+	if gm == null or not gm.is_online_mode():
+		return true
+	var net = tree.root.get_node_or_null("NetClient")
+	return net != null and net.is_in_world()
 
 func add_farm_exp(amount: int) -> void:
 	if amount <= 0:
@@ -301,7 +341,11 @@ func from_dict(d: Dictionary) -> void:
 		plot_mgr.from_array(d.get("plots", []))
 	if livestock_mgr:
 		livestock_mgr.from_array(d.get("livestock", []))
-	farm_chest_produce = d.get("chest_produce", {})
+	farm_chest_produce = {}
+	var produce: Dictionary = d.get("chest_produce", {})
+	for k in produce:   ## thịt thú mua từ bản cũ mang mã sai -> mã đổi được
+		var id := MeatExchange.fix_id(str(k))
+		farm_chest_produce[id] = int(farm_chest_produce.get(id, 0)) + int(produce[k])
 	farm_chest_supplies = d.get("chest_supplies", {})
 	active_companion = d.get("active_companion", {})
 	var tools = d.get("owned_tools", {})

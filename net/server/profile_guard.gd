@@ -52,6 +52,8 @@ static func merge(server_data: Dictionary, client_data: Dictionary, pending_gold
 	merged["event_counters"] = (server_data["event_counters"] as Dictionary).duplicate() if server_data.get("event_counters") is Dictionary else {}
 	## Quân Nhu Quan đổi điểm Tống Kim: điểm tuần / đã đổi EXP / đã nhận thưởng top chỉ server ghi (gói C_SONGJIN, battle server).
 	merged["songjin_week"] = (server_data["songjin_week"] as Dictionary).duplicate() if server_data.get("songjin_week") is Dictionary else {}
+	## Thịt Sơn Trang: chỉ server cộng / trừ (MeatExchange, gói C_ITEM_OP meat_add / meat_exchange).
+	merged["farm_meat"] = (server_data["farm_meat"] as Dictionary).duplicate() if server_data.get("farm_meat") is Dictionary else {}
 	if trust:
 		for k in ["name", "server_seen", "starter_kit", "guild", "guild_join_after", "security_hash", "security_locked", "friends", "pk_value", "songjin_points", "pk_points"]:
 			if server_data.has(k):

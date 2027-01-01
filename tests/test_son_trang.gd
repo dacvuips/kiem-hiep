@@ -347,7 +347,7 @@ func run_tests() -> bool:
 	for r in meat_recipes:
 		assert(r.get("exp", 0) > 0, "Công thức đổi phải có EXP")
 		assert(r.get("gold", 0) > 0, "Công thức đổi phải có Ngân lượng")
-		assert(r.get("chest", 0) == 1, "Mỗi lần đổi thịt phải thưởng 1 Rương Bách Thú")
+		assert(r.get("chest", 0) > 0 and r.get("chest", 0) < 1, "Đổi thịt có tỉ lệ ra Rương Bách Thú")
 
 	# Kiểm tra Rương Bách Thú đăng ký trong ItemDatabase
 	var chest_misc: Dictionary = ItemDatabase.get_misc("ruong_bach_thu_son_trang")
